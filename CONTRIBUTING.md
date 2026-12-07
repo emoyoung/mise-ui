@@ -69,7 +69,7 @@ pnpm build        # TypeScript 检查 + 前端构建
 cargo test -p mise-core
 ```
 
-Rust 用 mise 管理，不直接安装 rustup 全局版本；这样与项目的“用 mise 管工具”原则一致。Windows 上如果 `tauri dev` 链接失败，先补 MSVC Build Tools，而不是改回全局 rustup。
+Rust 用 mise 管理，不直接安装 rustup 全局版本；这样与项目的“用 mise 管工具”原则一致。根脚本 `pnpm tauri` 会用 `mise x rust -- ...` 执行 Tauri CLI，把真实 `.cargo/bin` 放进子进程 PATH；否则 Windows 上 Tauri/Node 可能找不到 mise 的 `.cmd` shim。Windows 上如果 `tauri dev` 链接失败，先补 MSVC Build Tools，而不是改回全局 rustup。
 
 MSVC 构建工具不在 mise registry 中；需要本机管理员/UAC。维护者当前选择暂缓安装，命令留档：
 

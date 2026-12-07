@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "pnpm --filter @mise-ui/desktop dev",
     "build": "pnpm --filter @mise-ui/desktop build",
-    "tauri": "pnpm --filter @mise-ui/desktop tauri",
+    "tauri": "mise x rust -- pnpm --dir apps/desktop exec tauri",
     "check:docs": "node tools/check-docs.mjs",
     "check:prototype": "node tools/check-prototype.mjs",
     "check": "node tools/check-docs.mjs && node tools/check-prototype.mjs && pnpm build"

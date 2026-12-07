@@ -14,7 +14,7 @@ Overall: M0 约 85%；M1 约 35%（脚手架与前端构建通过，Rust 已用 
 - M1 脚手架：`pnpm build` 通过；浏览器壳明确提示需要 Tauri，不使用假数据。
 - Rust 通过 mise 安装成功：rust 1.100.1、cargo/rustc、rustup 1.29.3。
 - Rust `mise-core` 已有只读检测/工具列表代码与单元测试；rustfmt 与 `cargo metadata` 通过。
-- Tauri 配置、命令层、React 只读页已接好；Tauri CLI 2.13.0 可用。
+- Tauri 配置、命令层、React 只读页已接好；Tauri CLI 2.13.0 可用，`pnpm tauri info` 已能识别 mise 管理的 Rust。
 
 **不能做什么**
 
@@ -89,7 +89,9 @@ cargo check --manifest-path crates/mise-core/Cargo.toml
 → 用户选择 defer，不安装 VS Build Tools
 
 pnpm tauri info
-→ WebView2 158.0.4370.61；提示缺 Visual Studio/MSVC；Tauri CSP: unset
+→ WebView2 158.0.4370.61
+→ rustc/cargo/rustup 均可检测（通过 mise x rust 执行 Tauri CLI）
+→ 唯一环境阻塞：缺 Visual Studio/MSVC 与 Windows SDK；Tauri CSP: unset
 
 CDP 打开 http://127.0.0.1:1420/
 → 浏览器壳显示“需要桌面壳”，无假数据；控制台 0 错误（favicon 已补）
@@ -142,7 +144,7 @@ CDP 打开 http://127.0.0.1:1420/
 
 ## Session log
 
-- **2026-12-07** — M1-01 脚手架：pnpm workspace、React/TS、Tauri 配置、Rust `mise-core` 只读检测；前端构建通过；Rust 已通过 mise 安装；Tauri 链接被 MSVC 阻塞，用户选择先不安装。
+- **2026-12-07** — M1-01 脚手架：pnpm workspace、React/TS、Tauri 配置、Rust `mise-core` 只读检测；前端构建通过；Rust 已通过 mise 安装；Tauri 脚本改为 `mise x rust`，CLI 能识别 Rust；链接仍被 MSVC 阻塞，用户选择先不安装。
 - **2026-12-07** — 生成最终截图（15 张，含未检测到 mise），验证单工具/仅安装、组合单项、跳过首启、统一清单；控制台 0 错误，文档/链接检查通过；待产品评审。
 - **2026-12-07** — 确定工具优先/预设非套餐/统一清单；完成 Magpie 风格原型改造、开源流程文档基线。
 - **2026-12-07** — 基于本机 `mise 2026.12.4` 验证 JSON 契约；发现 WinGet 安装的 `self_update_available=false`，据此确定按安装方式更新。
