@@ -27,7 +27,7 @@ Overall: M0 约 85%；M1 约 35%（脚手架与前端构建通过，Rust 已用 
 
 ## Next actions
 
-1. **M1-01** 安装 MSVC Build Tools/Windows SDK 后：`cargo test -p mise-core && pnpm tauri dev`；未安装前保持 Blocked。
+1. **M1-01** 安装 MSVC Build Tools/Windows SDK（命令见 `CONTRIBUTING.md`）后：`cargo test -p mise-core && pnpm tauri dev`；未安装前保持 Blocked。
 2. **M1-02** 工具链可用后，用真实 mise 验证定位/doctor 解析与错误状态。
 3. **M1-03** 捕获 `doctor/ls/ls-remote/registry/outdated` 夹具，建立类型与容错解析。
 4. **M0-05/M0-06** 产品负责人评审原型并签收 M0。
