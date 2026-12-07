@@ -52,16 +52,24 @@ build.mjs       拼成单文件 prototype.html
 
 不要提交 token、私有仓库地址、真实用户目录。
 
-## 开发环境（M1 起）
+## 开发环境
 
-正式应用落地后，计划使用：
+当前仓库已包含 M1 脚手架：
 
-- Node.js 22+ 与 pnpm；
-- Rust stable 与 `cargo`；
-- Tauri 2 的 Windows 前置：WebView2、MSVC Build Tools；
+- Node.js 22+ 与 pnpm（根目录 `packageManager: pnpm@12.7.0`）；
+- Rust stable + `cargo`（本项目通过 mise 安装：`mise use -g rust@stable`）；
+- Tauri 2 的 Windows 前置：WebView2、MSVC Build Tools/Windows SDK；
 - Windows 10/11 为第一目标；macOS/Linux 后续。
 
-具体锁定版本与命令会在 M1-01 完成后写入本节；**在 M1 完成前，不要假设 `pnpm tauri dev` 已可用**。
+```bash
+pnpm install
+pnpm dev          # 浏览器壳：只显示“需要 Tauri 桌面壳”，不使用假数据
+pnpm tauri dev    # 桌面壳：调用真实 mise（需要 Rust 与 Windows 构建工具）
+pnpm build        # TypeScript 检查 + 前端构建
+cargo test -p mise-core
+```
+
+Rust 用 mise 管理，不直接安装 rustup 全局版本；这样与项目的“用 mise 管工具”原则一致。Windows 上如果 `tauri dev` 链接失败，先补 MSVC Build Tools，而不是改回全局 rustup。
 
 ## 分支与提交
 

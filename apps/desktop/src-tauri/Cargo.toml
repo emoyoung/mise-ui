@@ -1,0 +1,23 @@
+[package]
+name = "mise-ui"
+version = "0.0.0"
+description = "Unofficial desktop GUI for mise"
+edition = "2021"
+license = "MIT"
+rust-version = "1.77"
+
+[lib]
+name = "mise_ui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+mise-core = { path = "../../../crates/mise-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

@@ -33,7 +33,7 @@ Status: M0 收尾，M1 未开始
 
 | ID | 任务 | 状态 | 验收 |
 | --- | --- | --- | --- |
-| M1-01 | Tauri 2 + React/TS 脚手架 | Not started | `pnpm tauri dev` 启动；CI 构建通过 |
+| M1-01 | Tauri 2 + React/TS 脚手架 | Blocked (MSVC) | `pnpm tauri dev` 启动；CI 构建通过 |
 | M1-02 | mise 定位与能力探测 | Not started | 找到/找不到 mise 都有确定状态；`MISE_UI_MISE_BIN` 仅调试 |
 | M1-03 | JSON 契约与夹具 | Not started | `doctor/ls/ls-remote/registry` 类型与夹具；未知字段不崩溃 |
 | M1-04 | 只读概览/工具页 | Not started | 显示版本、安装路径、来源、激活状态；无写操作 |

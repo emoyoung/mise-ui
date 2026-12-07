@@ -25,3 +25,30 @@ jobs:
         run: node tools/check-prototype.mjs
       - name: Ensure prototype artifact is committed
         run: git diff --exit-code docs/design/prototype.html
+
+  web:
+    name: web build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.7.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck and build
+        run: pnpm build
+
+  rust-core:
+    name: rust core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test mise-core
+        run: cargo test --manifest-path crates/mise-core/Cargo.toml

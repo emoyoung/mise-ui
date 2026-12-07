@@ -1,0 +1,19 @@
+{
+  "name": "mise-ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Unofficial, Windows-first desktop GUI for mise",
+  "license": "MIT",
+  "packageManager": "pnpm@12.7.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @mise-ui/desktop dev",
+    "build": "pnpm --filter @mise-ui/desktop build",
+    "tauri": "pnpm --filter @mise-ui/desktop tauri",
+    "check:docs": "node tools/check-docs.mjs",
+    "check:prototype": "node tools/check-prototype.mjs",
+    "check": "node tools/check-docs.mjs && node tools/check-prototype.mjs && pnpm build"
+  }
+}

@@ -7,3 +7,6 @@ coverage/
 .DS_Store
 .mise-ui/
 *.tsbuildinfo
+target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/target/
