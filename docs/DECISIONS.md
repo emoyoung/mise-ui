@@ -1,0 +1,235 @@
+# 决策记录（ADR）
+
+Last updated: 2026-12-07
+
+本文件记录**已接受**的产品与架构决策。新决策只追加，不重写历史；被取代时标注 `Superseded by ADR-XXXX`。
+
+格式：Context / Decision / Consequences / Alternatives。
+
+---
+
+## ADR-0001 — 把 mise CLI 当作稳定契约，不接内部库
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+mise 是 Rust 项目，内部 API 不适合外部 GUI 直接依赖；版本升级可能改变内部结构。mise CLI 已经提供 `doctor --json`、`ls --json`、`ls-remote --json`、`registry --json` 等机器可读输出，且在 Windows 原生可用。
+
+**Decision**
+所有 mise 交互通过 CLI 子进程完成，优先解析 JSON；不链接 mise 的 Rust crate，不解析人类表格。对 JSON 使用“已知字段 + 忽略未知字段”的宽容解析，并在启动时做能力探测。最低支持版本在 M1 用真实输出确定。
+
+**Consequences**
+- 与 mise 升级解耦；但必须维护契约夹具与版本能力矩阵。
+- 无法使用 mise 内部优化；对大规模操作可能多一次进程开销（可接受）。
+- 需要处理 stderr、退出码、交互提示、ANSI、取消与进程树。
+
+**Alternatives**
+- 直接依赖 mise 内部库：版本耦合、编译复杂，拒绝。
+- 抓取人类输出：不稳定，拒绝。
+
+**Evidence**
+本机 `mise 2026.12.4 windows-x64` 已验证 `doctor/ls/ls-remote/registry/config/settings/outdated --json` 可用。
+
+---
+
+## ADR-0002 — Tauri 2 + React/TypeScript + Rust 核心
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+需要一个 Windows 优先、体积可控、能安全管理本机进程与文件的桌面应用；用户/贡献者以 JS 全栈为主。候选：Electron、Tauri、Wails、本地 Web 服务。
+
+**Decision**
+- 桌面壳：Tauri 2；
+- 前端：React + TypeScript + Vite；
+- 系统核心：Rust crate（`mise-core`），负责进程、路径、包管理器、配置写入；
+- 前端不直接 spawn/读写任意文件。
+
+**Consequences**
+- 安装包小、内存低、原生能力清晰；Windows WebView2 现成。
+- Rust 提高贡献门槛；核心保持薄，契约测试充分。
+- 需要 Rust 工具链与 Tauri 构建环境；CI 需要 Windows runner。
+
+**Alternatives**
+- Electron：贡献者多、迭代快，但包体/内存大，对本项目无额外收益；拒绝作为 v0.1。
+- 本地 Web 服务：端口/来源/CSRF 风险，桌面壳更简单；拒绝。
+- Wails：Go 生态与本项目工具链不匹配；拒绝。
+
+---
+
+## ADR-0003 — 工具优先，预设后置
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+常见“环境管理器”把语言栈做成套餐，用户被迫整组安装；实际项目只需要其中一两个工具。首次启动如果先让用户选预设，会掩盖 mise 的检测与单工具能力。
+
+**Decision**
+- 首启先检测 mise，再让用户挑选单个工具；
+- 预设入口存在，但不是必经步骤；
+- 单工具安装是第一等流程，必须在预设之前实现（M2 先于 M3）；
+- 预设只负责“快速带入清单”，不直接执行安装。
+
+**Consequences**
+- 首启更长，但每一步都可跳过；不会把用户锁进套餐。
+- 预设页的文案必须避免“完成度/必须安装”的暗示。
+- 产品验收包含“只装一个工具，不经过预设”。
+
+**Alternatives**
+- 预设优先：转化快，但与用户真实需求冲突；拒绝。
+- 只做工具列表、不做预设：初期简单，但缺少发现性；保留预设作为后置模板。
+
+---
+
+## ADR-0004 — 一个安装清单，版本/发行版/范围可编辑
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+用户会从工具页、推荐组合、托盘多个入口选择工具；如果每个入口各自安装，无法统一预检、改版本或取消。
+
+**Decision**
+所有选择汇入同一个 **安装清单**，每项包含 tool、version、edition、source、scope。清单支持增删、改版本/发行版、切换范围、预检、统一安装、日志与取消。完成后清空清单，保留操作历史。
+
+**Consequences**
+- 需要稳定的清单数据模型与去重规则（同工具同版本合并，来源保留数组）。
+- 预设不能绕过清单直接安装。
+- 预检必须能解释“复用/新装/升级”，发行版不确定时不得误标复用。
+
+**Alternatives**
+- 每个入口即时安装：实现简单，但无法统一修改与取消；拒绝。
+- 多清单/购物车分组：v0.1 过度设计；拒绝。
+
+---
+
+## ADR-0005 — 范围默认全局，但必须显式可见
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+`mise install` 只下载版本，不写配置；`mise use --global` 会写全局 `mise.toml`。两者对用户的影响不同，GUI 不能默认静默写配置。
+
+**Decision**
+清单提供两种范围：
+
+- **安装并设为全局默认**（默认）：写入全局配置；
+- **仅安装**：只下载到数据目录，不修改配置。
+
+安装前展示目标范围与配置路径；切换范围立即更新说明；不提供“静默写入”。
+
+**Consequences**
+- 用户能先安装后决定是否设为默认。
+- 需要处理全局配置不存在、不可写、被其他工具修改等错误。
+- 项目级写入推迟到 v0.2。
+
+**Alternatives**
+- 始终 `mise use`：方便但副作用大；拒绝。
+- 始终 `mise install`：安全但用户不知道为什么命令找不到；拒绝。
+
+---
+
+## ADR-0006 — mise 自身更新按安装方式分派
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+本机 mise 由 WinGet 安装，`doctor.self_update_available` 为 `false`；无条件展示 `mise self-update` 会失败。不同安装方式（WinGet/Scoop/Homebrew/独立脚本）更新路径不同。
+
+**Decision**
+更新前检测安装方式与 `self_update_available`：
+
+- 独立安装且允许自更新 → `mise self-update`；
+- WinGet → `winget upgrade --id jdx.mise -e`；
+- Scoop → `scoop update mise`；
+- Homebrew → `brew upgrade mise`；
+- 未知/托管 → 显示手动方式，不执行猜测命令。
+
+**Consequences**
+- 需要包管理器探测与命令预览；某些更新会触发 UAC。
+- 更新后必须重新检测版本与 `self_update_available`。
+- 不能把“有 self-update 子命令”等同于“可以自更新”。
+
+**Evidence**
+本机 `mise doctor --json`：`"self_update_available": false`，安装路径位于 WinGet Packages。
+
+---
+
+## ADR-0007 — 项目页 v0.1 只读
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+项目配置写入影响团队与版本控制，且需要处理信任、冲突、备份与项目根识别。首版把写入做错，代价高于收益。
+
+**Decision**
+v0.1 只扫描并展示项目请求的工具/版本与差异，不写项目配置、不自动安装、不运行任务。写入能力在 v0.2 单独设计并确认。
+
+**Consequences**
+- 降低误写风险；项目页仍有“看清差异”的价值。
+- 用户需要手动执行命令或回到全局安装；文档要说明。
+
+**Alternatives**
+- v0.1 支持项目写入：范围膨胀、风险高；拒绝。
+
+---
+
+## ADR-0008 — MIT 许可证，非官方项目
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+项目将公开到 GitHub，需要明确使用许可与身份，避免与 mise 官方混淆。mise 本身是 MIT。
+
+**Decision**
+使用 MIT；README 与发布页显著标注 “Unofficial / 非官方”，不暗示与 mise 或 jdx 的隶属关系。贡献者提交即同意按 MIT 授权。
+
+**Consequences**
+- 便于采用与二次开发；无 copyleft 约束。
+- 需要使用自己的名称/图标，不挪用 mise 商标作为产品标识。
+
+---
+
+## ADR-0009 — 文档状态由仓库维护，STATUS 是唯一当前事实
+
+**Date:** 2026-12-07
+**Status:** Accepted
+
+**Context**
+项目会跨多个会话、可能由不同代理/贡献者接手；如果状态只存在聊天里，会重复调研、丢失决策、把计划误当完成。
+
+**Decision**
+- `docs/STATUS.md` 是当前状态的唯一入口；
+- `ROADMAP.md` 放计划与验收；
+- `DECISIONS.md` 放理由；
+- `CHANGELOG.md` 放用户可见变化；
+- `AGENTS.md` 规定每次改动的文档义务与交接格式；
+- PR 模板与 CI 检查文档结构（不检查内容真实性，人工负责）。
+
+**Consequences**
+- 每个 PR 有少量文档成本；换来可交接、可审计。
+- 文档冲突时以代码+最新 ADR 为准，并在同一次改动修正。
+- 需要定期清理过期截图与失效链接。
+
+**Alternatives**
+- 只写 README：状态会迅速过期；拒绝。
+- 只靠 issue/PR：新会话无法快速恢复上下文；拒绝。
+
+---
+
+## 待决（尚未接受）
+
+| 议题 | 选项 | 推荐 |
+| --- | --- | --- |
+| 产品/仓库名 | `mise-ui` / 其他 | 先查 GitHub 与商标，再定；代码内部暂用 `mise-ui` |
+| Windows 安装包 | MSI / NSIS | MSI 适合企业，NSIS 更轻；M5 前用真机验证 |
+| 代码签名 | 购买证书 / 暂不签名 | 公开 beta 前购买，避免 SmartScreen 阻断；预算需确认 |
+| 清单草稿持久化 | 不持久 / 本地 JSON / SQLite | 先本地 JSON；操作历史再考虑 SQLite |
+| 英文文档 | 暂缓 / 同步 | MVP 前补英文 README 与 CONTRIBUTING 摘要 |

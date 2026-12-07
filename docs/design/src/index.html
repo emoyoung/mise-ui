@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mise-ui · 设计原型</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/overlays.css">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true"><defs>
+  <symbol id="i-grid" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.2"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.2"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.2"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1.2"/></g></symbol>
+  <symbol id="i-layers" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 14 5.4 8 8.6 2 5.4Z"/><path d="m2.6 8.4 5.4 3 5.4-3"/><path d="m2.6 11.4 5.4 3 5.4-3"/></g></symbol>
+  <symbol id="i-box" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 5 8 2.2 13.4 5v6L8 13.8 2.6 11Z"/><path d="M2.8 5.1 8 8l5.2-2.9M8 8v5.7"/></g></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.6H12.5A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 16 16"><path d="M2 8h2.3l1.4-4 2.2 8 1.7-4H14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.7v1.5M8 12.8v1.5M1.7 8h1.5M12.8 8h1.5M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></g></symbol>
+  <symbol id="i-book" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2h4A1.5 1.5 0 0 1 8 4.7v9a1.3 1.3 0 0 0-1.3-1.3h-4.2Z"/><path d="M13.5 3.2h-4A1.5 1.5 0 0 0 8 4.7v9a1.3 1.3 0 0 1 1.3-1.3h4.2Z"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.4 8a5.4 5.4 0 1 1-1.6-3.9M13.4 2.2v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3 5.6 5.6 0 1 0 13 9.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1"/></g></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.2 8.4 3.1 3.1 6.5-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.6 14 13H2Z" stroke-linejoin="round"/><path d="M8 6.2v3.1M8 11.3v.1"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="m4.4 6.2 1.8 1.8-1.8 1.8M8.3 9.8h3.2"/></g></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.2" y="5.2" width="8" height="8" rx="1.5"/><path d="M10.8 5.2V3.7A1.5 1.5 0 0 0 9.3 2.2H3.7A1.5 1.5 0 0 0 2.2 3.7v5.6a1.5 1.5 0 0 0 1.5 1.5h1.5"/></g></symbol>
+  <symbol id="i-external" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.2 2.8 7.8 8.2"/><path d="M11.5 9.5v2.2a1.8 1.8 0 0 1-1.8 1.8H4.3a1.8 1.8 0 0 1-1.8-1.8V6.3a1.8 1.8 0 0 1 1.8-1.8h2.2"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.4v9.2L13 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 1.8 13 3.6v4.2c0 3-2.1 5.3-5 6.4-2.9-1.1-5-3.4-5-6.4V3.6Z"/><path d="m5.8 7.7 1.5 1.5 2.9-3"/></g></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="8" cy="8" r="5.8"/><path d="M2.4 8h11.2M8 2.2c1.7 1.6 2.5 3.5 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.3 5.5 8S6.3 3.8 8 2.2Z"/></g></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.5V8l2.4 1.4"/></g></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 4.6h9.6M6 4.6V3.2h4v1.4M4.3 4.6l.6 8a1.3 1.3 0 0 0 1.3 1.2h3.6a1.3 1.3 0 0 0 1.3-1.2l.6-8"/></g></symbol>
+  <symbol id="i-download" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2v7.3M5 6.8 8 9.8l3-3M3 12.8h10"/></g></symbol>
+  <symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 1.8c.4 3.6 2.6 5.8 6.2 6.2-3.6.4-5.8 2.6-6.2 6.2C7.6 10.6 5.4 8.4 1.8 8 5.4 7.6 7.6 5.4 8 1.8Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<div class="stage">
+  <div class="app" id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="logo"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="brand-name">mise ui</span>
+        <span class="unofficial">unofficial</span>
+      </div>
+      <nav class="nav" aria-label="主导航">
+        <div class="nav-label">工作台</div>
+        <button class="nav-item active" data-page="overview"><svg class="ic"><use href="#i-grid"/></svg>概览</button>
+        <button class="nav-item" data-page="tools"><svg class="ic"><use href="#i-box"/></svg>工具</button>
+        <button class="nav-item" data-page="environments"><svg class="ic"><use href="#i-layers"/></svg>推荐组合</button>
+        <div class="nav-label">工作区</div>
+        <button class="nav-item" data-page="projects"><svg class="ic"><use href="#i-folder"/></svg>项目<span class="nav-badge">只读</span></button>
+        <button class="nav-item" data-page="doctor"><svg class="ic"><use href="#i-pulse"/></svg>诊断<span class="nav-count">3</span></button>
+      </nav>
+      <div class="side-foot">
+        <button class="mise-card" data-page="settings">
+          <span class="dot green"></span>
+          <span class="mise-meta"><b>mise</b><small>2026.12.4 · WinGet</small></span>
+          <span class="dot up" title="有可用更新"></span>
+        </button>
+        <div class="foot-links">
+          <button data-page="settings"><svg class="ic"><use href="#i-gear"/></svg>设置</button>
+          <button data-toast="帮助与文档（原型）"><svg class="ic"><use href="#i-book"/></svg>帮助</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="crumb"><span id="crumbSection">工作台</span><span class="sep">/</span><span id="crumbPage">概览</span></div>
+        <div class="search top-search"><svg class="ic"><use href="#i-search"/></svg><input id="globalSearch" placeholder="搜索工具、组合…"><kbd>Ctrl K</kbd></div>
+        <button class="basket-btn" id="basketButton" data-basket-open title="打开安装清单">
+          <svg class="ic"><use href="#i-box"/></svg><span id="basketButtonLabel">安装清单</span><b id="basketCount">0</b>
+        </button>
+        <button class="update-pill" data-toast="检查 mise 更新（原型）"><svg class="ic"><use href="#i-up"/></svg>mise 可更新</button>
+        <button class="icon-btn" title="重新检测" data-toast="重新检测 mise（原型）"><svg class="ic"><use href="#i-refresh"/></svg></button>
+        <button class="icon-btn" id="themeToggle" title="切换主题"><svg class="ic"><use href="#i-moon"/></svg></button>
+        <div class="wincap"><button title="最小化" data-toast="原型窗口：最小化">—</button><button title="最大化" data-toast="原型窗口：最大化">□</button><button class="close" title="关闭" data-toast="原型窗口：关闭">✕</button></div>
+      </header>
+
+      <div class="content" id="content">
+        <section class="view" data-view="overview">
+          <div class="page-head">
+            <div><h1>概览</h1><p class="sub">Windows 11 · x86_64 · 本机开发环境</p></div>
+            <div class="actions"><button class="btn" data-toast="检查更新（原型）"><svg class="ic"><use href="#i-refresh"/></svg>检查更新</button><button class="btn primary" data-page-jump="tools"><svg class="ic"><use href="#i-plus"/></svg>挑选工具</button></div>
+          </div>
+          <div class="stat-grid">
+            <article class="stat"><div class="stat-label">mise 运行时<span class="pill accent">可更新</span></div><div class="stat-value">2026.12.4</div><div class="stat-foot"><span class="dot green"></span>WinGet 安装 · 自更新不可用</div></article>
+            <article class="stat"><div class="stat-label">工具链<span class="stat-ico"><svg class="ic"><use href="#i-box"/></svg></span></div><div class="stat-value">9 <small>个工具</small></div><div class="stat-foot">13 个版本 · <span class="amber">1 个可升级</span></div></article>
+            <article class="stat"><div class="stat-label">Shell 集成<span class="pill amber">未激活</span></div><div class="stat-value">Shims 已启用</div><div class="stat-foot">PowerShell 7 · 建议启用 activate</div></article>
+            <article class="stat"><div class="stat-label">安装清单<span class="pill accent">统一安装</span></div><div class="stat-value"><span id="statBasketCount">0</span> <small>个工具</small></div><div class="stat-foot">先从工具或推荐组合里挑，再一起装</div></article>
+          </div>
+          <div class="overview-cols">
+            <section class="panel">
+              <div class="panel-head"><h2>推荐组合</h2><span class="muted">可选 · 仅作起点</span><button class="text-link" data-page-jump="environments">全部组合 <svg class="ic"><use href="#i-chev"/></svg></button></div>
+              <div class="preset-grid" id="overviewPresets"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>需要处理</h2><span class="muted">3 项</span></div>
+              <div class="issues">
+                <div class="issue"><span class="dot amber"></span><div><div class="issue-title">mise 2026.12.6 可用</div><div class="issue-sub">当前由 WinGet 管理，升级会调用 winget</div></div><button class="text-link" data-toast="调用 winget 升级 mise（原型）">升级</button></div>
+                <div class="issue"><span class="dot amber"></span><div><div class="issue-title">PATH 中有 7 个命令被遮蔽</div><div class="issue-sub">bun、node 等被更早的可执行文件占用</div></div><button class="text-link" data-page-jump="doctor">诊断</button></div>
+                <div class="issue"><span class="dot accent"></span><div><div class="issue-title">Java 组合里还推荐 Gradle</div><div class="issue-sub">只是建议；不装也不影响已有 JDK</div></div><button class="text-link" data-page-jump="environments">去挑选</button></div>
+              </div>
+            </section>
+          </div>
+          <section class="panel recent">
+            <div class="panel-head"><h2>最近操作</h2><span class="muted">本机 · 仅保留 30 天</span></div>
+            <table class="table"><thead><tr><th>时间</th><th>操作</th><th>对象</th><th>结果</th><th>耗时</th></tr></thead><tbody>
+              <tr><td class="mono muted">10:24</td><td>安装</td><td class="mono">pnpm@12.7.0</td><td><span class="pill green">成功</span></td><td class="muted">18s</td></tr>
+              <tr><td class="mono muted">10:21</td><td>升级</td><td class="mono">bun@1.4.5</td><td><span class="pill green">成功</span></td><td class="muted">42s</td></tr>
+              <tr><td class="mono muted">09:58</td><td>统一安装</td><td>安装清单 · 3 个工具</td><td><span class="pill green">成功</span></td><td class="muted">1m 12s</td></tr>
+              <tr><td class="mono muted">09:40</td><td>检测</td><td class="mono">mise@2026.12.4</td><td><span class="pill green">成功</span></td><td class="muted">1s</td></tr>
+            </tbody></table>
+          </section>
+        </section>
+
+        <section class="view" data-view="environments" hidden>
+          <div class="page-head">
+            <div><h1>推荐组合</h1><p class="sub">按分类浏览；逐项挑选、改版本与发行版，加入安装清单后统一安装。组合不是套餐。</p></div>
+            <div class="actions"><button class="btn primary" data-page-jump="tools"><svg class="ic"><use href="#i-plus"/></svg>自己挑工具</button></div>
+          </div>
+          <div class="notice-bar"><svg class="ic"><use href="#i-shield"/></svg><span>推荐只是起点：可以只选一个工具、换版本或发行版，不需要把整组装完。加入清单前不会执行任何安装。</span></div>
+          <div class="env-filter" id="presetFilter">
+            <button class="chip on" data-preset-filter="all">全部</button>
+            <button class="chip" data-preset-filter="web">Web</button>
+            <button class="chip" data-preset-filter="java">Java</button>
+            <button class="chip" data-preset-filter="python">Python</button>
+            <button class="chip" data-preset-filter="rust">Rust</button>
+          </div>
+          <div class="env-grid" id="envGrid"></div>
+          <section class="panel flow-panel">
+            <div class="panel-head"><h2>使用流程</h2><span class="muted">可随时取消 · 不覆盖项目配置</span></div>
+            <div class="flow">
+              <div class="flow-step"><span class="flow-num">1</span><div><b>挑选</b><p>从分类推荐或工具页里选；只要一个工具也可以。</p></div></div>
+              <div class="flow-step"><span class="flow-num">2</span><div><b>调整</b><p>在安装清单里改版本、发行版与安装范围。</p></div></div>
+              <div class="flow-step"><span class="flow-num">3</span><div><b>统一安装</b><p>一次预检、一次执行、一份日志。</p></div></div>
+            </div>
+          </section>
+          <p class="foot-note">推荐组合只是普通工具选择的快捷入口；不会锁定版本，也不会要求全部安装。</p>
+        </section>
+
+        <section class="view" data-view="tools" hidden>
+          <div class="page-head">
+            <div><h1>工具</h1><p class="sub">把需要的工具加入安装清单；版本与发行版在清单里统一调整，最后一次安装。</p></div>
+            <div class="actions"><button class="btn" data-toast="打开 registry 搜索（原型）"><svg class="ic"><use href="#i-search"/></svg>搜索 registry</button><button class="btn primary" data-toast="升级全部可升级项（原型）"><svg class="ic"><use href="#i-up"/></svg>升级全部</button></div>
+          </div>
+          <div class="toolbar">
+            <div class="seg" id="toolFilters"><button class="on" data-tool-filter="all">全部 8</button><button data-tool-filter="upgrade">可升级 1</button><button data-tool-filter="installed">已安装 5</button><button data-tool-filter="missing">未安装 3</button></div>
+            <div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="toolSearch" placeholder="筛选工具…"></div>
+            <span class="toolbar-spacer"></span>
+            <span class="muted tiny">数据缓存 30s</span>
+            <button class="icon-btn sm" title="刷新" data-toast="刷新工具列表（原型）"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          </div>
+          <section class="panel table-panel">
+            <table class="table tools-table"><thead><tr><th>工具</th><th>当前</th><th>最新</th><th>来源</th><th>状态</th><th></th></tr></thead><tbody id="toolsBody"></tbody></table>
+          </section>
+          <p class="foot-note">点一行查看版本、路径与来源；点行末的 <b>+</b> 直接加入安装清单。</p>
+        </section>
+
+        <section class="view" data-view="projects" hidden>
+          <div class="page-head"><div><h1>项目</h1><p class="sub">只读扫描当前仓库需要的工具版本；项目级写入计划在下一版。</p></div><div class="actions"><button class="btn" data-toast="选择项目文件夹（原型）"><svg class="ic"><use href="#i-folder"/></svg>扫描项目</button></div></div>
+          <div class="notice-bar"><svg class="ic"><use href="#i-shield"/></svg><span>项目页当前只读取配置，不会修改仓库里的 <code class="mono">mise.toml</code> 或 <code class="mono">.tool-versions</code>。</span></div>
+          <div class="project-list">
+            <article class="project-card"><div class="project-top"><span class="folder-ico"><svg class="ic"><use href="#i-folder"/></svg></span><div><div class="project-name">storefront</div><div class="project-path mono">~/code/storefront</div></div><span class="pill amber">缺 1 项</span></div><div class="project-meta"><span class="pill">mise.toml</span><span class="mono">node 22</span><span class="mono">pnpm 10</span><span class="mono">python 3.12</span></div><div class="project-foot"><span>需要 Node 22.21.1，当前未安装</span><button class="text-link" data-tool-open="node">查看工具 <svg class="ic"><use href="#i-chev"/></svg></button></div></article>
+            <article class="project-card"><div class="project-top"><span class="folder-ico"><svg class="ic"><use href="#i-folder"/></svg></span><div><div class="project-name">api-service</div><div class="project-path mono">~/code/api-service</div></div><span class="pill green">全部就绪</span></div><div class="project-meta"><span class="pill">.tool-versions</span><span class="mono">java temurin-21</span><span class="mono">maven 3.9</span></div><div class="project-foot"><span>3 个工具 · 2 个已复用安装</span><button class="text-link" data-tool-open="java">查看工具 <svg class="ic"><use href="#i-chev"/></svg></button></div></article>
+          </div>
+        </section>
+
+        <section class="view" data-view="doctor" hidden>
+          <div class="page-head"><div><h1>诊断</h1><p class="sub">来自 <code class="mono">mise doctor --json</code> 的安装、PATH 与 Shell 检查。</p></div><div class="actions"><button class="btn" data-toast="重新运行诊断（原型）"><svg class="ic"><use href="#i-refresh"/></svg>重新检测</button></div></div>
+          <div class="doctor-summary"><span class="dot amber"></span><div><b>1 项警告 · 2 项建议</b><p>不影响 mise 本身使用，但会影响新终端里的工具解析。</p></div><span class="pill green">mise 可运行</span></div>
+          <section class="panel list-panel">
+            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">mise 安装</div><div class="check-sub">2026.12.4 · WinGet · <span class="mono">C:\Users\dev\AppData\Local\...\mise.exe</span></div></div><span class="pill green">通过</span></div>
+            <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-alert"/></svg></span><div><div class="check-title">Shims 被 PATH 遮蔽</div><div class="check-sub">bun、node、corepack 等 7 个命令被更早的可执行文件占用</div></div><span class="pill amber">警告</span></div>
+            <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-alert"/></svg></span><div><div class="check-title">Shell 未启用 activate</div><div class="check-sub">Shims 可用，但项目级版本切换需要在 PowerShell 中启用 activate</div><div class="code-line"><code class="mono">mise activate pwsh</code><button class="icon-btn sm" data-copy="mise activate pwsh"><svg class="ic"><use href="#i-copy"/></svg></button></div></div><span class="pill">建议</span></div>
+            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">配置文件</div><div class="check-sub">已加载 1 个全局配置：<span class="mono">~/.config/mise/config.toml</span></div></div><span class="pill green">通过</span></div>
+            <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-globe"/></svg></span><div><div class="check-title">网络</div><div class="check-sub">未配置代理；GitHub release 下载可能较慢或失败</div></div><button class="btn sm" data-page-jump="settings" data-set-target="network">配置</button></div>
+            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">数据目录</div><div class="check-sub"><span class="mono">E:\workspace\Env\Mise\data</span> · 可写</div></div><span class="pill green">通过</span></div>
+          </section>
+        </section>
+
+        <section class="view" data-view="settings" hidden>
+          <div class="page-head"><div><h1>设置</h1><p class="sub">mise 生命周期、Shell、网络与外观。</p></div><div class="actions"><span class="pill">更改即时生效</span></div></div>
+          <div class="settings-layout">
+            <nav class="set-nav" id="setNav"><button class="on" data-set="mise">mise</button><button data-set="shell">Shell</button><button data-set="network">网络</button><button data-set="appearance">外观</button><button data-set="general">常规</button><button data-set="about">关于</button></nav>
+            <div class="set-main">
+              <section class="set-panel" data-set-panel="mise">
+                <div class="panel-head"><h2>mise 运行时</h2><span class="pill green">运行正常</span></div>
+                <div class="set-row"><div><div class="set-label">可执行文件</div><div class="set-desc mono">C:\Users\dev\AppData\Local\Microsoft\WinGet\...\mise.exe</div></div><button class="icon-btn sm" data-copy="mise"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+                <div class="set-row"><div><div class="set-label">安装方式</div><div class="set-desc">由 WinGet 管理，mise 自更新被禁用</div></div><span class="pill">WinGet</span></div>
+                <div class="set-row"><div><div class="set-label">更新</div><div class="set-desc">当前 2026.12.4 · 最新 2026.12.6（检查时间 10:24）</div></div><div class="actions"><button class="btn sm" data-toast="检查 mise 更新（原型）">检查</button><button class="btn sm primary" data-toast="运行 winget upgrade jdx.mise（原型）">使用 WinGet 升级</button></div></div>
+                <div class="set-row"><div><div class="set-label">自动检查更新</div><div class="set-desc">启动时检查 mise 与工具更新，发现后只在托盘提示</div></div><button class="switch on" data-switch aria-label="自动检查更新"></button></div>
+                <div class="set-row"><div><div class="set-label">配置文件</div><div class="set-desc mono">E:\workspace\Env\Mise\config\config.toml</div></div><button class="icon-btn sm" data-copy="E:\workspace\Env\Mise\config\config.toml" aria-label="复制路径"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+                <div class="set-row"><div><div class="set-label">数据目录</div><div class="set-desc mono">E:\workspace\Env\Mise\data</div></div><button class="btn sm" data-toast="打开目录（原型）">打开</button></div>
+                <div class="set-row"><div><div class="set-label">缓存</div><div class="set-desc">2.3 GB · 包含下载缓存与旧版本元数据</div></div><button class="btn sm" data-toast="清理下载缓存（原型）">清理</button></div>
+                <div class="set-row"><div><div class="set-label">诊断</div><div class="set-desc">导出环境信息、doctor 输出与脱敏日志</div></div><button class="btn sm" data-toast="导出诊断包（原型）">导出</button></div>
+              </section>
+              <section class="set-panel" data-set-panel="shell" hidden>
+                <div class="panel-head"><h2>Shell 集成</h2><span class="pill amber">建议处理</span></div>
+                <div class="set-row"><div><div class="set-label">Shims</div><div class="set-desc">当前通过 shims 解析工具，已加入 PATH</div></div><span class="pill green">已启用</span></div>
+                <div class="set-row"><div><div class="set-label">PowerShell activate</div><div class="set-desc">启用后可随目录自动切换版本</div></div><button class="btn sm" data-copy="mise activate pwsh">复制命令</button></div>
+                <div class="set-row"><div><div class="set-label">默认 Shell</div><div class="set-desc">检测到 PowerShell 7</div></div><span class="pill">pwsh</span></div>
+              </section>
+              <section class="set-panel" data-set-panel="network" hidden>
+                <div class="panel-head"><h2>网络</h2><span class="pill">未配置</span></div>
+                <div class="set-row"><div><div class="set-label">代理模式</div><div class="set-desc">影响 mise 下载工具与 registry 更新</div></div><div class="seg"><button class="on">跟随系统</button><button>自定义</button><button>关闭</button></div></div>
+                <div class="set-row"><div><div class="set-label">HTTP(S) 代理</div><div class="set-desc">例如 http://127.0.0.1:7890</div></div><input class="input" placeholder="http://127.0.0.1:7890"></div>
+                <div class="set-row"><div><div class="set-label">GitHub Token</div><div class="set-desc">提高 API 限额，避免下载被限流；保存在系统凭据库</div></div><button class="btn sm" data-toast="打开凭据输入（原型）">设置</button></div>
+                <div class="set-row"><div><div class="set-label">连通性测试</div><div class="set-desc">GitHub Releases · registry.jdx.dev</div></div><button class="btn sm" data-toast="测试网络（原型）">测试</button></div>
+              </section>
+              <section class="set-panel" data-set-panel="appearance" hidden>
+                <div class="panel-head"><h2>外观</h2><span class="pill">即时预览</span></div>
+                <div class="set-row"><div><div class="set-label">主题</div><div class="set-desc">默认深色，跟随 Magpie 的紧凑面板语言</div></div><div class="seg" data-theme-group><button data-theme-set="dark" class="on">深色</button><button data-theme-set="light">浅色</button><button data-theme-set="system">跟随系统</button></div></div>
+                <div class="set-row"><div><div class="set-label">信息密度</div><div class="set-desc">紧凑模式减少行高，适合开发机常驻</div></div><div class="seg"><button class="on">紧凑</button><button>舒适</button></div></div>
+                <div class="set-row"><div><div class="set-label">强调色</div><div class="set-desc">仅影响按钮、选中态与状态点</div></div><div class="swatches"><i class="sw on" style="--sw:#a5b4fc"></i><i class="sw" style="--sw:#6fd99b"></i><i class="sw" style="--sw:#f2b544"></i><i class="sw" style="--sw:#f28b82"></i></div></div>
+              </section>
+              <section class="set-panel" data-set-panel="general" hidden>
+                <div class="panel-head"><h2>常规</h2></div>
+                <div class="set-row"><div><div class="set-label">界面语言</div><div class="set-desc">中文优先，代码与开源文档为英文</div></div><span class="pill">简体中文</span></div>
+                <div class="set-row"><div><div class="set-label">开机启动托盘</div><div class="set-desc">启动后常驻托盘，快速查看环境与更新</div></div><button class="switch on" data-switch aria-label="开机启动托盘"></button></div>
+                <div class="set-row"><div><div class="set-label">操作历史</div><div class="set-desc">保留 30 天，仅本机 SQLite</div></div><button class="switch on" data-switch aria-label="操作历史"></button></div>
+                <div class="set-row"><div><div class="set-label">匿名遥测</div><div class="set-desc">默认关闭；不发送路径、工具名或配置内容</div></div><button class="switch" data-switch aria-label="匿名遥测"></button></div>
+              </section>
+              <section class="set-panel" data-set-panel="about" hidden>
+                <div class="about-box"><span class="logo big"><svg viewBox="0 0 16 16" width="20" height="20"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>mise ui</b><p>非官方 mise 图形界面 · MIT · v0.1.0-alpha</p></div></div>
+                <div class="set-row"><div><div class="set-label">与 mise 的关系</div><div class="set-desc">独立开源项目，不隶属于 mise 或 jdx；mise 是 jdx 的项目</div></div><a class="btn sm" href="https://mise.jdx.dev" target="_blank" rel="noreferrer">mise 文档 <svg class="ic"><use href="#i-external"/></svg></a></div>
+                <div class="set-row"><div><div class="set-label">源码与问题</div><div class="set-desc">GitHub · 采用 MIT 许可证</div></div><button class="btn sm" data-toast="打开仓库（原型）">GitHub</button></div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="statusbar">
+        <span class="status-left"><span class="dot green"></span><span class="mono">mise 2026.12.4</span><span class="status-sep">·</span>WinGet<span class="status-sep">·</span>Shims 已启用</span>
+        <span class="status-right"><span class="proto">原型 · 示例数据</span><span class="status-sep">·</span><span id="statusBasket">安装清单 0</span><span class="status-sep">·</span><span id="queueCount">操作队列 0</span></span>
+      </footer>
+    </div>
+
+    <!-- MARK:OVERLAYS -->
+  </div>
+
+  <div class="demo-dock" role="tablist" aria-label="原型视图">
+    <span class="demo-label">原型</span>
+    <button data-demo="main" class="on">主窗口</button>
+    <button data-demo="onboarding">首次启动</button>
+    <button data-demo="tray">托盘面板</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script src="js/basket.js"></script>
+<script src="js/overlays.js"></script>
+</body>
+</html>

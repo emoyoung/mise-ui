@@ -1,0 +1,175 @@
+<div class="overlay side" id="toolOverlay" hidden>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="toolTitle">
+    <div class="drawer-head">
+      <span class="tool-ic" id="drawerIcon">N</span>
+      <div><div class="drawer-title" id="toolTitle">Node.js</div><div class="drawer-sub" id="drawerSub">运行时 · core</div></div>
+      <button class="icon-btn" data-close-overlay="toolOverlay" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body" id="toolDrawerBody"></div>
+    <div class="drawer-foot">
+      <button class="btn" data-toast="卸载流程会先展示影响范围（原型）"><svg class="ic"><use href="#i-trash"/></svg>卸载</button>
+      <button class="btn primary" id="toolAddBasket"><svg class="ic"><use href="#i-plus"/></svg>加入安装清单</button>
+    </div>
+  </aside>
+</div>
+
+<div class="overlay modal" id="presetOverlay" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="presetTitle">
+    <div class="modal-head">
+      <span class="preset-ico" id="presetIcon">JS</span>
+      <div><div class="drawer-title" id="presetTitle">Web 全栈</div><div class="drawer-sub" id="presetSub">逐项挑选，加入安装清单</div></div>
+      <button class="icon-btn" data-close-overlay="presetOverlay" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="callout accent" style="margin-bottom:10px">只是推荐组合。取消不需要的工具、改版本或发行版；加入清单后还能继续调整，不会在这里直接安装。</div>
+      <div id="presetToolList"></div>
+      <div class="callout" style="margin-top:10px">已安装的版本会复用；不会删除或覆盖其他配置。</div>
+    </div>
+    <div class="modal-foot">
+      <span class="muted tiny" id="presetSummary">已选 4 个工具</span>
+      <span class="spacer"></span>
+      <button class="btn" data-close-overlay="presetOverlay">取消</button>
+      <button class="btn primary" id="presetApply"><svg class="ic"><use href="#i-plus"/></svg>加入安装清单</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay side" id="basketOverlay" hidden>
+  <aside class="drawer basket-drawer" role="dialog" aria-modal="true" aria-labelledby="basketTitle">
+    <div class="drawer-head">
+      <span class="drawer-ico"><svg class="ic"><use href="#i-box"/></svg></span>
+      <div><div class="drawer-title" id="basketTitle">安装清单</div><div class="drawer-sub" id="basketSub">所有选择都集中在这里，统一安装</div></div>
+      <button class="icon-btn" data-close-overlay="basketOverlay" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body">
+      <div class="seg basket-scope" id="basketScope">
+        <button class="on" data-basket-scope="global">安装并设为全局默认</button>
+        <button data-basket-scope="install">仅安装</button>
+      </div>
+      <p class="basket-note" id="basketScopeNote">安装并设为全局默认：写入全局 <code class="mono">mise.toml</code>。</p>
+      <div id="basketList"></div>
+    </div>
+    <div class="drawer-foot basket-foot">
+      <span class="basket-summary" id="basketSummary">0 个工具</span>
+      <button class="btn primary" id="basketInstall" disabled><svg class="ic"><use href="#i-download"/></svg>统一安装</button>
+    </div>
+  </aside>
+</div>
+
+<section class="op-panel" id="opPanel" hidden aria-live="polite">
+  <div class="op-head"><span class="dot accent" id="opDot"></span><span class="op-title" id="opTitle">正在安装环境</span><span class="pill accent" id="opStatus">运行中</span><button class="icon-btn sm" id="opCollapse" aria-label="收起"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="op-body">
+    <div class="op-log" id="opLog"></div>
+    <div class="op-progress">
+      <div class="op-meta"><span id="opStep">准备</span><span id="opPct">0%</span></div>
+      <div class="op-bar"><i id="opBar"></i></div>
+    </div>
+  </div>
+  <div class="op-foot"><span id="opHint">操作日志仅保存在本机</span><div class="actions"><button class="btn sm ghost" id="opCancel">取消</button><button class="btn sm" id="opClose" hidden>关闭</button></div></div>
+</section>
+
+<div class="tray" id="tray" hidden>
+  <div class="tray-head">
+    <span class="tray-brand"><span class="logo"><svg viewBox="0 0 16 16" width="11" height="11"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>mise ui</span>
+    <span class="pill accent">2 个更新</span>
+    <button class="icon-btn sm" id="traySettings" title="设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+    <button class="icon-btn sm" id="trayClose" title="隐藏"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="tray-tabs" id="trayTabs"><button class="tray-tab on" data-tray-tab="overview">概览</button><button class="tray-tab" data-tray-tab="updates">更新 <b>2</b></button><button class="tray-tab" data-tray-tab="logs">日志</button></div>
+  <div class="tray-body" id="trayBody">
+    <div class="tray-row" data-tray-pane="overview" id="trayBasketRow"><span class="tray-ico" style="background:var(--accent-soft);color:var(--accent)"><svg class="ic" style="width:12px;height:12px"><use href="#i-box"/></svg></span><div class="tray-main"><div class="tray-name">安装清单</div><div class="tray-meta" id="trayBasketMeta">0 个工具 · 版本可调整</div></div><button class="btn sm primary" data-basket-open>查看</button></div>
+    <div class="tray-row" data-tray-pane="overview"><span class="tray-ico">5</span><div class="tray-main"><div class="tray-name">工具链</div><div class="tray-meta">5 个已安装 · 1 个可升级</div></div><button class="btn sm" id="trayTools">工具</button></div>
+    <div class="tray-row" data-tray-pane="updates"><span class="tray-ico">MS</span><div class="tray-main"><div class="tray-name">mise 可更新</div><div class="tray-meta">2026.12.4 → 2026.12.6 · WinGet</div></div><button class="btn sm primary" data-toast="调用 winget upgrade（原型）">升级</button></div>
+    <div class="tray-row" data-tray-pane="updates"><span class="tray-ico">PN</span><div class="tray-main"><div class="tray-name">pnpm 可升级</div><div class="tray-meta">12.7.0 → 12.27.0</div></div><button class="btn sm" data-toast="升级 pnpm（原型）">升级</button></div>
+    <div class="tray-row" data-tray-pane="logs"><span class="tray-ico" style="background:var(--green-soft);color:var(--green)"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg></span><div class="tray-main"><div class="tray-name">pnpm 12.7.0 安装成功</div><div class="tray-meta">今天 10:24 · 18s</div></div><span class="pill green">完成</span></div>
+    <div class="tray-row" data-tray-pane="logs"><span class="tray-ico">BN</span><div class="tray-main"><div class="tray-name">bun 1.4.5 升级成功</div><div class="tray-meta">今天 10:21 · 42s</div></div><span class="pill green">完成</span></div>
+  </div>
+  <div class="tray-foot"><span>mise 2026.12.4 · WinGet</span><div class="actions"><button class="btn sm ghost" id="trayOpen">打开主窗口</button><button class="btn sm ghost" id="trayQuit">退出</button></div></div>
+</div>
+
+<div class="onboarding" id="onboarding" hidden>
+  <div class="onb-card" role="dialog" aria-modal="true" aria-label="首次启动引导">
+    <div class="onb-head">
+      <span class="logo"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="brand-name">mise ui</span><span class="pill">首次启动</span>
+      <div class="onb-steps">
+        <span class="onb-step-dot on" data-dot="1"><i>1</i><span>检测</span></span>
+        <span class="onb-step-dot" data-dot="2"><i>2</i><span>挑选</span></span>
+        <span class="onb-step-dot" data-dot="3"><i>3</i><span>安装</span></span>
+      </div>
+      <button class="icon-btn" id="onbClose" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="onb-body">
+      <section class="onb-step" data-onb-step="1">
+        <h2>先确认你的 mise</h2>
+        <p class="lead">mise-ui 只负责界面与编排，实际安装、切换、升级仍由 mise 完成。</p>
+        <div class="detect-card">
+          <span class="detect-icon"><svg class="ic"><use href="#i-check"/></svg></span>
+          <div><b>已检测到 mise</b><p>可以继续接管，不会覆盖或重复安装。</p></div>
+          <span class="pill green">已安装</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv"><span>版本</span><b class="mono">2026.12.4</b></div>
+          <div class="kv"><span>安装方式</span><b>WinGet · 自更新不可用</b></div>
+          <div class="kv"><span>可执行文件</span><b class="mono">…\WinGet\Packages\jdx.mise\mise.exe</b></div>
+          <div class="kv"><span>数据目录</span><b class="mono">E:\workspace\Env\Mise\data</b></div>
+        </div>
+        <div class="notice">检测到 WinGet 安装。升级 mise 时会调用 <span class="mono">winget upgrade</span>，而不是 <span class="mono">mise self-update</span>。</div>
+        <button class="link-btn" id="onbMissingToggle">没有检测到 mise？查看一键安装流程</button>
+        <div class="missing-box" id="onbMissing" hidden>
+          <p>Windows 推荐使用 WinGet；脚本安装与 Homebrew 会在对应平台提供。安装前会展示命令与影响范围。</p>
+          <div class="cmd-line"><code class="mono">winget install --id jdx.mise -e</code><button class="icon-btn sm" data-copy="winget install --id jdx.mise -e" aria-label="复制"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+          <button class="btn sm primary" id="onbInstallMise"><svg class="ic"><use href="#i-download"/></svg>使用 WinGet 安装</button>
+        </div>
+      </section>
+      <section class="onb-step" data-onb-step="2" hidden>
+        <h2>挑你真正需要的工具</h2>
+        <p class="lead">推荐只是推荐。可以只装一个工具；版本和发行版都能改。现在不装也没关系，之后随时从工具页加入。</p>
+        <div class="onb-toolbar">
+          <div class="seg" id="onbCategories">
+            <button class="on" data-onb-category="all">全部</button>
+            <button data-onb-category="runtime">运行时</button>
+            <button data-onb-category="jvm">JVM</button>
+            <button data-onb-category="build">构建</button>
+            <button data-onb-category="package">包管理</button>
+          </div>
+          <span class="muted tiny">已挑 <b id="onbPickedCount">0</b> 个</span>
+        </div>
+        <div class="onb-tool-list" id="onbToolList"></div>
+        <div class="onb-quick">
+          <span>想从推荐开始？</span>
+          <button class="chip" data-onb-preset-fill="web">Web 常用</button>
+          <button class="chip" data-onb-preset-fill="java">Java 常用</button>
+          <button class="chip" data-onb-preset-fill="python">Python</button>
+          <span class="muted">只是帮你填入，仍可逐项删除</span>
+        </div>
+        <div class="scope-row"><svg class="ic"><use href="#i-globe"/></svg><span>安装范围在下一步的清单里选择 · 默认全局</span><span class="pill">可改</span></div>
+      </section>
+      <section class="onb-step" data-onb-step="3" hidden>
+        <h2>统一安装</h2>
+        <p class="lead">所有选择都在这里。可改版本、发行版和安装范围；确认后一次执行。</p>
+        <div class="onb-scope" id="onbScopeRow">
+          <div class="seg basket-scope" id="onbScope">
+            <button class="on" data-basket-scope="global">安装并设为全局默认</button>
+            <button data-basket-scope="install">仅安装</button>
+          </div>
+          <span class="muted tiny" id="onbScopeNote">只影响本次安装</span>
+        </div>
+        <div id="onbBasketList"></div>
+        <div class="basket-summary-line" id="onbBasketSummary">0 个工具</div>
+        <div class="onb-progress" id="onbProgress" hidden>
+          <div class="op-meta"><span id="onbStepText">准备开始</span><span id="onbPct">0%</span></div>
+          <div class="op-bar"><i id="onbBar"></i></div>
+          <div class="onb-log" id="onbLog"></div>
+        </div>
+        <div class="callout accent" style="margin-top:10px">安装会调用 mise；不需要管理员权限，除非 mise 数据目录本身不可写。</div>
+      </section>
+    </div>
+    <div class="onb-foot">
+      <span class="left" id="onbFootNote">检测只读取本机，不会上传任何信息。</span>
+      <button class="btn ghost" id="onbSkip">暂时跳过</button>
+      <button class="btn" id="onbBack" hidden>上一步</button>
+      <button class="btn primary" id="onbNext">开始挑选工具</button>
+    </div>
+  </div>
+</div>

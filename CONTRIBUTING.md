@@ -1,0 +1,128 @@
+# 贡献指南
+
+感谢你愿意参与 mise-ui。项目处于 **M0 设计原型**，还没有可安装的正式应用；现在最有价值的贡献是流程评审、Windows 兼容性样本和 M1 任务。
+
+参与即表示同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)；安全问题请走 [SECURITY.md](SECURITY.md)，不要公开提 issue。
+
+## 先读什么
+
+1. [README.md](README.md) — 项目是什么、不是什么
+2. [docs/STATUS.md](docs/STATUS.md) — 当前状态与下一步
+3. [docs/ROADMAP.md](docs/ROADMAP.md) — 任务 ID 与验收标准
+4. [docs/PRODUCT.md](docs/PRODUCT.md) — 工具/预设/清单的准确含义
+5. [AGENTS.md](AGENTS.md) — 文档维护协议
+6. 改架构前读 [docs/DECISIONS.md](docs/DECISIONS.md)，不要静默推翻已接受决策
+
+## 当前可做的事
+
+### 设计原型
+
+只需要 Node.js 22+：
+
+```bash
+node docs/design/build.mjs
+```
+
+然后打开 `docs/design/prototype.html`。原型源码在 `docs/design/src/`：
+
+```text
+index.html      页面结构与 overlay
+css/            令牌、布局、组件、overlay
+js/data.js      示例数据与推荐组合
+js/app.js       页面渲染与路由
+js/basket.js    安装清单、预检状态、安装模拟
+js/overlays.js  首启、预设详情、操作面板
+build.mjs       拼成单文件 prototype.html
+```
+
+修改后必须：
+
+- 重新构建并提交 `prototype.html`；
+- 在浏览器中实际走通受影响流程；
+- 检查控制台无错误；
+- 更新 `docs/design/README.md` 与相关截图（如界面变化）。
+
+### 提交兼容性样本
+
+如果你在 Windows 上使用 mise，欢迎提供：
+
+- mise 版本、安装方式（WinGet/Scoop/独立脚本等）；
+- `mise doctor --json` 的脱敏输出（删除用户名/项目路径）；
+- 遇到过的 GUI 需求或命令坑。
+
+不要提交 token、私有仓库地址、真实用户目录。
+
+## 开发环境（M1 起）
+
+正式应用落地后，计划使用：
+
+- Node.js 22+ 与 pnpm；
+- Rust stable 与 `cargo`；
+- Tauri 2 的 Windows 前置：WebView2、MSVC Build Tools；
+- Windows 10/11 为第一目标；macOS/Linux 后续。
+
+具体锁定版本与命令会在 M1-01 完成后写入本节；**在 M1 完成前，不要假设 `pnpm tauri dev` 已可用**。
+
+## 分支与提交
+
+- `main` 受保护，所有改动通过 PR。
+- 分支名：`feat/<topic>`、`fix/<topic>`、`docs/<topic>`、`chore/<topic>`。
+- 提交信息使用 [Conventional Commits](https://www.conventionalcommits.org/)：
+  - `feat: add mise detection state`
+  - `fix: handle missing self-update capability`
+  - `docs: update M1 acceptance criteria`
+- 提交保持原子；不要把无关格式化混进功能 PR。
+- 合并使用 squash；PR 标题即最终提交标题。
+
+## PR 要求
+
+- 关联 issue 或路线图 ID（如 `M1-02`）。
+- 说明改了什么、为什么、如何验证。
+- 附测试结果；UI 变化附截图或录屏。
+- 更新 `docs/STATUS.md`；用户可见变化更新 `CHANGELOG.md`。
+- 架构/行为变化更新对应 ADR/产品/架构文档。
+- 不提交密钥、签名私钥、真实用户路径。
+- 不引入静默写配置、默认提权、远程脚本执行。
+- CI 必须绿；至少一名维护者 review。
+
+## 评审标准
+
+- 是否解决了真实用户问题，而不是只让界面“看起来完整”？
+- 是否保持“工具优先、预设非套餐、统一清单”的原则？
+- 错误路径、取消、权限、空状态是否处理？
+- 是否把危险操作限制在 Rust 核心并展示计划？
+- 文档是否与代码一致？
+- 是否有测试或可复现的手工验证？
+
+## 文档是交付的一部分
+
+本项目要求“后来者能接手”。每个 PR 都要回答：
+
+```text
+STATUS 更新了吗？
+用户可见变化进 CHANGELOG 了吗？
+决策/架构变化有 ADR 或 ARCHITECTURE 更新吗？
+截图/设计说明过期了吗？
+```
+
+细节见 [AGENTS.md](AGENTS.md)。
+
+## 好第一个 issue
+
+适合新贡献者的标签：`good first issue`，通常包括：
+
+- 文案/英文翻译；
+- 原型可访问性（键盘焦点、对比度、aria）；
+- 文档链接检查；
+- 夹具脱敏与测试数据；
+- 小型 UI 修正。
+
+认领前先评论，避免重复劳动；不确定就直接问。
+
+## 范围控制
+
+当前不做：项目配置写入、运行 mise task、多机同步、遥测、自动更新静默安装。提出这类需求时，先对照 [docs/PRODUCT.md](docs/PRODUCT.md) 与路线图，讨论后再开任务。
+
+## 许可证
+
+贡献按 MIT 许可证授权，见 [LICENSE](LICENSE)。提交前确认你有权提交相关代码/文案/图片。

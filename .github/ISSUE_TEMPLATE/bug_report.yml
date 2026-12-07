@@ -1,0 +1,86 @@
+name: Bug report
+description: 报告可复现的缺陷（安全问题请走 SECURITY.md，不要公开发）
+title: "[bug] "
+labels: ["type:bug", "needs:repro"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先搜索现有 issue；安全问题请使用仓库的 **Security → Report a vulnerability**，不要公开细节。
+  - type: input
+    id: version
+    attributes:
+      label: mise-ui / commit 版本
+      description: 应用版本或 commit；原型请写“原型”
+      placeholder: "0.1.0 / commit abc1234 / prototype"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux
+        - 其他
+    validations:
+      required: true
+  - type: dropdown
+    id: mise_install
+    attributes:
+      label: mise 安装方式
+      options:
+        - 未安装 mise
+        - WinGet
+        - Scoop
+        - Homebrew
+        - 官方脚本/独立安装
+        - 其他/不确定
+    validations:
+      required: true
+  - type: input
+    id: mise_version
+    attributes:
+      label: mise 版本
+      description: 运行 `mise --version`；未安装可留空
+      placeholder: "2026.12.4 windows-x64"
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 包含错误信息；截图可直接粘贴
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志/诊断
+      description: 删除用户名、私有路径、token 后再粘贴
+      render: text
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索现有 issue
+          required: true
+        - label: 这不是安全问题，且日志已脱敏
+          required: true

@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  docs-and-prototype:
+    name: docs / prototype
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build prototype
+        run: node docs/design/build.mjs
+      - name: Check docs and local links
+        run: node tools/check-docs.mjs
+      - name: Check prototype
+        run: node tools/check-prototype.mjs
+      - name: Ensure prototype artifact is committed
+        run: git diff --exit-code docs/design/prototype.html

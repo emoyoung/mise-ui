@@ -1,0 +1,168 @@
+# 发布与更新流程
+
+Last updated: 2026-12-07
+Status: 流程已定义，尚未配置
+
+## 版本策略
+
+- 首个公开版本从 `0.1.0` 开始；0.x 阶段允许破坏性变更，但必须在 CHANGELOG 说明。
+- 稳定后遵循 SemVer：`MAJOR.MINOR.PATCH`。
+- 预发布：`0.2.0-alpha.1`、`0.2.0-beta.1`；GitHub Release 标记 Pre-release。
+- 版本号唯一来源（M1 建立）：`src-tauri/tauri.conf.json` 的 `version`；脚本同步 `package.json`/`Cargo.toml`，CI 校验一致。
+- Tag：`v0.1.0`；Release 标题与 tag 一致。
+- 提交遵循 Conventional Commits；CHANGELOG 由维护者整理，不依赖自动生成作为唯一来源。
+
+## 分支模型
+
+- `main` 始终可构建；日常开发走短分支 + PR。
+- 发布从 `main` 打 tag，不长期维护 `develop`。
+- 需要修旧版时，从对应 tag 创建 `release/0.x` 分支，修复后打 patch tag，再 cherry-pick 回 `main`。
+- 不使用 force push 到 `main`；不直接推送 tag 覆盖已发布版本。
+
+## 发布前检查清单
+
+### 代码与文档
+
+- [ ] `STATUS.md` 反映本次发布内容与验证
+- [ ] `CHANGELOG.md` 将 `Unreleased` 改为目标版本与日期
+- [ ] 版本号在 Tauri/package/Cargo 一致
+- [ ] 所有 M 级验收标准满足
+- [ ] 无未解决的阻断 issue
+- [ ] 文档链接、截图、README 状态更新
+- [ ] 依赖审计/Dependabot 高危项已处理
+
+### 构建
+
+- [ ] CI 全绿（Windows 必跑；macOS/Linux 按阶段）
+- [ ] 产物包含 updater 签名（启用自动更新后）
+- [ ] Windows 安装包可安装/卸载/覆盖升级
+- [ ] 安装包在干净 Windows VM 上通过 smoke test
+
+### 安全
+
+- [ ] 代码签名证书有效（如启用）
+- [ ] 更新私钥未泄露；仅存在于 GitHub Secrets 与离线备份
+- [ ] Release 工件哈希/签名已记录
+- [ ] 无密钥、真实用户路径、调试日志进入仓库
+
+### Smoke test（Windows 必做）
+
+1. 干净系统（未装 mise）启动 → 检测失败 → WinGet 安装引导。
+2. 已装 mise（WinGet/Scoop 各一台）启动 → 识别版本/安装方式。
+3. 只安装一个工具（例如 Node）→ `node -v` 成功。
+4. 安装清单批量 → 日志、取消、失败重试。
+5. 推荐组合只选一项 → 加入清单 → 安装。
+6. mise 更新 → 调用正确渠道 → 复检版本。
+7. 主题切换、窗口缩放、托盘菜单、退出重启。
+8. 卸载后重装 → 不残留破坏性状态。
+
+## 发布步骤
+
+1. 从 `main` 创建 `release/x.y.z` 分支（仅版本/CHANGELOG 变更）。
+2. 更新版本号与 CHANGELOG；跑完整检查；提交 `chore: release x.y.z`。
+3. 合并回 `main`（squash 或 merge commit，按仓库规则）。
+4. 打 annotated tag `vX.Y.Z` 并推送。
+5. GitHub Actions 构建；检查产物、签名、`latest.json`。
+6. 创建 GitHub Release（草稿）：写用户可读说明、已知问题、校验值、升级说明。
+7. 下载发布产物，在干净 VM 上再验一次；确认无误后发布。
+8. 若启用自动更新，确认 `latest.json` 指向新版本且签名匹配。
+9. 公告（Release、README、必要的社会渠道）；观察 issue。
+
+## 构建命令（M1 后生效）
+
+```bash
+pnpm install
+pnpm tauri build
+cargo test --workspace
+pnpm test
+```
+
+当前仓库只有原型，`pnpm tauri build` 尚不可用；M1-01 完成后更新本节并锁定版本。
+
+## 自动更新（Tauri 2）
+
+### 原则
+
+- 默认 **检查但不静默安装**；用户确认后下载/安装。
+- 更新工件必须验签；HTTPS + 公钥双重校验。
+- stable 与 beta 使用不同 endpoint 或不同 Release channel；beta 不推给 stable 用户。
+- 更新前提示版本、说明、下载大小；允许跳过此版本。
+
+### 配置要点
+
+- `tauri.conf.json` 的 `plugins.updater.pubkey` 填公钥；
+- `endpoints` 指向 `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`（stable）；
+- 构建时设置 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；
+- 私钥只放 GitHub Actions Secrets 与离线加密备份；丢失后无法给旧客户端签名新版本。
+
+### `latest.json` 示例
+
+实际平台键与文件名以构建产物为准：
+
+```json
+{
+  "version": "0.1.0",
+  "notes": "首个公开测试版",
+  "pub_date": "2026-12-07T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "<minisign signature>",
+      "url": "https://github.com/OWNER/mise-ui/releases/download/v0.1.0/mise-ui_0.1.0_x64-setup.nsis.zip"
+    }
+  }
+}
+```
+
+### 更新检查 UX
+
+```text
+启动/手动检查
+  → 请求 latest.json
+  → 比较版本（SemVer）
+  → 有更新：显示版本、说明、大小、发布时间
+  → 用户确认 → 下载 → 验签 → 安装 → 重启
+  → 失败：保留当前版本，显示错误与手动下载链接
+```
+
+不自动重启；不在用户未确认时下载大文件；不在后台静默安装。
+
+## 回滚
+
+自动更新不能可靠“降级”已安装版本，因此回滚以**撤回发布 + 手动安装旧版**为主：
+
+1. 将问题版本标记为 Pre-release 或删除 Release 资产；
+2. 恢复 `latest.json` 到上一个稳定版本（或让 endpoint 指向新 patch）；
+3. 发布 `x.y.z+1` 修复版（优先），而不是依赖用户降级；
+4. 在 Release/README 说明影响与手动步骤；
+5. 若涉及安全，按 SECURITY.md 流程披露。
+
+绝不覆盖已发布 tag；必要时发布新 patch。
+
+## 密钥与签名
+
+| Secret | 用途 |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | Tauri updater 私钥 |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥密码 |
+| Windows 证书/密码/时间戳 | Authenticode 签名 |
+| Apple 证书/团队 ID/公证凭据 | macOS（后续） |
+
+- GitHub Environment `release` 加保护规则，仅维护者触发；
+- Actions 默认权限最小化；发布 job 才读取 secrets；
+- 轮换后保留旧公钥验证窗口，再切换新公钥；
+- 不在 PR 的 fork 构建中暴露 secrets。
+
+## 首次发布建议
+
+- 先发 `0.1.0-beta.1`，只给 3–5 个真实 Windows 用户；
+- 收集安装方式、mise 版本、失败日志；
+- 修完阻断问题再发 `0.1.0`；
+- 不急于同时支持三端；Windows 稳定后再加 macOS/Linux。
+
+## 当前缺口
+
+- GitHub Actions 发布工作流未创建；
+- 代码签名证书未购买/配置；
+- Tauri updater 公私钥未生成；
+- 安装包格式（MSI/NSIS）未最终决定；
+- 尚无干净 Windows VM 测试环境。

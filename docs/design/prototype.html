@@ -1,0 +1,2966 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mise-ui · 设计原型</title>
+<style>
+:root {
+  --bg: #1a1a1e;
+  --card: #232327;
+  --card-2: #1f1f23;
+  --line: #333339;
+  --line-2: #2c2c32;
+  --fg: #ededf1;
+  --fg-2: #b9b9c1;
+  --muted: #9c9ca6;
+  --faint: #707079;
+  --accent: #a5b4fc;
+  --accent-soft: #2b2c47;
+  --accent-fg: #14142a;
+  --green: #6fd99b;
+  --green-soft: #1e3a2b;
+  --amber: #f2b544;
+  --amber-soft: #3f3220;
+  --red: #f28b82;
+  --red-soft: #45272a;
+  --blue: #93c5fd;
+  --blue-soft: #1e2a3a;
+  --violet: #c4b5fd;
+  --violet-soft: #2f2646;
+  --pill: #2d2d33;
+  --pill-hover: #36363d;
+  --seg-track: #26262b;
+  --seg-thumb: #3a3a42;
+  --stage-bg: #0d0d10;
+  --stage-glow: rgba(99, 102, 241, .09);
+  --shadow: 0 26px 70px rgba(0, 0, 0, .5), 0 2px 10px rgba(0, 0, 0, .3);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --mono: "Cascadia Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f4f6;
+  --card: #ffffff;
+  --card-2: #fafafb;
+  --line: #e3e3e8;
+  --line-2: #ededf1;
+  --fg: #1c1c21;
+  --fg-2: #4b4b55;
+  --muted: #85858d;
+  --faint: #b3b3bc;
+  --accent: #4f46e5;
+  --accent-soft: #eeedfd;
+  --accent-fg: #ffffff;
+  --green: #189a58;
+  --green-soft: #e4f6ec;
+  --amber: #b45309;
+  --amber-soft: #fbf0df;
+  --red: #d64545;
+  --red-soft: #fbe9e9;
+  --blue: #1d4ed8;
+  --blue-soft: #e8eefc;
+  --violet: #7c3aed;
+  --violet-soft: #f1ebfe;
+  --pill: #f1f1f4;
+  --pill-hover: #e9e9ee;
+  --seg-track: #e6e6eb;
+  --seg-thumb: #ffffff;
+  --stage-bg: #e9e9ef;
+  --stage-glow: rgba(79, 70, 229, .06);
+  --shadow: 0 26px 70px rgba(20, 22, 30, .18), 0 2px 10px rgba(20, 22, 30, .06);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--stage-bg);
+  color: var(--fg);
+  font: 13px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { border: 0; padding: 0; background: none; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+p { margin: 0; }
+h1, h2, h3 { margin: 0; }
+svg { display: block; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ic { width: 15px; height: 15px; flex: none; }
+.mono { font-family: var(--mono); font-size: 11.5px; letter-spacing: -.01em; }
+.muted { color: var(--muted); }
+.amber { color: var(--amber); }
+.tiny { font-size: 10.5px; }
+code {
+  font-family: var(--mono);
+  font-size: .92em;
+  background: var(--pill);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--fg-2);
+}
+kbd {
+  font-family: var(--font);
+  font-size: 9.5px;
+  line-height: 1;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-bottom-color: var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  background: var(--card);
+}
+
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+.btn {
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--fg-2);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: background .12s ease, border-color .12s ease, color .12s ease, transform .08s ease;
+}
+.btn:hover { background: var(--pill); color: var(--fg); }
+.btn:active { transform: translateY(.5px); }
+.btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-fg); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.07); background: var(--accent); color: var(--accent-fg); }
+.btn.ghost { background: transparent; }
+.btn.sm { height: 24px; padding: 0 8px; font-size: 11.5px; gap: 4px; }
+.btn[disabled] { opacity: .45; cursor: default; transform: none; }
+.btn .ic { width: 13px; height: 13px; }
+
+.icon-btn {
+  width: 27px;
+  height: 27px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted);
+  transition: background .12s ease, color .12s ease;
+}
+.icon-btn:hover { background: var(--pill); color: var(--fg); }
+.icon-btn.sm { width: 23px; height: 23px; }
+.icon-btn.sm .ic { width: 13px; height: 13px; }
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.text-link:hover { background: var(--accent-soft); }
+.text-link .ic { width: 12px; height: 12px; }
+
+.search { position: relative; display: inline-flex; align-items: center; }
+.search > .ic { position: absolute; left: 8px; width: 13px; height: 13px; color: var(--muted); pointer-events: none; }
+.search input {
+  height: 28px;
+  width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  padding: 0 9px 0 27px;
+  font-size: 12px;
+  color: var(--fg);
+  outline: none;
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.search input::placeholder { color: var(--faint); }
+.search input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.search.wide-search input { width: 100%; }
+.search.wide-search { display: flex; width: 100%; }
+
+.input {
+  height: 28px;
+  width: 240px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  padding: 0 9px;
+  font-size: 12px;
+  color: var(--fg);
+  outline: none;
+}
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pill.green { background: var(--green-soft); color: var(--green); }
+.pill.amber { background: var(--amber-soft); color: var(--amber); }
+.pill.red { background: var(--red-soft); color: var(--red); }
+.pill.accent { background: var(--accent-soft); color: var(--accent); }
+.pill.out { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+
+.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; display: inline-block; }
+.dot.green { background: var(--green); box-shadow: 0 0 0 3px var(--green-soft); }
+.dot.amber { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+.dot.accent { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dot.up { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--seg-track);
+  gap: 1px;
+  flex: none;
+}
+.seg button {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: background .12s ease, color .12s ease;
+}
+.seg button:hover { color: var(--fg-2); }
+.seg button.on { background: var(--seg-thumb); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .16); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip {
+  height: 21px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--pill);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+button.chip:hover { background: var(--pill-hover); color: var(--fg-2); }
+.chip.add-chip { font-family: var(--font); font-size: 10.5px; cursor: pointer; }
+
+.switch {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--seg-track);
+  flex: none;
+  transition: background .15s ease;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+  transition: transform .15s ease, background .15s ease;
+}
+.switch.on { background: var(--accent); }
+.switch.on::after { transform: translateX(12px); background: var(--accent-fg); }
+
+.swatches { display: flex; gap: 7px; align-items: center; }
+.sw { width: 18px; height: 18px; border-radius: 50%; background: var(--sw); display: block; cursor: pointer; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12); }
+.sw.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--sw); }
+
+.status-sep { color: var(--faint); margin: 0 5px; }
+
+.stage {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background:
+    radial-gradient(1100px 520px at 50% -10%, var(--stage-glow), transparent 62%),
+    var(--stage-bg);
+}
+
+.app {
+  position: relative;
+  width: min(1290px, 100%);
+  height: min(800px, calc(100vh - 142px));
+  min-height: 620px;
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- sidebar ---------- */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line-2);
+  background: var(--bg);
+}
+.brand {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+}
+.logo {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: linear-gradient(145deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #6366f1));
+  color: var(--accent-fg);
+}
+.logo.big { width: 34px; height: 34px; border-radius: 9px; }
+.brand-name { font-size: 13.5px; font-weight: 650; letter-spacing: -.01em; }
+.unofficial {
+  margin-left: 1px;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 8px;
+  line-height: 1.3;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 10px;
+}
+.nav-label {
+  padding: 13px 8px 4px;
+  font-size: 10.5px;
+  letter-spacing: .05em;
+  color: var(--muted);
+}
+.nav-item {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  text-align: left;
+  margin: 1px 0;
+  transition: background .12s ease, color .12s ease;
+}
+.nav-item:hover { background: var(--pill); color: var(--fg); }
+.nav-item.active { background: var(--card); color: var(--fg); box-shadow: 0 0 0 .5px var(--line); }
+.nav-item .ic { width: 15px; height: 15px; color: var(--muted); }
+.nav-item.active .ic { color: var(--accent); }
+.nav-badge {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 9px;
+  color: var(--faint);
+}
+.nav-count {
+  margin-left: auto;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+.side-foot {
+  flex: none;
+  padding: 8px;
+  border-top: 1px solid var(--line-2);
+}
+.mise-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--card);
+  text-align: left;
+}
+.mise-card:hover { border-color: var(--line); }
+.mise-meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.mise-meta b { font-size: 11.5px; font-weight: 600; }
+.mise-meta small { font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+.mise-card > .dot.up { margin-left: auto; }
+.foot-links { display: flex; gap: 2px; margin-top: 5px; }
+.foot-links button {
+  flex: 1;
+  height: 27px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.foot-links button:hover { background: var(--pill); color: var(--fg-2); }
+.foot-links .ic { width: 13px; height: 13px; }
+
+/* ---------- topbar ---------- */
+.main {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr) 28px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 0 0 20px;
+  border-bottom: 1px solid var(--line-2);
+  min-width: 0;
+}
+.crumb {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  margin-right: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.crumb #crumbPage { color: var(--fg); font-weight: 550; }
+.crumb .sep { color: var(--faint); }
+.top-search { flex: none; }
+.top-search input { width: 216px; background: var(--pill); border-color: transparent; }
+.top-search input:focus { background: var(--card); }
+.top-search kbd { position: absolute; right: 6px; pointer-events: none; }
+.top-search input { padding-right: 42px; }
+.update-pill {
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-soft);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.update-pill:hover { filter: brightness(1.05); }
+.update-pill .ic { width: 11px; height: 11px; }
+.wincap { display: flex; align-self: stretch; margin-left: 2px; }
+.wincap button {
+  width: 35px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 11px;
+  font-family: "Segoe UI Symbol", var(--font);
+}
+.wincap button:hover { background: var(--pill); color: var(--fg); }
+.wincap button.close:hover { background: #c42b1c; color: #fff; }
+
+/* ---------- content ---------- */
+.content { min-height: 0; overflow-y: auto; padding: 19px 22px 24px; }
+.view { }
+@keyframes fade { from { opacity: .4; } to { opacity: 1; } }
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 13px;
+}
+h1 { font-size: 20px; line-height: 1.2; font-weight: 650; letter-spacing: -.015em; }
+.sub { margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+.actions { display: flex; gap: 7px; align-items: center; }
+
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 10px; }
+.stat {
+  min-height: 91px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--card);
+}
+.stat-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--muted); }
+.stat-ico { color: var(--faint); }
+.stat-ico .ic { width: 14px; height: 14px; }
+.stat-value { margin: 9px 0 4px; font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
+.stat-value small { font-size: 11px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.stat-foot { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--muted); }
+.stat-foot .dot { width: 5px; height: 5px; }
+
+.overview-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 9px; margin-bottom: 10px; }
+.panel {
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 13px;
+  min-width: 0;
+}
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.panel-head h2 { font-size: 12px; font-weight: 600; color: var(--fg-2); letter-spacing: .01em; }
+.panel-head .muted { font-size: 10.5px; }
+.recent { padding-bottom: 4px; }
+.recent .table { margin-top: 2px; }
+
+.preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.preset-card {
+  padding: 9px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--card-2);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .12s ease, background .12s ease;
+}
+.preset-card:hover { border-color: var(--line); background: var(--pill); }
+.preset-top { display: flex; align-items: center; gap: 8px; }
+.preset-ico {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 9.5px var(--mono);
+}
+.preset-ico.java { background: var(--amber-soft); color: var(--amber); }
+.preset-ico.python { background: var(--blue-soft); color: var(--blue); }
+.preset-ico.rust { background: var(--red-soft); color: var(--red); }
+.preset-name { font-size: 12px; font-weight: 550; }
+.preset-desc { margin-top: 6px; font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+.preset-card .chips { margin-top: 7px; }
+.preset-card .chip { height: 18px; font-size: 9.5px; }
+
+.issues { display: flex; flex-direction: column; }
+.issue { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line-2); }
+.issue:first-child { border-top: 0; padding-top: 0; }
+.issue:last-child { padding-bottom: 0; }
+.issue .dot { margin-top: 4px; }
+.issue-title { font-size: 11.5px; color: var(--fg-2); font-weight: 500; }
+.issue-sub { margin-top: 2px; font-size: 10px; color: var(--muted); line-height: 1.45; }
+.issue .text-link { margin-left: auto; align-self: center; }
+
+.table { width: 100%; border-collapse: collapse; }
+.table th {
+  padding: 0 8px 7px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+}
+.table td {
+  padding: 7px 8px;
+  border-top: 1px solid var(--line-2);
+  font-size: 11.5px;
+  color: var(--fg-2);
+  vertical-align: middle;
+}
+.table tbody tr:hover td { background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.table .name { color: var(--fg); font-weight: 550; }
+
+/* ---------- notice / environments ---------- */
+.notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 11px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--card-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.notice-bar .ic { width: 14px; height: 14px; color: var(--accent); }
+.notice-bar code { font-size: 9.5px; }
+.env-tabs { margin-bottom: 11px; }
+.env-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.env-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 152px;
+  padding: 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--card);
+  text-align: left;
+  transition: border-color .12s ease, transform .12s ease;
+}
+.env-card:hover { border-color: var(--accent); }
+.env-card-head { display: flex; align-items: flex-start; gap: 9px; }
+.env-card-head .preset-ico { width: 30px; height: 30px; font-size: 10px; border-radius: 8px; }
+.env-card-title { font-size: 13px; font-weight: 600; }
+.env-card-desc { margin-top: 3px; font-size: 10.5px; color: var(--muted); line-height: 1.5; }
+.env-card .chips { margin-top: 10px; }
+.env-card .chip { height: 20px; }
+.env-card-foot { margin-top: auto; padding-top: 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--muted); }
+.env-card-foot .btn { height: 25px; font-size: 11px; }
+.foot-note { margin-top: 9px; font-size: 10.5px; color: var(--faint); }
+
+.custom-builder { max-width: 760px; }
+.custom-builder .wide-search { margin: 12px 0 9px; }
+.selected-list { margin: 12px 0; border-top: 1px solid var(--line-2); }
+.custom-row { display: flex; align-items: center; gap: 9px; padding: 8px 2px; border-bottom: 1px solid var(--line-2); }
+.custom-row .mono { margin-left: auto; color: var(--muted); }
+.empty-mini { padding: 18px 2px; font-size: 11px; color: var(--faint); }
+.panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.panel-foot .muted { font-size: 10.5px; }
+
+/* ---------- tools ---------- */
+.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.toolbar-spacer { flex: 1; }
+.toolbar .search input { width: 190px; }
+.table-panel { padding: 12px 6px 4px; }
+.tools-table th:first-child, .tools-table td:first-child { padding-left: 10px; }
+.tools-table th:last-child, .tools-table td:last-child { width: 30px; padding-right: 10px; }
+.tools-table td { height: 37px; }
+.tools-table tbody tr { cursor: pointer; }
+.tool-cell { display: flex; align-items: center; gap: 8px; }
+.tool-ic {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--pill);
+  color: var(--fg-2);
+  font: 600 9px var(--mono);
+}
+.tool-ic.green { background: var(--green-soft); color: var(--green); }
+.tool-ic.amber { background: var(--amber-soft); color: var(--amber); }
+.tool-ic.blue { background: var(--blue-soft); color: var(--blue); }
+.tool-ic.violet { background: var(--violet-soft); color: var(--violet); }
+.tool-ic.accent { background: var(--accent-soft); color: var(--accent); }
+.tool-cell .name { font-weight: 550; color: var(--fg); }
+.tool-cell .tiny { color: var(--faint); margin-left: 1px; }
+.row-chev { color: var(--faint); }
+.status-cell { white-space: nowrap; }
+
+.flow-panel { margin-top: 10px; }
+.flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.flow-step { display: flex; gap: 9px; padding: 9px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); }
+.flow-num { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 600 9.5px var(--mono); }
+.flow-step b { font-size: 11px; font-weight: 550; }
+.flow-step p { margin-top: 2px; font-size: 10px; color: var(--muted); line-height: 1.45; }
+
+/* ---------- projects / doctor ---------- */
+.project-list { display: grid; gap: 9px; }
+.project-card { padding: 13px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); }
+.project-top { display: flex; align-items: center; gap: 9px; }
+.folder-ico {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--pill);
+  color: var(--muted);
+}
+.project-name { font-size: 12.5px; font-weight: 550; }
+.project-path { margin-top: 1px; color: var(--muted); font-size: 10px; }
+.project-top .pill { margin-left: auto; }
+.project-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.project-meta .pill { font-family: var(--mono); font-size: 9.5px; }
+.project-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line-2);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.doctor-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--amber-soft);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--amber-soft) 40%, var(--card));
+}
+.doctor-summary b { font-size: 12px; font-weight: 600; }
+.doctor-summary p { margin-top: 2px; font-size: 10.5px; color: var(--muted); }
+.doctor-summary .pill { margin-left: auto; }
+.list-panel { padding: 3px 13px; }
+.check-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line-2); }
+.check-row:first-child { border-top: 0; }
+.check-row > .pill, .check-row > .btn { margin-left: auto; align-self: center; }
+.status-ico { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; }
+.status-ico.green { background: var(--green-soft); color: var(--green); }
+.status-ico.amber { background: var(--amber-soft); color: var(--amber); }
+.status-ico .ic { width: 12px; height: 12px; }
+.check-title { font-size: 12px; font-weight: 500; color: var(--fg-2); }
+.check-sub { margin-top: 2px; font-size: 10.5px; color: var(--muted); line-height: 1.45; }
+.code-line { display: flex; align-items: center; gap: 4px; margin-top: 7px; }
+.code-line code { font-size: 10px; }
+
+/* ---------- settings ---------- */
+.settings-layout { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 14px; align-items: start; }
+.set-nav { display: flex; flex-direction: column; gap: 1px; position: sticky; top: 0; }
+.set-nav button {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.set-nav button:hover { background: var(--pill); color: var(--fg-2); }
+.set-nav button.on { background: var(--card); color: var(--fg); box-shadow: 0 0 0 .5px var(--line); }
+.set-main { min-width: 0; border: 1px solid var(--line-2); border-radius: 10px; background: var(--card); padding: 13px; }
+.set-panel { }
+.set-row { display: flex; align-items: center; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line-2); }
+.set-row:first-of-type { border-top: 0; }
+.set-row .actions { flex: none; }
+.set-label { font-size: 11.5px; color: var(--fg-2); font-weight: 500; }
+.set-desc { max-width: 560px; margin-top: 2px; font-size: 10.5px; color: var(--muted); line-height: 1.45; word-break: break-all; }
+.set-row > .actions, .set-row > .pill, .set-row > .btn, .set-row > .switch, .set-row > .seg, .set-row > .input, .set-row > .swatches, .set-row > .icon-btn { margin-left: auto; }
+.about-box { display: flex; align-items: center; gap: 11px; padding: 4px 0 13px; }
+.about-box b { font-size: 14px; }
+.about-box p { margin-top: 2px; font-size: 10.5px; color: var(--muted); }
+
+/* ---------- status bar / demo ---------- */
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px 0 14px;
+  border-top: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--bg) 92%, var(--card));
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.status-left, .status-right { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.status-left .dot { width: 5px; height: 5px; }
+.proto { color: var(--faint); }
+
+.demo-dock {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid #2a2a30;
+  border-radius: 9px;
+  background: #17171b;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .28);
+}
+.demo-label { padding: 0 7px 0 4px; font-size: 9.5px; letter-spacing: .05em; color: #6f6f79; }
+.demo-dock button {
+  height: 23px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  color: #8b8b96;
+}
+.demo-dock button:hover { color: #d4d4dc; background: #232329; }
+.demo-dock button.on { background: #2b2c47; color: #c7d2fe; }
+
+@media (max-width: 1050px) {
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .overview-cols { grid-template-columns: 1fr; }
+  .env-grid { grid-template-columns: 1fr; }
+  .top-search { display: none; }
+}
+@media (max-width: 900px) {
+  .app { grid-template-columns: 64px minmax(0, 1fr); }
+  .brand-name, .unofficial, .nav-label, .nav-badge, .nav-count, .mise-meta, .foot-links { display: none; }
+  .brand { justify-content: center; padding: 0; }
+  .nav-item { justify-content: center; padding: 0; }
+  .nav-item .ic { width: 17px; height: 17px; }
+  .side-foot { padding: 6px; }
+  .mise-card { justify-content: center; padding: 7px; }
+  .mise-card > .dot.green, .mise-card > .dot.up { display: none; }
+  .content { padding: 15px; }
+  .settings-layout { grid-template-columns: 1fr; }
+  .set-nav { flex-direction: row; overflow-x: auto; }
+  .set-nav button { white-space: nowrap; }
+}
+
+/* ---------- install basket ---------- */
+.basket-btn {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--fg-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.basket-btn:hover { background: var(--pill); color: var(--fg); }
+.basket-btn.has-items { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.basket-btn .ic { width: 13px; height: 13px; }
+.basket-btn b {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--muted);
+  font: 600 9px/1 var(--mono);
+}
+.basket-btn.has-items b { background: var(--accent); color: var(--accent-fg); }
+
+.btn .count-badge {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--pill);
+  color: var(--muted);
+  font: 600 9px/1 var(--mono);
+}
+.btn.primary .count-badge { background: color-mix(in srgb, var(--accent-fg) 18%, transparent); color: var(--accent-fg); }
+
+.env-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.env-filter .chip { cursor: pointer; height: 22px; padding: 0 8px; font-family: var(--font); font-size: 10.5px; }
+.env-filter .chip:hover { background: var(--pill-hover); color: var(--fg-2); }
+.env-filter .chip.on { background: var(--accent-soft); color: var(--accent); }
+
+.tools-table td.add-cell { width: 38px; padding-right: 8px; text-align: right; }
+.basket-add-btn { color: var(--muted); background: var(--pill); }
+.basket-add-btn:hover { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- generic overlay ---------- */
+.overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 30;
+  display: flex;
+  background: rgba(8, 8, 12, .52);
+  backdrop-filter: blur(3px);
+}
+.overlay.center { align-items: center; justify-content: center; padding: 24px; }
+.overlay.side {
+  justify-content: flex-end;
+  background: rgba(8, 8, 12, .34);
+  backdrop-filter: blur(2px);
+}
+:root[data-theme="light"] .overlay.side { background: rgba(24, 26, 34, .24); }
+.overlay.modal { align-items: center; justify-content: center; padding: 24px; }
+@keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideIn { from { transform: translateX(22px); } to { transform: none; } }
+@keyframes riseIn { from { transform: translateY(8px) scale(.99); } to { transform: none; } }
+
+.drawer {
+  width: 372px;
+  max-width: 92%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, .25);
+  animation: slideIn .16s ease;
+}
+.drawer-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 15px 15px 12px;
+  border-bottom: 1px solid var(--line-2);
+}
+.drawer-title { font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.drawer-sub { margin-top: 2px; font-size: 10.5px; color: var(--muted); }
+.drawer-head .icon-btn { margin-left: auto; }
+.drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 15px; }
+.drawer-foot {
+  flex: none;
+  display: flex;
+  gap: 7px;
+  padding: 11px 15px;
+  border-top: 1px solid var(--line-2);
+}
+.drawer-foot .btn { flex: 1; }
+.detail-block { margin-bottom: 15px; }
+.detail-block:last-child { margin-bottom: 0; }
+.detail-title { margin-bottom: 7px; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); }
+.detail-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line-2); font-size: 11px; }
+.detail-row:first-of-type { border-top: 0; }
+.detail-label { width: 74px; flex: none; color: var(--muted); }
+.detail-value { min-width: 0; color: var(--fg-2); word-break: break-all; }
+.detail-value.mono { font-size: 10.5px; }
+.version-list { display: flex; flex-direction: column; }
+.version-item { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line-2); }
+.version-item:first-child { border-top: 0; }
+.version-item .ver { font-family: var(--mono); font-size: 11px; }
+.version-item .pill { margin-left: auto; }
+.version-item .icon-btn { margin-left: 0; }
+.callout {
+  padding: 9px 10px;
+  border-radius: 7px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.callout.accent { background: var(--accent-soft); color: var(--accent); }
+
+.modal-card {
+  width: 600px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: riseIn .15s ease;
+}
+.modal-head { display: flex; align-items: flex-start; gap: 10px; padding: 15px 16px 12px; border-bottom: 1px solid var(--line-2); }
+.modal-head .icon-btn { margin-left: auto; }
+.modal-body { padding: 14px 16px; overflow-y: auto; }
+.modal-foot { display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line-2); }
+.modal-foot .spacer { flex: 1; }
+.choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 11.5px;
+  text-align: left;
+}
+.choice:hover { border-color: var(--accent); }
+.choice.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.choice .ic { width: 14px; height: 14px; }
+.choice small { display: block; margin-top: 1px; font-size: 9.5px; color: var(--muted); }
+
+/* ---------- operation panel ---------- */
+.op-panel {
+  position: absolute;
+  right: 14px;
+  bottom: 38px;
+  z-index: 25;
+  width: 410px;
+  max-width: calc(100% - 28px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .34);
+  overflow: hidden;
+  animation: riseIn .16s ease;
+}
+.op-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-bottom: 1px solid var(--line-2); }
+.op-head .op-title { font-size: 11.5px; font-weight: 600; }
+.op-head .pill { margin-left: auto; }
+.op-body { padding: 10px; }
+.op-log {
+  height: 150px;
+  overflow-y: auto;
+  padding: 8px 9px;
+  border-radius: 6px;
+  background: #141418;
+  color: #c9c9d4;
+  font: 10px/1.7 var(--mono);
+}
+:root[data-theme="light"] .op-log { background: #191a20; }
+.op-line { white-space: pre-wrap; word-break: break-all; }
+.op-line.dim { color: #7c7c88; }
+.op-line.ok { color: #8fe0ad; }
+.op-line.warn { color: #f2c46d; }
+.op-progress { margin-top: 8px; }
+.op-meta { display: flex; align-items: center; justify-content: space-between; font-size: 9.5px; color: var(--muted); margin-bottom: 4px; }
+.op-bar { height: 3px; border-radius: 3px; background: var(--pill); overflow: hidden; }
+.op-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .3s ease; }
+.op-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line-2); font-size: 9.5px; color: var(--faint); }
+.op-foot .actions { gap: 5px; }
+
+/* ---------- tray ---------- */
+.tray {
+  position: fixed;
+  right: 34px;
+  bottom: 76px;
+  z-index: 60;
+  width: 358px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .46), 0 0 0 1px rgba(0, 0, 0, .18);
+  overflow: hidden;
+  animation: riseIn .15s ease;
+}
+.tray-head { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--line-2); }
+.tray-brand { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; }
+.tray-brand .logo { width: 18px; height: 18px; border-radius: 5px; }
+.tray-head .pill { margin-left: auto; }
+.tray-tabs { display: flex; gap: 2px; padding: 5px 7px; border-bottom: 1px solid var(--line-2); }
+.tray-tab { height: 24px; padding: 0 9px; border-radius: 6px; font-size: 10.5px; color: var(--muted); }
+.tray-tab:hover { background: var(--pill); }
+.tray-tab.on { background: var(--card); color: var(--fg); box-shadow: 0 0 0 .5px var(--line); }
+.tray-tab b { font-weight: inherit; color: var(--amber); }
+.tray-body { padding: 5px 6px; }
+.tray-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: 6px; }
+.tray-row:hover { background: var(--pill); }
+.tray-ico { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 6px; background: var(--pill); color: var(--fg-2); font: 600 8.5px var(--mono); }
+.tray-main { min-width: 0; flex: 1; }
+.tray-name { font-size: 11px; color: var(--fg-2); }
+.tray-meta { margin-top: 1px; font-size: 9.5px; color: var(--muted); }
+.tray-side { display: flex; align-items: center; gap: 3px; }
+.tray-foot { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--line-2); font-size: 9.5px; color: var(--faint); }
+.tray-foot .actions { margin-left: auto; gap: 4px; }
+
+/* ---------- onboarding ---------- */
+.onboarding {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(8, 8, 12, .6);
+  backdrop-filter: blur(5px);
+}
+.onb-card {
+  width: 690px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: riseIn .18s ease;
+}
+.onb-head { flex: none; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px 0 14px; border-bottom: 1px solid var(--line-2); }
+.onb-head .brand-name { font-size: 12px; }
+.onb-steps { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+.onb-step-dot { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--faint); }
+.onb-step-dot i { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); font-style: normal; font-size: 8.5px; }
+.onb-step-dot.on { color: var(--accent); }
+.onb-step-dot.on i { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.onb-step-dot.done i { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+.onb-step-dot span { display: none; }
+.onb-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 16px; }
+.onb-step h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+.onb-step .lead { margin-top: 4px; font-size: 11px; color: var(--muted); line-height: 1.55; }
+.detect-card { display: flex; align-items: center; gap: 11px; margin-top: 15px; padding: 12px; border: 1px solid var(--green-soft); border-radius: 9px; background: color-mix(in srgb, var(--green-soft) 38%, var(--card)); }
+.detect-icon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--green-soft); color: var(--green); }
+.detect-icon .ic { width: 16px; height: 16px; }
+.detect-card .pill { margin-left: auto; }
+.detect-card b { font-size: 12px; }
+.detect-card p { margin-top: 2px; font-size: 10px; color: var(--muted); }
+.kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin-top: 12px; padding: 2px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); }
+.kv { min-width: 0; padding: 8px 0; border-top: 1px solid var(--line-2); }
+.kv:nth-child(-n+2) { border-top: 0; }
+.kv span { display: block; font-size: 9.5px; color: var(--faint); }
+.kv b { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 500; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice { margin-top: 10px; padding: 8px 10px; border-radius: 7px; background: var(--amber-soft); color: var(--amber); font-size: 10px; line-height: 1.5; }
+.link-btn { margin-top: 11px; padding: 2px 0; color: var(--accent); font-size: 10.5px; }
+.link-btn:hover { text-decoration: underline; }
+.missing-box { margin-top: 9px; padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.missing-box p { font-size: 10px; color: var(--muted); line-height: 1.55; }
+.cmd-line { display: flex; align-items: center; gap: 6px; margin: 8px 0; padding: 7px 8px; border-radius: 6px; background: var(--pill); }
+.cmd-line code { flex: 1; background: transparent; padding: 0; color: var(--fg-2); font-size: 10px; }
+.onb-preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 15px; }
+.onb-preset { position: relative; display: flex; gap: 9px; padding: 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); cursor: pointer; }
+.onb-preset:hover { border-color: var(--line); }
+.onb-preset:has(.check-box input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.onb-preset .preset-ico { width: 27px; height: 27px; }
+.onb-preset-main { min-width: 0; }
+.onb-preset-name { display: block; font-size: 11.5px; font-weight: 550; }
+.onb-preset-desc { display: block; margin-top: 2px; font-size: 9.5px; color: var(--muted); line-height: 1.45; }
+.onb-preset-main { flex: 1; }
+.plan-row input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.onb-preset .chips { margin-top: 6px; }
+.onb-preset .chip { height: 17px; font-size: 8.5px; }
+.check-box { position: absolute; top: 8px; right: 8px; }
+.check-box input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.check-box span { width: 15px; height: 15px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: transparent; }
+.check-box .ic { width: 10px; height: 10px; }
+.check-box input:checked + span { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.scope-row { display: flex; align-items: center; gap: 8px; margin-top: 13px; padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card-2); font-size: 10px; color: var(--muted); }
+.scope-row .pill { margin-left: auto; }
+.plan-box { margin-top: 13px; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.plan-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-top: 1px solid var(--line-2); font-size: 10.5px; }
+.plan-row:first-child { border-top: 0; }
+.plan-row .mono { color: var(--muted); }
+.plan-row .pill { margin-left: auto; }
+.plan-row .dot { width: 5px; height: 5px; }
+.onb-progress { margin-top: 12px; padding: 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); }
+.onb-progress .op-bar { height: 4px; }
+.onb-log { margin-top: 8px; font-size: 9.5px; color: var(--muted); font-family: var(--mono); line-height: 1.65; max-height: 74px; overflow-y: auto; white-space: pre-wrap; }
+.onb-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line-2); background: var(--bg); }
+.onb-foot .left { font-size: 9.5px; color: var(--faint); margin-right: auto; }
+.onb-foot .btn { min-width: 76px; }
+
+/* ---------- toast ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  z-index: 100;
+  transform: translate(-50%, 6px);
+  max-width: 440px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #2c2c33;
+  color: #e8e8ee;
+  font-size: 11px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .32);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease;
+}
+:root[data-theme="light"] .toast { background: #1f1f26; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 720px) {
+  .onb-preset-grid, .choice-row { grid-template-columns: 1fr; }
+  .kv-grid { grid-template-columns: 1fr; }
+  .kv:nth-child(2) { border-top: 1px solid var(--line-2); }
+  .drawer { width: 100%; }
+  .tray { right: 12px; bottom: 64px; width: calc(100% - 24px); }
+}
+
+/* ---------- basket / unified install ---------- */
+.drawer-ico {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.basket-drawer { width: 430px; }
+.basket-scope { display: flex; width: 100%; margin-bottom: 8px; }
+.basket-scope button { flex: 1; padding: 0 8px; }
+.basket-note { margin: 0 0 11px; font-size: 10px; line-height: 1.55; color: var(--muted); }
+.basket-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  text-align: center;
+}
+.basket-empty-ico { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px; background: var(--pill); color: var(--muted); }
+.basket-empty b { font-size: 11.5px; font-weight: 550; }
+.basket-empty p { font-size: 10px; color: var(--muted); line-height: 1.55; }
+.basket-empty .btn { margin-top: 3px; }
+.basket-item { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line-2); }
+.basket-item:first-child { border-top: 0; }
+.basket-item-main { flex: 1; min-width: 0; }
+.basket-item-name { font-size: 11.5px; font-weight: 550; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.basket-item-name .tiny { margin-left: 3px; }
+.basket-item-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.mini-label { display: flex; flex-direction: column; gap: 2px; font-size: 8.5px; color: var(--faint); letter-spacing: .04em; text-transform: uppercase; }
+.mini-select {
+  height: 23px;
+  max-width: 128px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--card-2);
+  color: var(--fg-2);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  outline: none;
+}
+.mini-select:focus { border-color: var(--accent); }
+.basket-item > .pill { flex: none; }
+.basket-remove { flex: none; color: var(--faint); }
+.basket-remove:hover { background: var(--red-soft); color: var(--red); }
+.basket-foot { flex-direction: column; align-items: stretch; gap: 7px; }
+.basket-summary { font-size: 10.5px; color: var(--muted); }
+.basket-foot .btn { width: 100%; }
+.basket-summary-line { margin-top: 9px; font-size: 10.5px; color: var(--muted); }
+.preset-row { gap: 7px; }
+.preset-row input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+.preset-tool-name { width: 92px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-row .mini-select { max-width: 142px; }
+.preset-tools .plan-row .pill { margin-left: 0; }
+
+/* ---------- onboarding tool picker ---------- */
+.onb-toolbar { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; }
+.onb-toolbar .seg { flex: 1; min-width: 0; overflow-x: auto; }
+.onb-toolbar .seg button { padding: 0 8px; }
+.onb-toolbar .tiny { flex: none; }
+.onb-toolbar .tiny b { color: var(--accent); font-weight: 600; }
+.onb-tool-list { max-height: 288px; overflow-y: auto; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); }
+.onb-tool-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-top: 1px solid var(--line-2); }
+.onb-tool-row:first-child { border-top: 0; }
+.onb-tool-row.picked { background: color-mix(in srgb, var(--accent-soft) 42%, transparent); }
+.onb-tool-main { flex: 1; min-width: 0; }
+.onb-tool-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; font-weight: 550; color: var(--fg); }
+.onb-tool-name .pill { height: 17px; padding: 0 5px; font-size: 8.5px; }
+.onb-tool-desc { margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--muted); }
+.onb-tool-row .tool-ic { width: 20px; height: 20px; }
+.onb-tool-row .mini-select { max-width: 112px; }
+.onb-tool-row .btn { min-width: 48px; height: 23px; padding: 0 7px; font-size: 10px; }
+.onb-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 9px; font-size: 10px; color: var(--muted); }
+.onb-quick .chip { cursor: pointer; }
+.onb-quick .chip:hover { background: var(--accent-soft); color: var(--accent); }
+.onb-quick .muted { margin-left: 2px; font-size: 9.5px; }
+.onb-scope { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.onb-scope .basket-scope { flex: 0 0 340px; width: 340px; margin: 0; }
+.onb-scope > .muted { flex: none; }
+.tool-ic.rust { background: var(--red-soft); color: var(--red); }
+
+@media (max-width: 980px) {
+  .basket-btn span { display: none; }
+}
+.completed-head { background: var(--card-2); }
+.completed-list .plan-row .pill { margin-left: auto; }
+
+@media (max-width: 720px) {
+  .onb-scope { align-items: flex-start; flex-direction: column; }
+  .onb-scope .basket-scope { flex: 1; width: 100%; }
+}
+
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true"><defs>
+  <symbol id="i-grid" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.2"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.2"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.2"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1.2"/></g></symbol>
+  <symbol id="i-layers" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 14 5.4 8 8.6 2 5.4Z"/><path d="m2.6 8.4 5.4 3 5.4-3"/><path d="m2.6 11.4 5.4 3 5.4-3"/></g></symbol>
+  <symbol id="i-box" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 5 8 2.2 13.4 5v6L8 13.8 2.6 11Z"/><path d="M2.8 5.1 8 8l5.2-2.9M8 8v5.7"/></g></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.6H12.5A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 16 16"><path d="M2 8h2.3l1.4-4 2.2 8 1.7-4H14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.7v1.5M8 12.8v1.5M1.7 8h1.5M12.8 8h1.5M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></g></symbol>
+  <symbol id="i-book" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2h4A1.5 1.5 0 0 1 8 4.7v9a1.3 1.3 0 0 0-1.3-1.3h-4.2Z"/><path d="M13.5 3.2h-4A1.5 1.5 0 0 0 8 4.7v9a1.3 1.3 0 0 1 1.3-1.3h4.2Z"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.4 8a5.4 5.4 0 1 1-1.6-3.9M13.4 2.2v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3 5.6 5.6 0 1 0 13 9.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1"/></g></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13V3.5M3.75 7.5 8 3.25l4.25 4.25" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.2 8.4 3.1 3.1 6.5-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.6 14 13H2Z" stroke-linejoin="round"/><path d="M8 6.2v3.1M8 11.3v.1"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="m4.4 6.2 1.8 1.8-1.8 1.8M8.3 9.8h3.2"/></g></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="5.2" y="5.2" width="8" height="8" rx="1.5"/><path d="M10.8 5.2V3.7A1.5 1.5 0 0 0 9.3 2.2H3.7A1.5 1.5 0 0 0 2.2 3.7v5.6a1.5 1.5 0 0 0 1.5 1.5h1.5"/></g></symbol>
+  <symbol id="i-external" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5h4.5V7M13.2 2.8 7.8 8.2"/><path d="M11.5 9.5v2.2a1.8 1.8 0 0 1-1.8 1.8H4.3a1.8 1.8 0 0 1-1.8-1.8V6.3a1.8 1.8 0 0 1 1.8-1.8h2.2"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.4v9.2L13 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M8 1.8 13 3.6v4.2c0 3-2.1 5.3-5 6.4-2.9-1.1-5-3.4-5-6.4V3.6Z"/><path d="m5.8 7.7 1.5 1.5 2.9-3"/></g></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="8" cy="8" r="5.8"/><path d="M2.4 8h11.2M8 2.2c1.7 1.6 2.5 3.5 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.3 5.5 8S6.3 3.8 8 2.2Z"/></g></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.5V8l2.4 1.4"/></g></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 4.6h9.6M6 4.6V3.2h4v1.4M4.3 4.6l.6 8a1.3 1.3 0 0 0 1.3 1.2h3.6a1.3 1.3 0 0 0 1.3-1.2l.6-8"/></g></symbol>
+  <symbol id="i-download" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2v7.3M5 6.8 8 9.8l3-3M3 12.8h10"/></g></symbol>
+  <symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 1.8c.4 3.6 2.6 5.8 6.2 6.2-3.6.4-5.8 2.6-6.2 6.2C7.6 10.6 5.4 8.4 1.8 8 5.4 7.6 7.6 5.4 8 1.8Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<div class="stage">
+  <div class="app" id="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="logo"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="brand-name">mise ui</span>
+        <span class="unofficial">unofficial</span>
+      </div>
+      <nav class="nav" aria-label="主导航">
+        <div class="nav-label">工作台</div>
+        <button class="nav-item active" data-page="overview"><svg class="ic"><use href="#i-grid"/></svg>概览</button>
+        <button class="nav-item" data-page="tools"><svg class="ic"><use href="#i-box"/></svg>工具</button>
+        <button class="nav-item" data-page="environments"><svg class="ic"><use href="#i-layers"/></svg>推荐组合</button>
+        <div class="nav-label">工作区</div>
+        <button class="nav-item" data-page="projects"><svg class="ic"><use href="#i-folder"/></svg>项目<span class="nav-badge">只读</span></button>
+        <button class="nav-item" data-page="doctor"><svg class="ic"><use href="#i-pulse"/></svg>诊断<span class="nav-count">3</span></button>
+      </nav>
+      <div class="side-foot">
+        <button class="mise-card" data-page="settings">
+          <span class="dot green"></span>
+          <span class="mise-meta"><b>mise</b><small>2026.12.4 · WinGet</small></span>
+          <span class="dot up" title="有可用更新"></span>
+        </button>
+        <div class="foot-links">
+          <button data-page="settings"><svg class="ic"><use href="#i-gear"/></svg>设置</button>
+          <button data-toast="帮助与文档（原型）"><svg class="ic"><use href="#i-book"/></svg>帮助</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="crumb"><span id="crumbSection">工作台</span><span class="sep">/</span><span id="crumbPage">概览</span></div>
+        <div class="search top-search"><svg class="ic"><use href="#i-search"/></svg><input id="globalSearch" placeholder="搜索工具、组合…"><kbd>Ctrl K</kbd></div>
+        <button class="basket-btn" id="basketButton" data-basket-open title="打开安装清单">
+          <svg class="ic"><use href="#i-box"/></svg><span id="basketButtonLabel">安装清单</span><b id="basketCount">0</b>
+        </button>
+        <button class="update-pill" data-toast="检查 mise 更新（原型）"><svg class="ic"><use href="#i-up"/></svg>mise 可更新</button>
+        <button class="icon-btn" title="重新检测" data-toast="重新检测 mise（原型）"><svg class="ic"><use href="#i-refresh"/></svg></button>
+        <button class="icon-btn" id="themeToggle" title="切换主题"><svg class="ic"><use href="#i-moon"/></svg></button>
+        <div class="wincap"><button title="最小化" data-toast="原型窗口：最小化">—</button><button title="最大化" data-toast="原型窗口：最大化">□</button><button class="close" title="关闭" data-toast="原型窗口：关闭">✕</button></div>
+      </header>
+
+      <div class="content" id="content">
+        <section class="view" data-view="overview">
+          <div class="page-head">
+            <div><h1>概览</h1><p class="sub">Windows 11 · x86_64 · 本机开发环境</p></div>
+            <div class="actions"><button class="btn" data-toast="检查更新（原型）"><svg class="ic"><use href="#i-refresh"/></svg>检查更新</button><button class="btn primary" data-page-jump="tools"><svg class="ic"><use href="#i-plus"/></svg>挑选工具</button></div>
+          </div>
+          <div class="stat-grid">
+            <article class="stat"><div class="stat-label">mise 运行时<span class="pill accent">可更新</span></div><div class="stat-value">2026.12.4</div><div class="stat-foot"><span class="dot green"></span>WinGet 安装 · 自更新不可用</div></article>
+            <article class="stat"><div class="stat-label">工具链<span class="stat-ico"><svg class="ic"><use href="#i-box"/></svg></span></div><div class="stat-value">9 <small>个工具</small></div><div class="stat-foot">13 个版本 · <span class="amber">1 个可升级</span></div></article>
+            <article class="stat"><div class="stat-label">Shell 集成<span class="pill amber">未激活</span></div><div class="stat-value">Shims 已启用</div><div class="stat-foot">PowerShell 7 · 建议启用 activate</div></article>
+            <article class="stat"><div class="stat-label">安装清单<span class="pill accent">统一安装</span></div><div class="stat-value"><span id="statBasketCount">0</span> <small>个工具</small></div><div class="stat-foot">先从工具或推荐组合里挑，再一起装</div></article>
+          </div>
+          <div class="overview-cols">
+            <section class="panel">
+              <div class="panel-head"><h2>推荐组合</h2><span class="muted">可选 · 仅作起点</span><button class="text-link" data-page-jump="environments">全部组合 <svg class="ic"><use href="#i-chev"/></svg></button></div>
+              <div class="preset-grid" id="overviewPresets"></div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h2>需要处理</h2><span class="muted">3 项</span></div>
+              <div class="issues">
+                <div class="issue"><span class="dot amber"></span><div><div class="issue-title">mise 2026.12.6 可用</div><div class="issue-sub">当前由 WinGet 管理，升级会调用 winget</div></div><button class="text-link" data-toast="调用 winget 升级 mise（原型）">升级</button></div>
+                <div class="issue"><span class="dot amber"></span><div><div class="issue-title">PATH 中有 7 个命令被遮蔽</div><div class="issue-sub">bun、node 等被更早的可执行文件占用</div></div><button class="text-link" data-page-jump="doctor">诊断</button></div>
+                <div class="issue"><span class="dot accent"></span><div><div class="issue-title">Java 组合里还推荐 Gradle</div><div class="issue-sub">只是建议；不装也不影响已有 JDK</div></div><button class="text-link" data-page-jump="environments">去挑选</button></div>
+              </div>
+            </section>
+          </div>
+          <section class="panel recent">
+            <div class="panel-head"><h2>最近操作</h2><span class="muted">本机 · 仅保留 30 天</span></div>
+            <table class="table"><thead><tr><th>时间</th><th>操作</th><th>对象</th><th>结果</th><th>耗时</th></tr></thead><tbody>
+              <tr><td class="mono muted">10:24</td><td>安装</td><td class="mono">pnpm@12.7.0</td><td><span class="pill green">成功</span></td><td class="muted">18s</td></tr>
+              <tr><td class="mono muted">10:21</td><td>升级</td><td class="mono">bun@1.4.5</td><td><span class="pill green">成功</span></td><td class="muted">42s</td></tr>
+              <tr><td class="mono muted">09:58</td><td>统一安装</td><td>安装清单 · 3 个工具</td><td><span class="pill green">成功</span></td><td class="muted">1m 12s</td></tr>
+              <tr><td class="mono muted">09:40</td><td>检测</td><td class="mono">mise@2026.12.4</td><td><span class="pill green">成功</span></td><td class="muted">1s</td></tr>
+            </tbody></table>
+          </section>
+        </section>
+
+        <section class="view" data-view="environments" hidden>
+          <div class="page-head">
+            <div><h1>推荐组合</h1><p class="sub">按分类浏览；逐项挑选、改版本与发行版，加入安装清单后统一安装。组合不是套餐。</p></div>
+            <div class="actions"><button class="btn primary" data-page-jump="tools"><svg class="ic"><use href="#i-plus"/></svg>自己挑工具</button></div>
+          </div>
+          <div class="notice-bar"><svg class="ic"><use href="#i-shield"/></svg><span>推荐只是起点：可以只选一个工具、换版本或发行版，不需要把整组装完。加入清单前不会执行任何安装。</span></div>
+          <div class="env-filter" id="presetFilter">
+            <button class="chip on" data-preset-filter="all">全部</button>
+            <button class="chip" data-preset-filter="web">Web</button>
+            <button class="chip" data-preset-filter="java">Java</button>
+            <button class="chip" data-preset-filter="python">Python</button>
+            <button class="chip" data-preset-filter="rust">Rust</button>
+          </div>
+          <div class="env-grid" id="envGrid"></div>
+          <section class="panel flow-panel">
+            <div class="panel-head"><h2>使用流程</h2><span class="muted">可随时取消 · 不覆盖项目配置</span></div>
+            <div class="flow">
+              <div class="flow-step"><span class="flow-num">1</span><div><b>挑选</b><p>从分类推荐或工具页里选；只要一个工具也可以。</p></div></div>
+              <div class="flow-step"><span class="flow-num">2</span><div><b>调整</b><p>在安装清单里改版本、发行版与安装范围。</p></div></div>
+              <div class="flow-step"><span class="flow-num">3</span><div><b>统一安装</b><p>一次预检、一次执行、一份日志。</p></div></div>
+            </div>
+          </section>
+          <p class="foot-note">推荐组合只是普通工具选择的快捷入口；不会锁定版本，也不会要求全部安装。</p>
+        </section>
+
+        <section class="view" data-view="tools" hidden>
+          <div class="page-head">
+            <div><h1>工具</h1><p class="sub">把需要的工具加入安装清单；版本与发行版在清单里统一调整，最后一次安装。</p></div>
+            <div class="actions"><button class="btn" data-toast="打开 registry 搜索（原型）"><svg class="ic"><use href="#i-search"/></svg>搜索 registry</button><button class="btn primary" data-toast="升级全部可升级项（原型）"><svg class="ic"><use href="#i-up"/></svg>升级全部</button></div>
+          </div>
+          <div class="toolbar">
+            <div class="seg" id="toolFilters"><button class="on" data-tool-filter="all">全部 8</button><button data-tool-filter="upgrade">可升级 1</button><button data-tool-filter="installed">已安装 5</button><button data-tool-filter="missing">未安装 3</button></div>
+            <div class="search"><svg class="ic"><use href="#i-search"/></svg><input id="toolSearch" placeholder="筛选工具…"></div>
+            <span class="toolbar-spacer"></span>
+            <span class="muted tiny">数据缓存 30s</span>
+            <button class="icon-btn sm" title="刷新" data-toast="刷新工具列表（原型）"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          </div>
+          <section class="panel table-panel">
+            <table class="table tools-table"><thead><tr><th>工具</th><th>当前</th><th>最新</th><th>来源</th><th>状态</th><th></th></tr></thead><tbody id="toolsBody"></tbody></table>
+          </section>
+          <p class="foot-note">点一行查看版本、路径与来源；点行末的 <b>+</b> 直接加入安装清单。</p>
+        </section>
+
+        <section class="view" data-view="projects" hidden>
+          <div class="page-head"><div><h1>项目</h1><p class="sub">只读扫描当前仓库需要的工具版本；项目级写入计划在下一版。</p></div><div class="actions"><button class="btn" data-toast="选择项目文件夹（原型）"><svg class="ic"><use href="#i-folder"/></svg>扫描项目</button></div></div>
+          <div class="notice-bar"><svg class="ic"><use href="#i-shield"/></svg><span>项目页当前只读取配置，不会修改仓库里的 <code class="mono">mise.toml</code> 或 <code class="mono">.tool-versions</code>。</span></div>
+          <div class="project-list">
+            <article class="project-card"><div class="project-top"><span class="folder-ico"><svg class="ic"><use href="#i-folder"/></svg></span><div><div class="project-name">storefront</div><div class="project-path mono">~/code/storefront</div></div><span class="pill amber">缺 1 项</span></div><div class="project-meta"><span class="pill">mise.toml</span><span class="mono">node 22</span><span class="mono">pnpm 10</span><span class="mono">python 3.12</span></div><div class="project-foot"><span>需要 Node 22.21.1，当前未安装</span><button class="text-link" data-tool-open="node">查看工具 <svg class="ic"><use href="#i-chev"/></svg></button></div></article>
+            <article class="project-card"><div class="project-top"><span class="folder-ico"><svg class="ic"><use href="#i-folder"/></svg></span><div><div class="project-name">api-service</div><div class="project-path mono">~/code/api-service</div></div><span class="pill green">全部就绪</span></div><div class="project-meta"><span class="pill">.tool-versions</span><span class="mono">java temurin-21</span><span class="mono">maven 3.9</span></div><div class="project-foot"><span>3 个工具 · 2 个已复用安装</span><button class="text-link" data-tool-open="java">查看工具 <svg class="ic"><use href="#i-chev"/></svg></button></div></article>
+          </div>
+        </section>
+
+        <section class="view" data-view="doctor" hidden>
+          <div class="page-head"><div><h1>诊断</h1><p class="sub">来自 <code class="mono">mise doctor --json</code> 的安装、PATH 与 Shell 检查。</p></div><div class="actions"><button class="btn" data-toast="重新运行诊断（原型）"><svg class="ic"><use href="#i-refresh"/></svg>重新检测</button></div></div>
+          <div class="doctor-summary"><span class="dot amber"></span><div><b>1 项警告 · 2 项建议</b><p>不影响 mise 本身使用，但会影响新终端里的工具解析。</p></div><span class="pill green">mise 可运行</span></div>
+          <section class="panel list-panel">
+            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">mise 安装</div><div class="check-sub">2026.12.4 · WinGet · <span class="mono">C:\Users\dev\AppData\Local\...\mise.exe</span></div></div><span class="pill green">通过</span></div>
+            <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-alert"/></svg></span><div><div class="check-title">Shims 被 PATH 遮蔽</div><div class="check-sub">bun、node、corepack 等 7 个命令被更早的可执行文件占用</div></div><span class="pill amber">警告</span></div>
+            <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-alert"/></svg></span><div><div class="check-title">Shell 未启用 activate</div><div class="check-sub">Shims 可用，但项目级版本切换需要在 PowerShell 中启用 activate</div><div class="code-line"><code class="mono">mise activate pwsh</code><button class="icon-btn sm" data-copy="mise activate pwsh"><svg class="ic"><use href="#i-copy"/></svg></button></div></div><span class="pill">建议</span></div>
+            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">配置文件</div><div class="check-sub">已加载 1 个全局配置：<span class="mono">~/.config/mise/config.toml</span></div></div><span class="pill green">通过</span></div>
+            <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-globe"/></svg></span><div><div class="check-title">网络</div><div class="check-sub">未配置代理；GitHub release 下载可能较慢或失败</div></div><button class="btn sm" data-page-jump="settings" data-set-target="network">配置</button></div>
+            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">数据目录</div><div class="check-sub"><span class="mono">E:\workspace\Env\Mise\data</span> · 可写</div></div><span class="pill green">通过</span></div>
+          </section>
+        </section>
+
+        <section class="view" data-view="settings" hidden>
+          <div class="page-head"><div><h1>设置</h1><p class="sub">mise 生命周期、Shell、网络与外观。</p></div><div class="actions"><span class="pill">更改即时生效</span></div></div>
+          <div class="settings-layout">
+            <nav class="set-nav" id="setNav"><button class="on" data-set="mise">mise</button><button data-set="shell">Shell</button><button data-set="network">网络</button><button data-set="appearance">外观</button><button data-set="general">常规</button><button data-set="about">关于</button></nav>
+            <div class="set-main">
+              <section class="set-panel" data-set-panel="mise">
+                <div class="panel-head"><h2>mise 运行时</h2><span class="pill green">运行正常</span></div>
+                <div class="set-row"><div><div class="set-label">可执行文件</div><div class="set-desc mono">C:\Users\dev\AppData\Local\Microsoft\WinGet\...\mise.exe</div></div><button class="icon-btn sm" data-copy="mise"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+                <div class="set-row"><div><div class="set-label">安装方式</div><div class="set-desc">由 WinGet 管理，mise 自更新被禁用</div></div><span class="pill">WinGet</span></div>
+                <div class="set-row"><div><div class="set-label">更新</div><div class="set-desc">当前 2026.12.4 · 最新 2026.12.6（检查时间 10:24）</div></div><div class="actions"><button class="btn sm" data-toast="检查 mise 更新（原型）">检查</button><button class="btn sm primary" data-toast="运行 winget upgrade jdx.mise（原型）">使用 WinGet 升级</button></div></div>
+                <div class="set-row"><div><div class="set-label">自动检查更新</div><div class="set-desc">启动时检查 mise 与工具更新，发现后只在托盘提示</div></div><button class="switch on" data-switch aria-label="自动检查更新"></button></div>
+                <div class="set-row"><div><div class="set-label">配置文件</div><div class="set-desc mono">E:\workspace\Env\Mise\config\config.toml</div></div><button class="icon-btn sm" data-copy="E:\workspace\Env\Mise\config\config.toml" aria-label="复制路径"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+                <div class="set-row"><div><div class="set-label">数据目录</div><div class="set-desc mono">E:\workspace\Env\Mise\data</div></div><button class="btn sm" data-toast="打开目录（原型）">打开</button></div>
+                <div class="set-row"><div><div class="set-label">缓存</div><div class="set-desc">2.3 GB · 包含下载缓存与旧版本元数据</div></div><button class="btn sm" data-toast="清理下载缓存（原型）">清理</button></div>
+                <div class="set-row"><div><div class="set-label">诊断</div><div class="set-desc">导出环境信息、doctor 输出与脱敏日志</div></div><button class="btn sm" data-toast="导出诊断包（原型）">导出</button></div>
+              </section>
+              <section class="set-panel" data-set-panel="shell" hidden>
+                <div class="panel-head"><h2>Shell 集成</h2><span class="pill amber">建议处理</span></div>
+                <div class="set-row"><div><div class="set-label">Shims</div><div class="set-desc">当前通过 shims 解析工具，已加入 PATH</div></div><span class="pill green">已启用</span></div>
+                <div class="set-row"><div><div class="set-label">PowerShell activate</div><div class="set-desc">启用后可随目录自动切换版本</div></div><button class="btn sm" data-copy="mise activate pwsh">复制命令</button></div>
+                <div class="set-row"><div><div class="set-label">默认 Shell</div><div class="set-desc">检测到 PowerShell 7</div></div><span class="pill">pwsh</span></div>
+              </section>
+              <section class="set-panel" data-set-panel="network" hidden>
+                <div class="panel-head"><h2>网络</h2><span class="pill">未配置</span></div>
+                <div class="set-row"><div><div class="set-label">代理模式</div><div class="set-desc">影响 mise 下载工具与 registry 更新</div></div><div class="seg"><button class="on">跟随系统</button><button>自定义</button><button>关闭</button></div></div>
+                <div class="set-row"><div><div class="set-label">HTTP(S) 代理</div><div class="set-desc">例如 http://127.0.0.1:7890</div></div><input class="input" placeholder="http://127.0.0.1:7890"></div>
+                <div class="set-row"><div><div class="set-label">GitHub Token</div><div class="set-desc">提高 API 限额，避免下载被限流；保存在系统凭据库</div></div><button class="btn sm" data-toast="打开凭据输入（原型）">设置</button></div>
+                <div class="set-row"><div><div class="set-label">连通性测试</div><div class="set-desc">GitHub Releases · registry.jdx.dev</div></div><button class="btn sm" data-toast="测试网络（原型）">测试</button></div>
+              </section>
+              <section class="set-panel" data-set-panel="appearance" hidden>
+                <div class="panel-head"><h2>外观</h2><span class="pill">即时预览</span></div>
+                <div class="set-row"><div><div class="set-label">主题</div><div class="set-desc">默认深色，跟随 Magpie 的紧凑面板语言</div></div><div class="seg" data-theme-group><button data-theme-set="dark" class="on">深色</button><button data-theme-set="light">浅色</button><button data-theme-set="system">跟随系统</button></div></div>
+                <div class="set-row"><div><div class="set-label">信息密度</div><div class="set-desc">紧凑模式减少行高，适合开发机常驻</div></div><div class="seg"><button class="on">紧凑</button><button>舒适</button></div></div>
+                <div class="set-row"><div><div class="set-label">强调色</div><div class="set-desc">仅影响按钮、选中态与状态点</div></div><div class="swatches"><i class="sw on" style="--sw:#a5b4fc"></i><i class="sw" style="--sw:#6fd99b"></i><i class="sw" style="--sw:#f2b544"></i><i class="sw" style="--sw:#f28b82"></i></div></div>
+              </section>
+              <section class="set-panel" data-set-panel="general" hidden>
+                <div class="panel-head"><h2>常规</h2></div>
+                <div class="set-row"><div><div class="set-label">界面语言</div><div class="set-desc">中文优先，代码与开源文档为英文</div></div><span class="pill">简体中文</span></div>
+                <div class="set-row"><div><div class="set-label">开机启动托盘</div><div class="set-desc">启动后常驻托盘，快速查看环境与更新</div></div><button class="switch on" data-switch aria-label="开机启动托盘"></button></div>
+                <div class="set-row"><div><div class="set-label">操作历史</div><div class="set-desc">保留 30 天，仅本机 SQLite</div></div><button class="switch on" data-switch aria-label="操作历史"></button></div>
+                <div class="set-row"><div><div class="set-label">匿名遥测</div><div class="set-desc">默认关闭；不发送路径、工具名或配置内容</div></div><button class="switch" data-switch aria-label="匿名遥测"></button></div>
+              </section>
+              <section class="set-panel" data-set-panel="about" hidden>
+                <div class="about-box"><span class="logo big"><svg viewBox="0 0 16 16" width="20" height="20"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>mise ui</b><p>非官方 mise 图形界面 · MIT · v0.1.0-alpha</p></div></div>
+                <div class="set-row"><div><div class="set-label">与 mise 的关系</div><div class="set-desc">独立开源项目，不隶属于 mise 或 jdx；mise 是 jdx 的项目</div></div><a class="btn sm" href="https://mise.jdx.dev" target="_blank" rel="noreferrer">mise 文档 <svg class="ic"><use href="#i-external"/></svg></a></div>
+                <div class="set-row"><div><div class="set-label">源码与问题</div><div class="set-desc">GitHub · 采用 MIT 许可证</div></div><button class="btn sm" data-toast="打开仓库（原型）">GitHub</button></div>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="statusbar">
+        <span class="status-left"><span class="dot green"></span><span class="mono">mise 2026.12.4</span><span class="status-sep">·</span>WinGet<span class="status-sep">·</span>Shims 已启用</span>
+        <span class="status-right"><span class="proto">原型 · 示例数据</span><span class="status-sep">·</span><span id="statusBasket">安装清单 0</span><span class="status-sep">·</span><span id="queueCount">操作队列 0</span></span>
+      </footer>
+    </div>
+
+    <div class="overlay side" id="toolOverlay" hidden>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="toolTitle">
+    <div class="drawer-head">
+      <span class="tool-ic" id="drawerIcon">N</span>
+      <div><div class="drawer-title" id="toolTitle">Node.js</div><div class="drawer-sub" id="drawerSub">运行时 · core</div></div>
+      <button class="icon-btn" data-close-overlay="toolOverlay" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body" id="toolDrawerBody"></div>
+    <div class="drawer-foot">
+      <button class="btn" data-toast="卸载流程会先展示影响范围（原型）"><svg class="ic"><use href="#i-trash"/></svg>卸载</button>
+      <button class="btn primary" id="toolAddBasket"><svg class="ic"><use href="#i-plus"/></svg>加入安装清单</button>
+    </div>
+  </aside>
+</div>
+
+<div class="overlay modal" id="presetOverlay" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="presetTitle">
+    <div class="modal-head">
+      <span class="preset-ico" id="presetIcon">JS</span>
+      <div><div class="drawer-title" id="presetTitle">Web 全栈</div><div class="drawer-sub" id="presetSub">逐项挑选，加入安装清单</div></div>
+      <button class="icon-btn" data-close-overlay="presetOverlay" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="callout accent" style="margin-bottom:10px">只是推荐组合。取消不需要的工具、改版本或发行版；加入清单后还能继续调整，不会在这里直接安装。</div>
+      <div id="presetToolList"></div>
+      <div class="callout" style="margin-top:10px">已安装的版本会复用；不会删除或覆盖其他配置。</div>
+    </div>
+    <div class="modal-foot">
+      <span class="muted tiny" id="presetSummary">已选 4 个工具</span>
+      <span class="spacer"></span>
+      <button class="btn" data-close-overlay="presetOverlay">取消</button>
+      <button class="btn primary" id="presetApply"><svg class="ic"><use href="#i-plus"/></svg>加入安装清单</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay side" id="basketOverlay" hidden>
+  <aside class="drawer basket-drawer" role="dialog" aria-modal="true" aria-labelledby="basketTitle">
+    <div class="drawer-head">
+      <span class="drawer-ico"><svg class="ic"><use href="#i-box"/></svg></span>
+      <div><div class="drawer-title" id="basketTitle">安装清单</div><div class="drawer-sub" id="basketSub">所有选择都集中在这里，统一安装</div></div>
+      <button class="icon-btn" data-close-overlay="basketOverlay" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body">
+      <div class="seg basket-scope" id="basketScope">
+        <button class="on" data-basket-scope="global">安装并设为全局默认</button>
+        <button data-basket-scope="install">仅安装</button>
+      </div>
+      <p class="basket-note" id="basketScopeNote">安装并设为全局默认：写入全局 <code class="mono">mise.toml</code>。</p>
+      <div id="basketList"></div>
+    </div>
+    <div class="drawer-foot basket-foot">
+      <span class="basket-summary" id="basketSummary">0 个工具</span>
+      <button class="btn primary" id="basketInstall" disabled><svg class="ic"><use href="#i-download"/></svg>统一安装</button>
+    </div>
+  </aside>
+</div>
+
+<section class="op-panel" id="opPanel" hidden aria-live="polite">
+  <div class="op-head"><span class="dot accent" id="opDot"></span><span class="op-title" id="opTitle">正在安装环境</span><span class="pill accent" id="opStatus">运行中</span><button class="icon-btn sm" id="opCollapse" aria-label="收起"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="op-body">
+    <div class="op-log" id="opLog"></div>
+    <div class="op-progress">
+      <div class="op-meta"><span id="opStep">准备</span><span id="opPct">0%</span></div>
+      <div class="op-bar"><i id="opBar"></i></div>
+    </div>
+  </div>
+  <div class="op-foot"><span id="opHint">操作日志仅保存在本机</span><div class="actions"><button class="btn sm ghost" id="opCancel">取消</button><button class="btn sm" id="opClose" hidden>关闭</button></div></div>
+</section>
+
+<div class="tray" id="tray" hidden>
+  <div class="tray-head">
+    <span class="tray-brand"><span class="logo"><svg viewBox="0 0 16 16" width="11" height="11"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>mise ui</span>
+    <span class="pill accent">2 个更新</span>
+    <button class="icon-btn sm" id="traySettings" title="设置"><svg class="ic"><use href="#i-gear"/></svg></button>
+    <button class="icon-btn sm" id="trayClose" title="隐藏"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="tray-tabs" id="trayTabs"><button class="tray-tab on" data-tray-tab="overview">概览</button><button class="tray-tab" data-tray-tab="updates">更新 <b>2</b></button><button class="tray-tab" data-tray-tab="logs">日志</button></div>
+  <div class="tray-body" id="trayBody">
+    <div class="tray-row" data-tray-pane="overview" id="trayBasketRow"><span class="tray-ico" style="background:var(--accent-soft);color:var(--accent)"><svg class="ic" style="width:12px;height:12px"><use href="#i-box"/></svg></span><div class="tray-main"><div class="tray-name">安装清单</div><div class="tray-meta" id="trayBasketMeta">0 个工具 · 版本可调整</div></div><button class="btn sm primary" data-basket-open>查看</button></div>
+    <div class="tray-row" data-tray-pane="overview"><span class="tray-ico">5</span><div class="tray-main"><div class="tray-name">工具链</div><div class="tray-meta">5 个已安装 · 1 个可升级</div></div><button class="btn sm" id="trayTools">工具</button></div>
+    <div class="tray-row" data-tray-pane="updates"><span class="tray-ico">MS</span><div class="tray-main"><div class="tray-name">mise 可更新</div><div class="tray-meta">2026.12.4 → 2026.12.6 · WinGet</div></div><button class="btn sm primary" data-toast="调用 winget upgrade（原型）">升级</button></div>
+    <div class="tray-row" data-tray-pane="updates"><span class="tray-ico">PN</span><div class="tray-main"><div class="tray-name">pnpm 可升级</div><div class="tray-meta">12.7.0 → 12.27.0</div></div><button class="btn sm" data-toast="升级 pnpm（原型）">升级</button></div>
+    <div class="tray-row" data-tray-pane="logs"><span class="tray-ico" style="background:var(--green-soft);color:var(--green)"><svg class="ic" style="width:12px;height:12px"><use href="#i-check"/></svg></span><div class="tray-main"><div class="tray-name">pnpm 12.7.0 安装成功</div><div class="tray-meta">今天 10:24 · 18s</div></div><span class="pill green">完成</span></div>
+    <div class="tray-row" data-tray-pane="logs"><span class="tray-ico">BN</span><div class="tray-main"><div class="tray-name">bun 1.4.5 升级成功</div><div class="tray-meta">今天 10:21 · 42s</div></div><span class="pill green">完成</span></div>
+  </div>
+  <div class="tray-foot"><span>mise 2026.12.4 · WinGet</span><div class="actions"><button class="btn sm ghost" id="trayOpen">打开主窗口</button><button class="btn sm ghost" id="trayQuit">退出</button></div></div>
+</div>
+
+<div class="onboarding" id="onboarding" hidden>
+  <div class="onb-card" role="dialog" aria-modal="true" aria-label="首次启动引导">
+    <div class="onb-head">
+      <span class="logo"><svg viewBox="0 0 16 16" width="13" height="13"><path d="M3.8 4.8 7 8l-3.2 3.2M8.5 11.2h3.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="brand-name">mise ui</span><span class="pill">首次启动</span>
+      <div class="onb-steps">
+        <span class="onb-step-dot on" data-dot="1"><i>1</i><span>检测</span></span>
+        <span class="onb-step-dot" data-dot="2"><i>2</i><span>挑选</span></span>
+        <span class="onb-step-dot" data-dot="3"><i>3</i><span>安装</span></span>
+      </div>
+      <button class="icon-btn" id="onbClose" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="onb-body">
+      <section class="onb-step" data-onb-step="1">
+        <h2>先确认你的 mise</h2>
+        <p class="lead">mise-ui 只负责界面与编排，实际安装、切换、升级仍由 mise 完成。</p>
+        <div class="detect-card">
+          <span class="detect-icon"><svg class="ic"><use href="#i-check"/></svg></span>
+          <div><b>已检测到 mise</b><p>可以继续接管，不会覆盖或重复安装。</p></div>
+          <span class="pill green">已安装</span>
+        </div>
+        <div class="kv-grid">
+          <div class="kv"><span>版本</span><b class="mono">2026.12.4</b></div>
+          <div class="kv"><span>安装方式</span><b>WinGet · 自更新不可用</b></div>
+          <div class="kv"><span>可执行文件</span><b class="mono">…\WinGet\Packages\jdx.mise\mise.exe</b></div>
+          <div class="kv"><span>数据目录</span><b class="mono">E:\workspace\Env\Mise\data</b></div>
+        </div>
+        <div class="notice">检测到 WinGet 安装。升级 mise 时会调用 <span class="mono">winget upgrade</span>，而不是 <span class="mono">mise self-update</span>。</div>
+        <button class="link-btn" id="onbMissingToggle">没有检测到 mise？查看一键安装流程</button>
+        <div class="missing-box" id="onbMissing" hidden>
+          <p>Windows 推荐使用 WinGet；脚本安装与 Homebrew 会在对应平台提供。安装前会展示命令与影响范围。</p>
+          <div class="cmd-line"><code class="mono">winget install --id jdx.mise -e</code><button class="icon-btn sm" data-copy="winget install --id jdx.mise -e" aria-label="复制"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+          <button class="btn sm primary" id="onbInstallMise"><svg class="ic"><use href="#i-download"/></svg>使用 WinGet 安装</button>
+        </div>
+      </section>
+      <section class="onb-step" data-onb-step="2" hidden>
+        <h2>挑你真正需要的工具</h2>
+        <p class="lead">推荐只是推荐。可以只装一个工具；版本和发行版都能改。现在不装也没关系，之后随时从工具页加入。</p>
+        <div class="onb-toolbar">
+          <div class="seg" id="onbCategories">
+            <button class="on" data-onb-category="all">全部</button>
+            <button data-onb-category="runtime">运行时</button>
+            <button data-onb-category="jvm">JVM</button>
+            <button data-onb-category="build">构建</button>
+            <button data-onb-category="package">包管理</button>
+          </div>
+          <span class="muted tiny">已挑 <b id="onbPickedCount">0</b> 个</span>
+        </div>
+        <div class="onb-tool-list" id="onbToolList"></div>
+        <div class="onb-quick">
+          <span>想从推荐开始？</span>
+          <button class="chip" data-onb-preset-fill="web">Web 常用</button>
+          <button class="chip" data-onb-preset-fill="java">Java 常用</button>
+          <button class="chip" data-onb-preset-fill="python">Python</button>
+          <span class="muted">只是帮你填入，仍可逐项删除</span>
+        </div>
+        <div class="scope-row"><svg class="ic"><use href="#i-globe"/></svg><span>安装范围在下一步的清单里选择 · 默认全局</span><span class="pill">可改</span></div>
+      </section>
+      <section class="onb-step" data-onb-step="3" hidden>
+        <h2>统一安装</h2>
+        <p class="lead">所有选择都在这里。可改版本、发行版和安装范围；确认后一次执行。</p>
+        <div class="onb-scope" id="onbScopeRow">
+          <div class="seg basket-scope" id="onbScope">
+            <button class="on" data-basket-scope="global">安装并设为全局默认</button>
+            <button data-basket-scope="install">仅安装</button>
+          </div>
+          <span class="muted tiny" id="onbScopeNote">只影响本次安装</span>
+        </div>
+        <div id="onbBasketList"></div>
+        <div class="basket-summary-line" id="onbBasketSummary">0 个工具</div>
+        <div class="onb-progress" id="onbProgress" hidden>
+          <div class="op-meta"><span id="onbStepText">准备开始</span><span id="onbPct">0%</span></div>
+          <div class="op-bar"><i id="onbBar"></i></div>
+          <div class="onb-log" id="onbLog"></div>
+        </div>
+        <div class="callout accent" style="margin-top:10px">安装会调用 mise；不需要管理员权限，除非 mise 数据目录本身不可写。</div>
+      </section>
+    </div>
+    <div class="onb-foot">
+      <span class="left" id="onbFootNote">检测只读取本机，不会上传任何信息。</span>
+      <button class="btn ghost" id="onbSkip">暂时跳过</button>
+      <button class="btn" id="onbBack" hidden>上一步</button>
+      <button class="btn primary" id="onbNext">开始挑选工具</button>
+    </div>
+  </div>
+</div>
+
+  </div>
+
+  <div class="demo-dock" role="tablist" aria-label="原型视图">
+    <span class="demo-label">原型</span>
+    <button data-demo="main" class="on">主窗口</button>
+    <button data-demo="onboarding">首次启动</button>
+    <button data-demo="tray">托盘面板</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const TOOLS = [
+  {
+    id: "node", name: "Node.js", letter: "N", tone: "green", kind: "运行时 · core",
+    group: "runtime", groupLabel: "运行时", recommended: true,
+    current: "24.21.0", latest: "24.21.0", status: "active",
+    source: "全局配置", sourcePath: "~/.config/mise/config.toml",
+    requested: "24", bins: ["node", "npm", "npx"],
+    note: "由全局配置请求 24，当前版本生效。",
+    versions: [
+      { version: "24.21.0", state: "active" },
+      { version: "22.21.1", state: "installed" },
+      { version: "20.19.4", state: "installed" },
+      { version: "18.20.8", state: "installed" }
+    ]
+  },
+  {
+    id: "bun", name: "Bun", letter: "B", tone: "amber", kind: "运行时 · core",
+    group: "runtime", groupLabel: "运行时",
+    current: "1.4.5", latest: "1.4.5", status: "installed",
+    source: "全局配置", sourcePath: "~/.config/mise/config.toml",
+    requested: "latest", bins: ["bun", "bunx"],
+    note: "由全局配置请求 latest，已是最新。",
+    versions: [
+      { version: "1.4.5", state: "installed" },
+      { version: "1.3.9", state: "installed" }
+    ]
+  },
+  {
+    id: "pnpm", name: "pnpm", letter: "P", tone: "accent", kind: "包管理器 · core",
+    group: "package", groupLabel: "包管理",
+    current: "12.7.0", latest: "12.27.0", status: "upgrade",
+    source: "全局配置", sourcePath: "~/.config/mise/config.toml",
+    requested: "latest", bins: ["pnpm", "pnpx"],
+    note: "可升级到 12.27.0；升级不会影响其他 Node 版本。",
+    versions: [
+      { version: "12.7.0", state: "active" },
+      { version: "10.28.0", state: "installed" }
+    ]
+  },
+  {
+    id: "java", name: "Java", letter: "J", tone: "amber", kind: "JDK · core",
+    group: "jvm", groupLabel: "JVM", recommended: true,
+    editionLabel: "发行版",
+    editions: [
+      { id: "temurin", label: "Temurin" },
+      { id: "openjdk", label: "OpenJDK" },
+      { id: "zulu", label: "Zulu" }
+    ],
+    defaultEdition: "temurin",
+    current: "temurin-25.0.4+101.0.LTS", latest: "temurin-25.0.4+101.0.LTS", status: "active",
+    source: "全局配置", sourcePath: "~/.config/mise/config.toml",
+    requested: "temurin-25.0.4+101.0.LTS", bins: ["java", "javac", "jshell"],
+    note: "Temurin LTS，当前 JAVA_HOME 由 mise 提供。",
+    versions: [
+      { version: "temurin-25.0.4+101.0.LTS", state: "active" },
+      { version: "temurin-17.0.20+101", state: "installed" },
+      { version: "temurin-21.0.9+10.0.LTS", state: "installed" }
+    ]
+  },
+  {
+    id: "maven", name: "Maven", letter: "M", tone: "violet", kind: "构建工具 · core",
+    group: "build", groupLabel: "构建",
+    current: "3.9.11", latest: "3.9.11", status: "installed",
+    source: "全局配置", sourcePath: "~/.config/mise/config.toml",
+    requested: "3.9", bins: ["mvn"],
+    note: "由全局配置请求 3.9，已固定小版本。",
+    versions: [
+      { version: "3.9.11", state: "active" },
+      { version: "3.9.9", state: "installed" }
+    ]
+  },
+  {
+    id: "gradle", name: "Gradle", letter: "G", tone: "green", kind: "构建工具 · core",
+    group: "build", groupLabel: "构建",
+    current: "—", latest: "9.3.0", status: "missing",
+    source: "未配置", sourcePath: "—",
+    requested: "9.3", bins: ["gradle"],
+    note: "尚未安装；只在需要时加入清单，不影响已有 JDK。",
+    versions: []
+  },
+  {
+    id: "python", name: "Python", letter: "Py", tone: "blue", kind: "运行时 · core",
+    group: "runtime", groupLabel: "运行时", recommended: true,
+    editionLabel: "实现",
+    editions: [
+      { id: "cpython", label: "CPython" },
+      { id: "pypy", label: "PyPy" }
+    ],
+    defaultEdition: "cpython",
+    current: "—", latest: "3.13.9", status: "missing",
+    source: "未配置", sourcePath: "—",
+    requested: "3.13", bins: ["python", "pip"],
+    note: "尚未安装；可选 CPython 或 PyPy，也可以只装 uv 管理虚拟环境。",
+    versions: []
+  },
+  {
+    id: "uv", name: "uv", letter: "UV", tone: "violet", kind: "包管理器 · aqua",
+    group: "package", groupLabel: "包管理",
+    current: "—", latest: "0.9.8", status: "missing",
+    source: "未配置", sourcePath: "—",
+    requested: "latest", bins: ["uv", "uvx"],
+    note: "Python 的包与项目管理器；可以单独安装，不要求同时装 Python。",
+    versions: []
+  },
+  {
+    id: "rust", name: "Rust", letter: "RS", tone: "rust", kind: "工具链 · core",
+    group: "runtime", groupLabel: "运行时",
+    current: "—", latest: "1.93.0", status: "missing",
+    source: "未配置", sourcePath: "—",
+    requested: "stable", bins: ["rustc", "cargo", "rustup"],
+    note: "Rust stable 工具链；只在需要时安装。",
+    versions: []
+  }
+];
+
+const PRESETS = [
+  {
+    id: "web", name: "Web 全栈", icon: "JS", tone: "",
+    category: "web", tag: "常用",
+    desc: "Node、Bun、pnpm 与 Python，覆盖前后端日常开发。",
+    tools: [
+      { id: "node", version: "24.21.0", state: "installed" },
+      { id: "bun", version: "1.4.5", state: "installed" },
+      { id: "pnpm", version: "12.27.0", state: "upgrade" },
+      { id: "python", version: "3.13.9", state: "missing", edition: "cpython" }
+    ]
+  },
+  {
+    id: "java", name: "Java 后端", icon: "JV", tone: "java",
+    category: "java", tag: "常用",
+    desc: "Temurin JDK、Maven、Gradle，按需要再带上 Node。",
+    tools: [
+      { id: "java", version: "temurin-25.0.4+101.0.LTS", state: "installed", edition: "temurin" },
+      { id: "maven", version: "3.9.11", state: "installed" },
+      { id: "gradle", version: "9.3.0", state: "missing" },
+      { id: "node", version: "24.21.0", state: "installed" }
+    ]
+  },
+  {
+    id: "python", name: "Python 服务", icon: "PY", tone: "python",
+    category: "python", tag: "轻量",
+    desc: "Python 3.13 与 uv；只装解释器也可以。",
+    tools: [
+      { id: "python", version: "3.13.9", state: "missing", edition: "cpython" },
+      { id: "uv", version: "0.9.8", state: "missing" }
+    ]
+  },
+  {
+    id: "rust", name: "Rust 工具链", icon: "RS", tone: "rust",
+    category: "rust", tag: "专项",
+    desc: "Rust stable 与 Cargo；适合系统与 CLI 开发。",
+    tools: [
+      { id: "rust", version: "1.93.0", state: "missing" }
+    ]
+  }
+];
+
+const STATUS_META = {
+  active: { label: "使用中", tone: "green" },
+  installed: { label: "已安装", tone: "out" },
+  upgrade: { label: "可升级", tone: "amber" },
+  missing: { label: "未安装", tone: "out" }
+};
+
+const CONFIG = {
+  mise: {
+    version: "2026.12.4",
+    latest: "2026.12.6",
+    method: "WinGet",
+    selfUpdate: false,
+    binary: "C:\\Users\\dev\\AppData\\Local\\Microsoft\\WinGet\\Packages\\jdx.mise\\mise.exe",
+    dataDir: "E:\\workspace\\Env\\Mise\\data",
+    configDir: "E:\\workspace\\Env\\Mise\\config",
+    shell: "PowerShell 7",
+    activated: false,
+    shimsOnPath: true,
+    shadows: 7
+  }
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+
+const PAGES = {
+  overview: ["工作台", "概览"],
+  environments: ["工作台", "推荐组合"],
+  tools: ["工作台", "工具"],
+  projects: ["项目", "只读项目"],
+  doctor: ["工作台", "诊断"],
+  settings: ["设置", "mise"]
+};
+
+const state = { page: "overview", toolFilter: "all", toolQuery: "", presetFilter: "all", preset: null, drawerTool: null };
+let opTimer = null;
+let opDone = true;
+let toastTimer = null;
+
+function toast(message) {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = false;
+  requestAnimationFrame(() => el.classList.add("show"));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+    setTimeout(() => { el.hidden = true; }, 160);
+  }, 2400);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("已复制到剪贴板");
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand("copy"); toast("已复制到剪贴板"); }
+    catch { toast("复制失败，请手动选择"); }
+    area.remove();
+  }
+}
+
+function switchPage(page) {
+  if (!PAGES[page]) return;
+  state.page = page;
+  $$(".view").forEach((view) => { view.hidden = view.dataset.view !== page; });
+  $$(".nav-item[data-page]").forEach((item) => item.classList.toggle("active", item.dataset.page === page));
+  $("#crumbSection").textContent = PAGES[page][0];
+  $("#crumbPage").textContent = PAGES[page][1];
+  if (page === "settings") {
+    const active = $(".set-nav button.on")?.dataset.set || "mise";
+    $("#crumbPage").textContent = SET_LABELS[active] || PAGES[page][1];
+  }
+  $("#content").scrollTop = 0;
+}
+
+const SET_LABELS = { mise: "mise", shell: "Shell", network: "网络", appearance: "外观", general: "常规", about: "关于" };
+
+function showSet(target) {
+  $$(".set-nav button").forEach((button) => button.classList.toggle("on", button.dataset.set === target));
+  $$("[data-set-panel]").forEach((panel) => { panel.hidden = panel.dataset.setPanel !== target; });
+  if (state.page === "settings") $("#crumbPage").textContent = SET_LABELS[target] || "设置";
+}
+
+function openOverlay(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = false;
+}
+
+function closeOverlay(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = true;
+}
+
+function setDemo(mode) {
+  $$(".demo-dock button").forEach((button) => button.classList.toggle("on", button.dataset.demo === mode));
+  $("#onboarding").hidden = mode !== "onboarding";
+  $("#tray").hidden = mode !== "tray";
+  if (mode === "onboarding" && window.MiseUI) window.MiseUI.resetOnboarding();
+}
+
+/* ---------- theme ---------- */
+function resolveTheme(mode) {
+  if (mode === "system") return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  return mode === "light" ? "light" : "dark";
+}
+
+function applyTheme(mode) {
+  const resolved = resolveTheme(mode);
+  document.documentElement.dataset.theme = resolved;
+  localStorage.setItem("mise-ui-theme", mode);
+  $$("[data-theme-set]").forEach((button) => button.classList.toggle("on", button.dataset.themeSet === mode));
+  const icon = $("#themeToggle use");
+  if (icon) icon.setAttribute("href", resolved === "dark" ? "#i-sun" : "#i-moon");
+}
+
+/* ---------- render helpers ---------- */
+function toolById(id) { return TOOLS.find((tool) => tool.id === id); }
+function toolTone(id) { return toolById(id)?.tone || ""; }
+function presetToolName(id) { return toolById(id)?.name || (id === "rust" ? "Rust" : id); }
+function presetToolLetter(id) { return toolById(id)?.letter || id.slice(0, 2).toUpperCase(); }
+
+function presetIcon(preset, extra = "") {
+  return `<span class="preset-ico ${preset.tone || ""} ${extra}">${preset.icon}</span>`;
+}
+
+function renderOverviewPresets() {
+  $("#overviewPresets").innerHTML = PRESETS.map((preset) => `
+    <button class="preset-card" data-preset-open="${preset.id}" title="查看 ${esc(preset.name)}">
+      <div class="preset-top">${presetIcon(preset)}<span class="preset-name">${esc(preset.name)}</span>
+        <span class="pill ${preset.tag === "常用" ? "accent" : "out"}" style="margin-left:auto">${esc(preset.tag)}</span>
+      </div>
+      <div class="preset-desc">${esc(preset.desc)}</div>
+      <div class="chips">${preset.tools.slice(0, 4).map((tool) => `<span class="chip">${esc(tool.id)} ${esc(tool.version)}</span>`).join("")}</div>
+    </button>`).join("");
+}
+
+function renderEnvironments() {
+  $$("#presetFilter button").forEach((button) => {
+    button.classList.toggle("on", button.dataset.presetFilter === state.presetFilter);
+  });
+  const presets = PRESETS.filter((preset) => state.presetFilter === "all" || preset.category === state.presetFilter);
+  $("#envGrid").innerHTML = presets.map((preset) => {
+    const installed = preset.tools.filter((tool) => tool.state !== "missing").length;
+    return `
+      <article class="env-card">
+        <div class="env-card-head">${presetIcon(preset)}
+          <div><div class="env-card-title">${esc(preset.name)}
+            <span class="pill ${preset.tag === "常用" ? "accent" : "out"}" style="margin-left:5px">${esc(preset.tag)}</span>
+          </div><div class="env-card-desc">${esc(preset.desc)}</div></div>
+        </div>
+        <div class="chips">${preset.tools.map((tool) => `<span class="chip">${esc(tool.id)} ${esc(tool.version)}</span>`).join("")}</div>
+        <div class="env-card-foot"><span>${preset.tools.length} 个可选 · ${installed} 个已装</span><button class="btn" data-preset-open="${preset.id}">挑选并加入</button></div>
+      </article>`;
+  }).join("");
+  if (!presets.length) {
+    $("#envGrid").innerHTML = `<div class="empty-mini">这个分类还没有推荐组合。</div>`;
+  }
+}
+
+function toolStatus(tool) { return STATUS_META[tool.status]; }
+
+function renderTools() {
+  const counts = {
+    all: TOOLS.length,
+    upgrade: TOOLS.filter((tool) => tool.status === "upgrade").length,
+    installed: TOOLS.filter((tool) => tool.status !== "missing").length,
+    missing: TOOLS.filter((tool) => tool.status === "missing").length
+  };
+  $$("#toolFilters button").forEach((button) => {
+    const filter = button.dataset.toolFilter;
+    const labels = { all: "全部", upgrade: "可升级", installed: "已安装", missing: "未安装" };
+    button.textContent = `${labels[filter]} ${counts[filter]}`;
+    button.classList.toggle("on", filter === state.toolFilter);
+  });
+  const query = state.toolQuery.trim().toLowerCase();
+  const rows = TOOLS.filter((tool) => {
+    if (state.toolFilter === "upgrade" && tool.status !== "upgrade") return false;
+    if (state.toolFilter === "installed" && tool.status === "missing") return false;
+    if (state.toolFilter === "missing" && tool.status !== "missing") return false;
+    return !query || `${tool.name} ${tool.id} ${tool.kind}`.toLowerCase().includes(query);
+  });
+  $("#toolsBody").innerHTML = rows.map((tool) => {
+    const status = toolStatus(tool);
+    const latest = tool.status === "missing" ? `<span class="muted">${esc(tool.latest)}</span>` : tool.status === "upgrade" ? `<span class="amber">${esc(tool.latest)}</span>` : `<span class="muted">${esc(tool.latest)}</span>`;
+    return `<tr data-tool-open="${tool.id}" tabindex="0">
+      <td><div class="tool-cell"><span class="tool-ic ${toolTone(tool.id)}">${esc(tool.letter)}</span><span class="name">${esc(tool.name)}</span><span class="tiny">${esc(tool.kind.split("·")[1] || "")}</span></div></td>
+      <td class="mono">${esc(tool.current)}</td>
+      <td class="mono">${latest}</td>
+      <td><span class="pill">${esc(tool.source)}</span></td>
+      <td class="status-cell"><span class="pill ${status.tone}">${status.label}</span></td>
+      <td class="add-cell"><button class="icon-btn sm basket-add-btn" data-basket-add="${tool.id}" title="加入安装清单" aria-label="将 ${esc(tool.name)} 加入安装清单"><svg class="ic"><use href="#i-plus"/></svg></button></td>
+    </tr>`;
+  }).join("");
+  if (!rows.length) {
+    $("#toolsBody").innerHTML = `<tr><td colspan="6"><div class="empty-mini">没有匹配的工具。</div></td></tr>`;
+  }
+}
+
+/* ---------- tool drawer ---------- */
+function openTool(id) {
+  const tool = toolById(id);
+  if (!tool) return;
+  state.drawerTool = id;
+  $("#drawerIcon").textContent = tool.letter;
+  $("#drawerIcon").className = `tool-ic ${tool.tone || ""}`;
+  $("#toolTitle").textContent = tool.name;
+  $("#drawerSub").textContent = `${tool.kind} · ${tool.id}`;
+  const status = toolStatus(tool);
+  const versions = tool.versions.length ? tool.versions.map((version) => `
+    <div class="version-item"><span class="ver">${esc(version.version)}</span>
+      <span class="pill ${version.state === "active" ? "green" : "out"}">${version.state === "active" ? "使用中" : "已安装"}</span>
+      <button class="icon-btn sm" data-toast="切换到 ${esc(version.version)}（原型）" aria-label="切换版本"><svg class="ic"><use href="#i-play"/></svg></button>
+    </div>`).join("") : `<div class="callout">尚未安装。加入安装清单并统一安装后，这里会列出所有本地版本。</div>`;
+  $("#toolDrawerBody").innerHTML = `
+    <div class="detail-block">
+      <div class="detail-title">状态</div>
+      <div class="detail-row"><span class="detail-label">当前版本</span><span class="detail-value mono">${esc(tool.current)}</span></div>
+      <div class="detail-row"><span class="detail-label">最新版本</span><span class="detail-value mono">${esc(tool.latest)}</span></div>
+      <div class="detail-row"><span class="detail-label">状态</span><span class="detail-value"><span class="pill ${status.tone}">${status.label}</span></span></div>
+      <div class="detail-row"><span class="detail-label">请求</span><span class="detail-value mono">${esc(tool.requested)}</span></div>
+    </div>
+    <div class="detail-block"><div class="detail-title">已安装版本</div><div class="version-list">${versions}</div></div>
+    <div class="detail-block">
+      <div class="detail-title">配置来源</div>
+      <div class="detail-row"><span class="detail-label">来源</span><span class="detail-value">${esc(tool.source)}</span></div>
+      <div class="detail-row"><span class="detail-label">路径</span><span class="detail-value mono">${esc(tool.sourcePath)}</span></div>
+      <div class="detail-row"><span class="detail-label">可执行</span><span class="detail-value mono">${tool.bins.join(", ")}</span></div>
+    </div>
+    <div class="callout">${esc(tool.note)}</div>`;
+  openOverlay("toolOverlay");
+  window.MiseUI?.syncToolDrawerButton?.(id);
+}
+
+/* ---------- preset dialog ---------- */
+function versionChoices(tool, requested) {
+  return [...new Set([tool.latest, requested, ...(tool.versions || []).map((version) => version.version)].filter(Boolean))];
+}
+
+function editionChoices(tool, selected) {
+  if (!tool.editions?.length) return "";
+  return `<select class="mini-select" data-preset-edition="${tool.id}" aria-label="${esc(tool.editionLabel || "类型")}">
+    ${tool.editions.map((edition) => `<option value="${esc(edition.id)}" ${edition.id === (selected || tool.defaultEdition) ? "selected" : ""}>${esc(edition.label)}</option>`).join("")}
+  </select>`;
+}
+
+function openPreset(id) {
+  const preset = PRESETS.find((item) => item.id === id);
+  if (!preset) return;
+  state.preset = preset;
+  $("#presetIcon").textContent = preset.icon;
+  $("#presetIcon").className = `preset-ico ${preset.tone || ""}`;
+  $("#presetTitle").textContent = preset.name;
+  $("#presetSub").textContent = `${preset.tools.length} 个工具 · 只选需要的，加入清单`;
+  $("#presetToolList").innerHTML = `<div class="plan-box preset-tools">${preset.tools.map((tool) => {
+    const meta = toolById(tool.id);
+    const status = tool.state === "missing" ? "新装" : tool.state === "upgrade" ? "升级" : "复用";
+    return `<div class="plan-row preset-row">
+      <input type="checkbox" checked data-preset-tool="${tool.id}" aria-label="选择 ${esc(presetToolName(tool.id))}">
+      <span class="tool-ic ${toolTone(tool.id)}">${esc(presetToolLetter(tool.id))}</span>
+      <span class="preset-tool-name">${esc(presetToolName(tool.id))}</span>
+      <select class="mini-select" data-preset-version="${tool.id}" aria-label="${esc(presetToolName(tool.id))} 版本">
+        ${versionChoices(meta || { latest: tool.version }, tool.version).map((version) => `<option value="${esc(version)}" ${version === tool.version ? "selected" : ""}>${esc(version)}</option>`).join("")}
+      </select>
+      ${meta ? editionChoices(meta, tool.edition) : ""}
+      <span class="pill ${tool.state === "missing" || tool.state === "upgrade" ? "amber" : "out"}">${status}</span>
+    </div>`;
+  }).join("")}</div>`;
+  $$("[data-preset-tool]").forEach((input) => input.addEventListener("change", updatePresetSummary));
+  updatePresetSummary();
+  openOverlay("presetOverlay");
+}
+
+function updatePresetSummary() {
+  const total = $$("[data-preset-tool]").length;
+  const count = $$("[data-preset-tool]:checked").length;
+  $("#presetSummary").textContent = `已选 ${count}/${total} 个工具`;
+  $("#presetApply").disabled = count === 0;
+}
+
+function applyPreset() {
+  const preset = state.preset;
+  if (!preset) return;
+  const selected = $$("[data-preset-tool]:checked").map((input) => {
+    const id = input.dataset.presetTool;
+    const version = $$("[data-preset-version]").find((select) => select.dataset.presetVersion === id)?.value;
+    const edition = $$("[data-preset-edition]").find((select) => select.dataset.presetEdition === id)?.value;
+    return { id, version: version || preset.tools.find((tool) => tool.id === id)?.version || "latest", edition, source: preset.name };
+  });
+  if (!selected.length) return;
+  addItemsToBasket(selected, preset.name);
+  closeOverlay("presetOverlay");
+  openBasket();
+}
+
+function runOperation(title, lines, onComplete) {
+  closeOverlay("presetOverlay");
+  clearTimeout(opTimer);
+  opDone = false;
+  const panel = $("#opPanel");
+  panel.hidden = false;
+  $("#queueCount").textContent = "操作队列 1";
+  $("#opTitle").textContent = title;
+  $("#opLog").innerHTML = "";
+  $("#opStatus").className = "pill accent";
+  $("#opStatus").textContent = "运行中";
+  $("#opDot").className = "dot accent";
+  $("#opClose").hidden = true;
+  $("#opCancel").hidden = false;
+  $("#opHint").textContent = "操作日志仅保存在本机";
+  $("#opBar").style.width = "0%";
+  $("#opPct").textContent = "0%";
+  $("#opStep").textContent = "准备";
+  let index = 0;
+  const tick = () => {
+    if (index >= lines.length) {
+      opDone = true;
+      $("#opStatus").className = "pill green";
+      $("#opStatus").textContent = "完成";
+      $("#opDot").className = "dot green";
+      $("#opBar").style.width = "100%";
+      $("#opPct").textContent = "100%";
+      $("#opStep").textContent = "已完成";
+      $("#opCancel").hidden = true;
+      $("#opClose").hidden = false;
+      $("#opHint").textContent = `${lines.length} 行日志 · 已保存到本机`;
+      $("#queueCount").textContent = "操作队列 0";
+      if (typeof onComplete === "function") onComplete();
+      toast(`${title} · 完成`);
+      return;
+    }
+    const line = lines[index];
+    const tone = line.startsWith("[ok]") || line.startsWith("[done]") ? "ok" : line.startsWith("[warn]") ? "warn" : line.startsWith("$") || line.startsWith("[plan]") ? "dim" : "";
+    const el = document.createElement("div");
+    el.className = `op-line ${tone}`;
+    el.textContent = line;
+    $("#opLog").appendChild(el);
+    $("#opLog").scrollTop = $("#opLog").scrollHeight;
+    index += 1;
+    const pct = Math.round(index / lines.length * 100);
+    $("#opBar").style.width = `${pct}%`;
+    $("#opPct").textContent = `${pct}%`;
+    $("#opStep").textContent = line.startsWith("$") ? "执行 mise" : line.startsWith("[done]") ? "完成" : "处理中";
+    opTimer = setTimeout(tick, 260);
+  };
+  tick();
+}
+
+function cancelOperation() {
+  if (opDone) return;
+  clearTimeout(opTimer);
+  opDone = true;
+  $("#opStatus").className = "pill";
+  $("#opStatus").textContent = "已取消";
+  $("#opDot").className = "dot amber";
+  $("#opCancel").hidden = true;
+  $("#opClose").hidden = false;
+  $("#opHint").textContent = "已取消，未写入的配置会回滚";
+  $("#queueCount").textContent = "操作队列 0";
+  toast("操作已取消（原型）");
+}
+
+/* ---------- tray ---------- */
+function setTrayTab(tab) {
+  $$("#trayTabs .tray-tab").forEach((button) => button.classList.toggle("on", button.dataset.trayTab === tab));
+  $$("[data-tray-pane]").forEach((row) => { row.hidden = tab !== "overview" && row.dataset.trayPane !== tab; });
+}
+
+/* ---------- init ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  const savedTheme = localStorage.getItem("mise-ui-theme") || "dark";
+  applyTheme(savedTheme);
+  const media = window.matchMedia("(prefers-color-scheme: light)");
+  media.addEventListener("change", () => {
+    if ((localStorage.getItem("mise-ui-theme") || "dark") === "system") applyTheme("system");
+  });
+
+  renderOverviewPresets();
+  renderEnvironments();
+  renderTools();
+  setTrayTab("overview");
+
+  $$(".nav-item[data-page]").forEach((item) => item.addEventListener("click", () => switchPage(item.dataset.page)));
+  $$("[data-page-jump]").forEach((item) => item.addEventListener("click", () => {
+    switchPage(item.dataset.pageJump);
+    if (item.dataset.setTarget) showSet(item.dataset.setTarget);
+  }));
+  $$("[data-page]").forEach((item) => {
+    if (!item.classList.contains("nav-item")) item.addEventListener("click", () => switchPage(item.dataset.page));
+  });
+
+  $("#themeToggle").addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+  const themeParam = new URLSearchParams(location.search).get("theme");
+  if (themeParam === "light" || themeParam === "dark" || themeParam === "system") applyTheme(themeParam);
+  $$("[data-theme-set]").forEach((button) => button.addEventListener("click", () => applyTheme(button.dataset.themeSet)));
+
+  $("#overviewPresets").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-preset-open]");
+    if (button) openPreset(button.dataset.presetOpen);
+  });
+  $("#envGrid").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-preset-open]");
+    if (button) openPreset(button.dataset.presetOpen);
+  });
+  $("#presetApply").addEventListener("click", applyPreset);
+  $("#presetFilter").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-preset-filter]");
+    if (!button) return;
+    state.presetFilter = button.dataset.presetFilter;
+    renderEnvironments();
+  });
+
+  $("#toolSearch").addEventListener("input", (event) => {
+    state.toolQuery = event.target.value;
+    renderTools();
+  });
+  $$("#toolFilters button").forEach((button) => button.addEventListener("click", () => {
+    state.toolFilter = button.dataset.toolFilter;
+    renderTools();
+  }));
+  $("#toolsBody").addEventListener("click", (event) => {
+    const add = event.target.closest("[data-basket-add]");
+    if (add) {
+      event.stopPropagation();
+      addToolToBasket(add.dataset.basketAdd);
+      return;
+    }
+    const row = event.target.closest("[data-tool-open]");
+    if (row) openTool(row.dataset.toolOpen);
+  });
+  $("#toolsBody").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      const row = event.target.closest("[data-tool-open]");
+      if (row) openTool(row.dataset.toolOpen);
+    }
+  });
+
+  $$("#setNav button").forEach((button) => button.addEventListener("click", () => showSet(button.dataset.set)));
+  $$("[data-switch]").forEach((button) => button.addEventListener("click", () => button.classList.toggle("on")));
+  $$(".seg").forEach((seg) => {
+    if (seg.closest("[data-theme-group]")) return;
+    seg.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      $$("button", seg).forEach((item) => item.classList.toggle("on", item === button));
+    });
+  });
+  $$(".swatches .sw").forEach((swatch) => swatch.addEventListener("click", () => {
+    $$(".swatches .sw").forEach((item) => item.classList.toggle("on", item === swatch));
+    toast("强调色会在正式版持久化");
+  }));
+
+  $("#trayTabs").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-tray-tab]");
+    if (button) setTrayTab(button.dataset.trayTab);
+  });
+  $("#trayClose").addEventListener("click", () => { $("#tray").hidden = true; });
+  $("#trayOpen").addEventListener("click", () => { setDemo("main"); switchPage("overview"); });
+  $("#traySettings").addEventListener("click", () => { setDemo("main"); switchPage("settings"); showSet("mise"); });
+  $("#trayTools").addEventListener("click", () => { setDemo("main"); switchPage("tools"); });
+  $("#trayQuit").addEventListener("click", () => toast("正式版会从托盘退出（原型）"));
+  $$("[data-demo]").forEach((button) => button.addEventListener("click", () => setDemo(button.dataset.demo)));
+
+  $("#opCollapse").addEventListener("click", () => { if (opDone) $("#opPanel").hidden = true; else toast("请先取消或等待当前操作完成"); });
+  $("#opCancel").addEventListener("click", cancelOperation);
+  $("#opClose").addEventListener("click", () => { $("#opPanel").hidden = true; });
+
+  document.addEventListener("click", (event) => {
+    const closer = event.target.closest("[data-close-overlay]");
+    if (closer) { closeOverlay(closer.dataset.closeOverlay); return; }
+    const copy = event.target.closest("[data-copy]");
+    if (copy) { copyText(copy.dataset.copy); return; }
+    const action = event.target.closest("[data-toast]");
+    if (action) toast(action.dataset.toast);
+  });
+  $$(".overlay").forEach((overlay) => overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) overlay.hidden = true;
+  }));
+
+  $("#globalSearch").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    const value = event.target.value.trim();
+    switchPage("tools");
+    state.toolQuery = value;
+    $("#toolSearch").value = value;
+    renderTools();
+  });
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      $("#globalSearch").focus();
+    }
+    if (event.key === "Escape") {
+      const open = $$(".overlay").find((overlay) => !overlay.hidden);
+      if (open) open.hidden = true;
+      else if (!$("#tray").hidden) $("#tray").hidden = true;
+    }
+  });
+
+  window.MiseUI = { toast, openOverlay, closeOverlay, switchPage, showSet, setDemo, runOperation, resetOnboarding: () => {} };
+
+  function applyHash() {
+    const hash = decodeURIComponent(location.hash.slice(1));
+    if (!hash) return;
+    if (hash === "onboarding" || hash === "onboarding-missing" || hash === "tray") {
+      setDemo(hash === "tray" ? "tray" : "onboarding");
+      if (hash === "onboarding-missing") {
+        setTimeout(() => {
+          if ($("#onbMissing")?.hidden) $("#onbMissingToggle")?.click();
+        }, 0);
+      }
+      return;
+    }
+    setDemo("main");
+    $$(".overlay").forEach((overlay) => { overlay.hidden = true; });
+    if (hash === "basket") {
+      switchPage("tools");
+      openBasket();
+    } else if (hash.startsWith("preset-")) {
+      switchPage("environments");
+      openPreset(hash.slice(7));
+    } else if (hash.startsWith("tool-")) {
+      switchPage("tools");
+      openTool(hash.slice(5));
+    } else if (hash.startsWith("settings-")) {
+      switchPage("settings");
+      showSet(hash.slice(9));
+    } else if (PAGES[hash]) {
+      switchPage(hash);
+    }
+  }
+  applyHash();
+  window.addEventListener("hashchange", applyHash);
+});
+
+const basket = { items: [], scope: "global" };
+
+function basketMeta(id) {
+  return toolById(id) || { id, name: id, letter: id.slice(0, 2).toUpperCase(), tone: "", latest: "latest", versions: [] };
+}
+
+function basketHas(id) {
+  return basket.items.some((item) => item.id === id);
+}
+
+function basketVersionOptions(item) {
+  const tool = basketMeta(item.id);
+  return [...new Set([item.version, tool.latest, tool.requested, ...(tool.versions || []).map((version) => version.version)].filter(Boolean))];
+}
+
+function basketEditionOptions(item) {
+  const tool = basketMeta(item.id);
+  return tool.editions || [];
+}
+
+function basketState(item) {
+  const tool = toolById(item.id);
+  if (!tool || tool.status === "missing") return { label: "新装", tone: "amber" };
+  if (tool.status === "upgrade" && item.version === tool.latest) return { label: "升级", tone: "amber" };
+  const versionKnown = (tool.versions || []).some((version) => version.version === item.version);
+  const editionKnown = !item.edition || !tool.defaultEdition || item.edition === tool.defaultEdition;
+  if (!versionKnown || !editionKnown) return { label: "新装", tone: "amber" };
+  return { label: "复用", tone: "out" };
+}
+
+function defaultVersion(id) {
+  const tool = toolById(id);
+  return tool?.latest || "latest";
+}
+
+function defaultEdition(id) {
+  const tool = toolById(id);
+  return tool?.defaultEdition || "";
+}
+
+function normalizeItem(entry) {
+  const tool = toolById(entry.id);
+  return {
+    id: entry.id,
+    version: entry.version || defaultVersion(entry.id),
+    edition: entry.edition ?? defaultEdition(entry.id),
+    source: entry.source || "工具页",
+    name: tool?.name || entry.name || entry.id
+  };
+}
+
+function renderBasketRows(container, emptyText) {
+  if (!container) return;
+  if (!basket.items.length) {
+    container.innerHTML = `<div class="basket-empty">
+      <span class="basket-empty-ico"><svg class="ic"><use href="#i-box"/></svg></span>
+      <b>${esc(emptyText || "安装清单还是空的")}</b>
+      <p>从工具页点 +，或从推荐组合里挑几个；不会立刻安装。</p>
+      <button class="btn sm" data-basket-browse>去工具页挑选</button>
+    </div>`;
+    return;
+  }
+  container.innerHTML = basket.items.map((item) => {
+    const tool = basketMeta(item.id);
+    const status = basketState(item);
+    const editions = basketEditionOptions(item);
+    return `<div class="basket-item" data-basket-item="${item.id}">
+      <span class="tool-ic ${tool.tone || ""}">${esc(tool.letter)}</span>
+      <div class="basket-item-main">
+        <div class="basket-item-name">${esc(tool.name || item.name)} <span class="tiny muted">${esc(item.source)}</span></div>
+        <div class="basket-item-controls">
+          <label class="mini-label">版本
+            <select class="mini-select" data-basket-version="${item.id}" aria-label="${esc(tool.name || item.name)} 版本">
+              ${basketVersionOptions(item).map((version) => `<option value="${esc(version)}" ${version === item.version ? "selected" : ""}>${esc(version)}</option>`).join("")}
+            </select>
+          </label>
+          ${editions.length ? `<label class="mini-label">${esc(tool.editionLabel || "类型")}
+            <select class="mini-select" data-basket-edition="${item.id}" aria-label="${esc(tool.name || item.name)} ${esc(tool.editionLabel || "类型")}">
+              ${editions.map((edition) => `<option value="${esc(edition.id)}" ${edition.id === item.edition ? "selected" : ""}>${esc(edition.label)}</option>`).join("")}
+            </select>
+          </label>` : ""}
+        </div>
+      </div>
+      <span class="pill ${status.tone}">${status.label}</span>
+      <button class="icon-btn sm basket-remove" data-basket-remove="${item.id}" aria-label="从清单移除 ${esc(tool.name || item.name)}"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>`;
+  }).join("");
+}
+
+function updateBasketIndicators() {
+  const count = basket.items.length;
+  const countEl = $("#basketCount");
+  if (countEl) countEl.textContent = count;
+  $$("[data-basket-count]").forEach((el) => { el.textContent = count; });
+  $("#basketButton")?.classList.toggle("has-items", count > 0);
+  if ($("#basketButton")) {
+    $("#basketButton").setAttribute("aria-label", count ? `打开安装清单，${count} 个工具` : "打开安装清单");
+  }
+  if ($("#statusBasket")) $("#statusBasket").textContent = `安装清单 ${count}`;
+  if ($("#statBasketCount")) $("#statBasketCount").textContent = count;
+  if ($("#trayBasketMeta")) {
+    $("#trayBasketMeta").textContent = count ? `${count} 个工具 · 版本可调` : "0 个工具 · 从工具页挑选";
+  }
+  if ($("#basketSub")) $("#basketSub").textContent = count ? `${count} 个工具待安装 · 可改版本和范围` : "所有选择都集中在这里，统一安装";
+  if ($("#basketScopeNote")) {
+    $("#basketScopeNote").innerHTML = basket.scope === "global"
+      ? "安装并设为全局默认：写入全局 <code class=\"mono\">mise.toml</code>。"
+      : "仅安装：只把版本装到本机数据目录，不修改 <code class=\"mono\">mise.toml</code>。";
+  }
+  if ($("#onbScopeNote")) {
+    $("#onbScopeNote").textContent = basket.scope === "global" ? "只影响本次安装 · 写入全局" : "只影响本次安装 · 不写配置";
+  }
+}
+
+function renderBasket() {
+  renderBasketRows($("#basketList"), "安装清单还是空的");
+  renderBasketRows($("#onbBasketList"), "还没有挑工具");
+  const count = basket.items.length;
+  const fresh = basket.items.filter((item) => basketState(item).label !== "复用").length;
+  const summary = count ? `${count} 个工具 · ${fresh} 个需要下载 · ${count - fresh} 个复用` : "还没有选择工具";
+  if ($("#basketSummary")) $("#basketSummary").textContent = summary;
+  if ($("#onbBasketSummary")) $("#onbBasketSummary").textContent = summary;
+  if ($("#basketInstall")) $("#basketInstall").disabled = count === 0;
+  $$("[data-basket-scope]").forEach((button) => button.classList.toggle("on", button.dataset.basketScope === basket.scope));
+  updateBasketIndicators();
+  if (window.MiseUI?.onBasketChange) window.MiseUI.onBasketChange();
+}
+
+function setBasketScope(scope) {
+  basket.scope = scope === "install" ? "install" : "global";
+  renderBasket();
+}
+
+function addToolToBasket(id, options = {}) {
+  if (!id) return;
+  const entry = normalizeItem({ id, ...options });
+  const existing = basket.items.find((item) => item.id === id);
+  if (existing) {
+    existing.version = entry.version;
+    existing.edition = entry.edition;
+    existing.source = entry.source;
+    if (!options.silent) toast(`已更新清单中的 ${basketMeta(id).name}`);
+  } else {
+    basket.items.push(entry);
+    if (!options.silent) toast(`已加入安装清单 · ${basketMeta(id).name}`);
+  }
+  renderBasket();
+  return entry;
+}
+
+function addItemsToBasket(entries, source) {
+  let added = 0;
+  entries.forEach((entry) => {
+    const before = basket.items.length;
+    addToolToBasket(entry.id, { ...entry, source, silent: true });
+    if (basket.items.length > before) added += 1;
+  });
+  renderBasket();
+  toast(added ? `已加入 ${entries.length} 个工具，最后统一安装` : "已更新安装清单，最后统一安装");
+  return added;
+}
+
+function removeFromBasket(id) {
+  basket.items = basket.items.filter((item) => item.id !== id);
+  renderBasket();
+}
+
+function openBasket() {
+  $("#tray").hidden = true;
+  renderBasket();
+  openOverlay("basketOverlay");
+}
+
+function syncToolDrawerButton(id) {
+  const button = $("#toolAddBasket");
+  if (!button) return;
+  const inBasket = basketHas(id);
+  button.innerHTML = inBasket
+    ? '<svg class="ic"><use href="#i-box"/></svg>查看安装清单'
+    : '<svg class="ic"><use href="#i-plus"/></svg>加入安装清单';
+}
+
+function startBasketInstall() {
+  if (!basket.items.length) return;
+  const entries = basket.items.map((item) => ({ ...item }));
+  const args = entries.map((item) => `${item.id}@${item.version}`).join(" ");
+  const scopeFlag = basket.scope === "global" ? "use --global" : "install";
+  const title = `统一安装 ${entries.length} 个工具`;
+  const lines = [
+    `$ mise ${scopeFlag} ${args}`,
+    "[plan] 检查已有安装、磁盘空间与网络",
+    ...entries.map((item) => `[plan] ${item.id}@${item.version}${item.edition ? ` (${item.edition})` : ""} → ${basketMeta(item.id).name}`),
+    "[ok] 复用已安装版本，未覆盖其他配置",
+    `[ok] ${entries.length} 个工具已处理`,
+    "[done] 安装完成；新终端可能需要重新加载 Shell"
+  ];
+  closeOverlay("basketOverlay");
+  runOperation(title, lines, () => {
+    basket.items = [];
+    renderBasket();
+    if (state.drawerTool) syncToolDrawerButton(state.drawerTool);
+  });
+}
+
+function bindBasketEvents() {
+  document.addEventListener("click", (event) => {
+    const opener = event.target.closest("[data-basket-open]");
+    if (opener) {
+      event.preventDefault();
+      openBasket();
+      return;
+    }
+    const add = event.target.closest("[data-basket-add]");
+    if (add) {
+      addToolToBasket(add.dataset.basketAdd);
+      return;
+    }
+    const remove = event.target.closest("[data-basket-remove]");
+    if (remove) {
+      removeFromBasket(remove.dataset.basketRemove);
+      return;
+    }
+    const scope = event.target.closest("[data-basket-scope]");
+    if (scope) {
+      setBasketScope(scope.dataset.basketScope);
+      return;
+    }
+    const browse = event.target.closest("[data-basket-browse]");
+    if (browse) {
+      closeOverlay("basketOverlay");
+      closeOverlay("onboarding");
+      switchPage("tools");
+      return;
+    }
+    if (event.target.closest("#toolAddBasket")) {
+      if (!state.drawerTool) return;
+      addToolToBasket(state.drawerTool);
+      closeOverlay("toolOverlay");
+      openBasket();
+    }
+    if (event.target.closest("#basketInstall")) startBasketInstall();
+  });
+
+  document.addEventListener("change", (event) => {
+    const version = event.target.closest("[data-basket-version]");
+    if (version) {
+      const item = basket.items.find((entry) => entry.id === version.dataset.basketVersion);
+      if (item) { item.version = version.value; renderBasket(); }
+      return;
+    }
+    const edition = event.target.closest("[data-basket-edition]");
+    if (edition) {
+      const item = basket.items.find((entry) => entry.id === edition.dataset.basketEdition);
+      if (item) { item.edition = edition.value; renderBasket(); }
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.MiseUI) return;
+  Object.assign(window.MiseUI, {
+    openBasket,
+    addToolToBasket,
+    addItemsToBasket,
+    removeFromBasket,
+    syncToolDrawerButton,
+    renderBasket,
+    clearBasket: () => { basket.items = []; renderBasket(); }
+  });
+  bindBasketEvents();
+  renderBasket();
+  if (location.hash === "#basket") setTimeout(openBasket, 0);
+});
+
+(function () {
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  let step = 1;
+  let installing = false;
+  let done = false;
+  let installTimer = null;
+  let onbCategory = "all";
+
+  function selectedBasket() {
+    return basket.items;
+  }
+
+  function updateFooter() {
+    const count = selectedBasket().length;
+    $("#onbSkip").hidden = step === 3 || installing;
+    if (step === 1) {
+      $("#onbNext").textContent = "开始挑选工具";
+      $("#onbNext").disabled = installing;
+      $("#onbFootNote").textContent = "检测只读取本机，不会上传任何信息。";
+    } else if (step === 2) {
+      $("#onbNext").textContent = `查看安装清单 (${count})`;
+      $("#onbNext").disabled = installing || count === 0;
+      $("#onbFootNote").textContent = count ? "只加入清单，不会立刻安装。" : "至少挑一个工具，或暂时跳过。";
+    } else {
+      $("#onbNext").textContent = done ? "进入 mise-ui" : `统一安装 ${count} 个工具`;
+      $("#onbNext").disabled = installing || (!done && count === 0);
+      $("#onbFootNote").textContent = done ? "安装完成。新开终端后生效；已运行的 shell 需要重新加载。" : "统一执行，可随时取消；已完成的步骤会保留。";
+    }
+  }
+
+  function renderOnbTools() {
+    const list = $("#onbToolList");
+    if (!list) return;
+    const tools = TOOLS.filter((tool) => onbCategory === "all" || tool.group === onbCategory);
+    const scrollTop = list.scrollTop;
+    list.innerHTML = tools.map((tool) => {
+      const item = basket.items.find((entry) => entry.id === tool.id);
+      const editions = tool.editions || [];
+      const version = item?.version || tool.latest;
+      const edition = item?.edition || tool.defaultEdition || "";
+      const versions = versionChoices(tool, version);
+      return `<div class="onb-tool-row ${item ? "picked" : ""}" data-onb-row="${tool.id}">
+        <span class="tool-ic ${tool.tone || ""}">${esc(tool.letter)}</span>
+        <div class="onb-tool-main">
+          <div class="onb-tool-name">${esc(tool.name)}
+            ${tool.recommended ? '<span class="pill accent">推荐</span>' : ""}
+            <span class="tiny muted">${esc(tool.groupLabel)}</span>
+          </div>
+          <div class="onb-tool-desc">${esc(tool.kind)} · 当前 ${esc(tool.current)}</div>
+        </div>
+        <select class="mini-select" data-onb-version="${tool.id}" aria-label="${esc(tool.name)} 版本">
+          ${versions.map((option) => `<option value="${esc(option)}" ${option === version ? "selected" : ""}>${esc(option)}</option>`).join("")}
+        </select>
+        ${editions.length ? `<select class="mini-select" data-onb-edition="${tool.id}" aria-label="${esc(tool.name)} ${esc(tool.editionLabel || "类型")}">
+          ${editions.map((option) => `<option value="${esc(option.id)}" ${option.id === edition ? "selected" : ""}>${esc(option.label)}</option>`).join("")}
+        </select>` : ""}
+        <button class="btn sm ${item ? "ghost" : "primary"}" data-onb-toggle="${tool.id}">${item ? "已加入" : "加入"}</button>
+      </div>`;
+    }).join("");
+    list.scrollTop = scrollTop;
+    $("#onbPickedCount").textContent = selectedBasket().length;
+    updateFooter();
+  }
+
+  function setStep(next) {
+    step = next;
+    $$("[data-onb-step]").forEach((section) => { section.hidden = Number(section.dataset.onbStep) !== step; });
+    $$("[data-dot]").forEach((dot) => {
+      const value = Number(dot.dataset.dot);
+      dot.classList.toggle("on", value === step);
+      dot.classList.toggle("done", value < step);
+    });
+    $("#onbBack").hidden = step === 1 || installing;
+    $("#onbSkip").hidden = step === 3 || installing;
+    if (step === 2) renderOnbTools();
+    if (step === 3) renderBasket();
+    updateFooter();
+  }
+
+  function resetOnboarding() {
+    clearTimeout(installTimer);
+    step = 1;
+    installing = false;
+    done = false;
+    onbCategory = "all";
+    if (window.MiseUI?.clearBasket) window.MiseUI.clearBasket();
+    $("#onbMissing").hidden = true;
+    $("#onbProgress").hidden = true;
+    $("#onbScopeRow").hidden = false;
+    $("#onbBar").style.width = "0%";
+    $("#onbPct").textContent = "0%";
+    $("#onbLog").textContent = "";
+    $$("#onbCategories button").forEach((button) => button.classList.toggle("on", button.dataset.onbCategory === "all"));
+    const installButton = $("#onbInstallMise");
+    if (installButton) {
+      installButton.disabled = false;
+      installButton.innerHTML = '<svg class="ic"><use href="#i-download"/></svg>使用 WinGet 安装';
+    }
+    renderOnbTools();
+    setStep(1);
+  }
+
+  function addFromToolRow(id) {
+    const existing = basket.items.find((item) => item.id === id);
+    if (existing) {
+      window.MiseUI.removeFromBasket(id);
+      renderOnbTools();
+      return;
+    }
+    const version = $$("[data-onb-version]").find((select) => select.dataset.onbVersion === id)?.value || defaultVersion(id);
+    const edition = $$("[data-onb-edition]").find((select) => select.dataset.onbEdition === id)?.value;
+    window.MiseUI.addToolToBasket(id, { version, edition, source: "首次启动", silent: true });
+    window.MiseUI.toast(`已加入安装清单 · ${basketMeta(id).name}`);
+    renderOnbTools();
+  }
+
+  function fillFromPreset(id) {
+    const preset = PRESETS.find((entry) => entry.id === id);
+    if (!preset) return;
+    window.MiseUI.addItemsToBasket(preset.tools.map((tool) => ({ id: tool.id, version: tool.version, edition: tool.edition })), preset.name);
+    renderOnbTools();
+  }
+
+  function startInstall() {
+    if (installing) return;
+    const tools = selectedBasket().map((item) => ({ ...item }));
+    if (!tools.length) { window.MiseUI.toast("请先挑选至少一个工具"); return; }
+    installing = true;
+    done = false;
+    $("#onbNext").disabled = true;
+    $("#onbBack").hidden = true;
+    $("#onbSkip").hidden = true;
+    $("#onbProgress").hidden = false;
+    $("#onbLog").textContent = "";
+    $("#onbBar").style.width = "0%";
+    $("#onbPct").textContent = "0%";
+    $("#onbStepText").textContent = "准备安装";
+    const scopeFlag = basket.scope === "global" ? "use --global" : "install";
+    const lines = [
+      `$ mise ${scopeFlag} ${tools.map((tool) => `${tool.id}@${tool.version}`).join(" ")}`,
+      ...tools.map((tool) => `[plan] ${tool.id}@${tool.version}${tool.edition ? ` (${tool.edition})` : ""} → ${basketMeta(tool.id).name}`),
+      ...tools.map((tool) => `[ok] ${tool.id}@${tool.version} · 已处理`),
+      "[done] 安装完成；新终端可能需要重新加载 Shell"
+    ];
+    let index = 0;
+    const tick = () => {
+      if (index >= lines.length) {
+        installing = false;
+        done = true;
+        $("#onbNext").disabled = false;
+        $("#onbNext").textContent = "进入 mise-ui";
+        $("#onbFootNote").textContent = "安装完成。新开终端后生效；已运行的 shell 需要重新加载。";
+        $("#onbStepText").textContent = "安装完成";
+        $("#onbPct").textContent = "100%";
+        $("#onbBar").style.width = "100%";
+        $("#onbSkip").hidden = true;
+        const scopeLabel = basket.scope === "global" ? "全局" : "仅安装";
+        $("#onbScopeRow").hidden = true;
+        window.MiseUI.clearBasket();
+        $("#onbBasketList").innerHTML = `<div class="plan-box completed-list">
+          <div class="plan-row completed-head"><span class="dot green"></span><b>清单已清空，${tools.length} 个工具已就绪</b></div>
+          ${tools.map((tool) => `<div class="plan-row"><span class="tool-ic ${toolTone(tool.id)}">${esc(presetToolLetter(tool.id))}</span><span>${esc(basketMeta(tool.id).name)}</span><span class="mono">${esc(tool.version)}</span><span class="pill green">完成</span></div>`).join("")}
+        </div>`;
+        $("#onbBasketSummary").textContent = `已就绪 ${tools.length} 个工具 · 范围：${scopeLabel} · 安装清单已清空`;
+        $$("[data-dot]").forEach((dot) => { dot.classList.add("done"); dot.classList.remove("on"); });
+        window.MiseUI.toast("统一安装完成（原型）");
+        return;
+      }
+      $("#onbLog").textContent += `${lines[index]}\n`;
+      index += 1;
+      const pct = Math.round(index / lines.length * 100);
+      $("#onbBar").style.width = `${pct}%`;
+      $("#onbPct").textContent = `${pct}%`;
+      $("#onbStepText").textContent = index === 1 ? "执行 mise" : "安装工具";
+      $("#onbLog").scrollTop = $("#onbLog").scrollHeight;
+      installTimer = setTimeout(tick, 340);
+    };
+    tick();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!window.MiseUI) return;
+    window.MiseUI.resetOnboarding = resetOnboarding;
+
+    $("#onbClose").addEventListener("click", () => {
+      clearTimeout(installTimer);
+      installing = false;
+      window.MiseUI.setDemo("main");
+    });
+    $("#onbNext").addEventListener("click", () => {
+      if (done) {
+        window.MiseUI.setDemo("main");
+        window.MiseUI.switchPage("overview");
+        return;
+      }
+      if (step < 3) {
+        setStep(step + 1);
+      } else {
+        startInstall();
+      }
+    });
+    $("#onbSkip").addEventListener("click", () => {
+      window.MiseUI.setDemo("main");
+      window.MiseUI.switchPage("overview");
+      window.MiseUI.toast(selectedBasket().length ? "已保留安装清单，稍后可统一安装" : "已跳过首次安装，随时可以从工具页开始");
+    });
+    $("#onbBack").addEventListener("click", () => {
+      if (installing || done) return;
+      setStep(Math.max(1, step - 1));
+    });
+    $("#onbMissingToggle").addEventListener("click", () => {
+      const box = $("#onbMissing");
+      box.hidden = !box.hidden;
+    });
+    $("#onbInstallMise").addEventListener("click", () => {
+      const button = $("#onbInstallMise");
+      button.disabled = true;
+      button.textContent = "正在通过 WinGet 安装…";
+      setTimeout(() => {
+        $("#onbMissing").hidden = true;
+        window.MiseUI.toast("mise 2026.12.6 已安装（原型）");
+        button.disabled = false;
+        button.innerHTML = '<svg class="ic"><use href="#i-download"/></svg>使用 WinGet 安装';
+      }, 900);
+    });
+    $("#onbCategories").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-onb-category]");
+      if (!button) return;
+      onbCategory = button.dataset.onbCategory;
+      $$("#onbCategories button").forEach((item) => item.classList.toggle("on", item === button));
+      renderOnbTools();
+    });
+    $("#onbToolList").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-onb-toggle]");
+      if (button) addFromToolRow(button.dataset.onbToggle);
+    });
+    $("#onbToolList").addEventListener("change", (event) => {
+      const version = event.target.closest("[data-onb-version]");
+      const edition = event.target.closest("[data-onb-edition]");
+      const id = version?.dataset.onbVersion || edition?.dataset.onbEdition;
+      if (!id) return;
+      const item = basket.items.find((entry) => entry.id === id);
+      if (!item) return;
+      if (version) item.version = version.value;
+      if (edition) item.edition = edition.value;
+      window.MiseUI.renderBasket();
+    });
+    document.addEventListener("click", (event) => {
+      const fill = event.target.closest("[data-onb-preset-fill]");
+      if (fill) fillFromPreset(fill.dataset.onbPresetFill);
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !$("#onboarding").hidden) window.MiseUI.setDemo("main");
+    });
+
+    resetOnboarding();
+  });
+})();
+
+</script>
+</body>
+</html>

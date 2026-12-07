@@ -1,0 +1,288 @@
+# 架构说明
+
+Last updated: 2026-12-07
+Status: 已定方向，M1 待落地
+
+## 目标
+
+在 Windows 上提供一个 **小体积、可审阅、跨平台可扩展** 的 mise 桌面界面：
+
+- 不重复实现 mise 的下载与解析逻辑；
+- 不把用户配置写坏；
+- 不依赖云端服务；
+- 原型与正式应用共享同一套信息架构。
+
+## 技术栈
+
+| 层 | 选择 | 理由 |
+| --- | --- | --- |
+| 桌面壳 | **Tauri 2** | 体积小、原生进程/文件系统、内置 updater、Windows WebView2 现成 |
+| 核心 | **Rust**（`crates/mise-core`） | 进程管理、取消、路径/包管理器检测、配置写入、签名校验都在可信侧 |
+| 界面 | **React + TypeScript + Vite** | 生态成熟、类型安全、贡献者熟悉；不引入重型组件库 |
+| 样式 | CSS 变量 + 手写布局 | 保持 Magpie 式紧凑面板，避免主题系统与组件库冲突 |
+| 测试 | Rust `cargo test` + 前端 Vitest/Playwright | 契约固定夹具；UI 流程可回归 |
+| 打包 | Tauri bundler（Windows MSI/NSIS） | 先 Windows，后 macOS/Linux |
+
+### 为什么不选 Electron
+
+Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本项目“管理本机可执行文件”的能力没有额外帮助。Tauri 的 Rust 边界更小，适合把危险操作集中到一个可审计的 crate。
+
+代价：Rust 贡献门槛更高。缓解方式：核心逻辑保持薄、契约测试充分、前端贡献者不需要改 Rust。
+
+### 为什么不做本地 Web 应用
+
+本地 HTTP 服务会引入端口、来源校验、CSRF 与浏览器权限问题；桌面壳直接 IPC 更小。原型阶段用单文件 HTML 只是为了评审，不是最终形态。
+
+## 模块边界
+
+```text
+┌──────────────────────────────────────────────┐
+│ apps/desktop (React + TS)                    │
+│ 页面、清单、预检、日志、设置、只读项目页       │
+└───────────────┬──────────────────────────────┘
+                │ Tauri IPC（命令 + 事件）
+┌───────────────▼──────────────────────────────┐
+│ src-tauri（薄命令层）                         │
+│ 参数校验、窗口/托盘、更新检查、权限           │
+└───────────────┬──────────────────────────────┘
+                │
+┌───────────────▼──────────────────────────────┐
+│ crates/mise-core（可测试核心）                │
+│ - mise 定位与能力探测                         │
+│ - JSON 契约与类型                             │
+│ - 工具/版本/发行版解析                        │
+│ - 预检分类（复用/新装/升级）                  │
+│ - 进程执行、流式日志、取消                    │
+│ - 安装方式检测与更新命令                      │
+│ - 配置范围与路径校验                          │
+└───────────────┬──────────────────────────────┘
+                │ 进程调用（参数数组，不经过 shell）
+┌───────────────▼──────────────────────────────┐
+│ mise CLI / winget / scoop / brew / apt        │
+└──────────────────────────────────────────────┘
+```
+
+前端**不得**直接 spawn 进程、读写任意文件或拼 shell；所有系统能力通过 Tauri 命令暴露，命令参数在 Rust 侧校验。
+
+## mise 是契约，不是库
+
+不对接 mise 的内部 Rust API（不稳定、与版本耦合），只调用 CLI：
+
+- 人类表格输出不解析；优先 `--json`。
+- JSON 字段按“已知字段 + 容忍未知字段”解析；缺字段时降级，不崩溃。
+- 启动时探测能力，不按版本号硬编码所有行为。
+- 任何新命令先在 M1 用真实输出捕获夹具，再写类型。
+
+已在本机 mise `2026.12.4 windows-x64` 验证的输出：
+
+| 命令 | 用途 | 已知字段（节选） |
+| --- | --- | --- |
+| `mise doctor --json` | 安装/环境诊断 | `self_update_available`、`dirs`、`paths`、`activated`、`shims_on_path`、`build_info`、`config_files`、`toolset` |
+| `mise ls --json` | 已安装/配置工具 | map: tool → `[{version, requested_version, install_path, source:{type,path}, installed, active}]` |
+| `mise ls-remote <tool> --json` | 可安装版本 | `[{version, created_at}]` |
+| `mise registry --json` | registry 搜索 | `[{short, backends[], bins[], description, aliases[]}]` |
+| `mise config --json` | 配置文件与工具 | `[{path, tools[], override}]` |
+| `mise settings --json` | 设置 | JSON object（可为空） |
+| `mise outdated --json` | 可升级工具 | 支持 `--json`；字段在 M1 捕获夹具后固定 |
+
+M1 必须补齐：
+
+- `mise outdated --json` 与 `mise use --help` / `mise upgrade --help` 的真实字段/标志；
+- 最低支持版本与能力探测（例如 `ls --json`、`ls-remote --json` 是否存在）；
+- 错误输出（stderr）与退出码的稳定模式。
+
+### 能力模型
+
+```rust
+struct MiseCapabilities {
+    version: String,
+    has_doctor_json: bool,
+    has_ls_json: bool,
+    has_outdated_json: bool,
+    has_ls_remote_json: bool,
+    has_registry_json: bool,
+    self_update_available: bool,
+    install_method: InstallMethod,
+    shell_activated: bool,
+    shims_on_path: bool,
+}
+```
+
+缺能力时隐藏对应操作或显示解释，不调用会失败的参数。
+
+## mise 定位与安装方式
+
+定位顺序：
+
+1. 开发/测试环境变量 `MISE_UI_MISE_BIN`（仅调试用，不写入用户配置）；
+2. 当前进程 `PATH` 中的 `mise`（Windows 用 `where`，Unix 用 `which`）；
+3. Tauri 的 `which` 实现/已知包管理器链接目录；
+4. 未找到 → 进入“安装 mise”引导。
+
+安装方式判定（按证据优先级）：
+
+1. `doctor.build_info` + `doctor.self_update_available`；
+2. 可执行文件路径包含 `WinGet`、`scoop`、`Homebrew`、`Cellar` 等特征；
+3. 包管理器查询（`winget list --id jdx.mise`、`scoop list`、`brew list`）；
+4. 无法判断 → `Unknown`，只显示“由包管理器管理/手动更新”，不执行自更新。
+
+**不要**用“有 `self-update` 子命令”推断可以自更新。实际 doctor 可能返回 `self_update_available: false`（例如本机 WinGet 安装）。
+
+## 命令矩阵
+
+| 操作 | 命令（参数数组） | 说明 |
+| --- | --- | --- |
+| 诊断 | `mise doctor --json` | 只读；启动/刷新 |
+| 已装工具 | `mise ls --json` | 只读；可带 `--installed` |
+| 可升级 | `mise outdated --json` | 只读；失败不阻塞主流程 |
+| 可用版本 | `mise ls-remote <tool> --json` | 只读；按需加载，不启动时全量拉 |
+| registry | `mise registry --json` | 只读；缓存（建议 24h），搜索时懒加载 |
+| 仅安装 | `mise install <tool>@<version>` | 不写配置；用于 scope=install |
+| 安装并全局 | `mise use --global <tool>@<version>` | 写全局配置；需预检展示 |
+| 卸载 | `mise uninstall <tool>@<version>` | 需要用户确认；不自动清理配置 |
+| 升级工具 | `mise upgrade [tool]` | 具体标志在 M1 验证 |
+| 自更新 | `mise self-update` | 仅在 `self_update_available` |
+| WinGet 更新 | `winget upgrade --id jdx.mise -e` | 可能需要 UAC，由系统处理 |
+| Scoop 更新 | `scoop update mise` | 需要 scoop 在 PATH |
+| Homebrew 更新 | `brew upgrade mise` | macOS/Linux |
+
+执行约定：
+
+- 使用 `Command::new(binary).args([...])`，禁止 `cmd /c` / `sh -c` 拼接。
+- 设置 `stdin(null)`；非交互命令不得等待输入。
+- `NO_COLOR=1`、关闭分页/进度动画（以实际支持的环境变量为准，M1 验证）。
+- 工作目录显式传入；默认用户 home，项目页才用项目根。
+- 捕获 stdout/stderr/exit code；日志按行推送，保留最后 N 行。
+- 超时仅用于只读探测；安装不设硬超时，由用户取消。
+
+## 进程与进度
+
+```text
+UI 点击安装
+  → Rust preflight（读 ls + 目标清单）
+  → 逐项 spawn（先串行，保证归属清晰）
+  → stdout/stderr reader → line buffer → event
+  → 退出码 → 单工具结果
+  → 全部完成/取消 → 汇总
+```
+
+事件建议：
+
+- `mise://detect`：检测结果
+- `install://planned`：预检计划
+- `install://log`：`{ itemId, stream, line }`
+- `install://item`：`{ itemId, status, exitCode }`
+- `install://done`：汇总
+
+取消：
+
+- Windows 使用 Job Object 或 `taskkill /T /F` 终止子进程树；
+- Unix 发送进程组信号；
+- 取消后保留已成功的版本，清单标记未执行项；
+- 不把“取消”误报为失败。
+
+并发：
+
+- v0.1 串行，便于日志归属与资源控制；
+- 后续可提供“并行安装（实验）”，默认关闭。
+
+## 预检与状态分类
+
+输入：`mise ls --json` 快照 + 清单项。
+
+```text
+已安装版本集合 contains desired.version
+  → reuse
+否则 tool 已安装任意版本且 desired 是更高/不同版本
+  → upgrade
+否则
+  → new
+```
+
+发行版/后端不确定时：
+
+- 若无法把 `edition` 映射到已安装的 tool spec，**不得标为 reuse**；
+- 标为 `new` 或 `verify`，并在预检说明“需要确认发行版”。
+
+安装后重新执行 `ls --json` 刷新，不靠命令输出猜测最终状态。
+
+## 配置写入
+
+- 优先通过 `mise use` 写配置，不手写 TOML。
+- 范围只允许：
+  - `global`：全局 config（路径来自 `doctor.dirs.config`）；
+  - `install`：不写配置。
+- 项目写入不在 v0.1；项目页只读。
+- 写入前展示目标路径与当前值；写入后读取回显。
+- 不在用户未确认时修改 shell profile；`mise activate` 只展示/引导。
+- 配置文件备份作为 M5 增强项；不能替代预检。
+
+## 安全模型
+
+| 风险 | 措施 |
+| --- | --- |
+| 命令注入 | 参数数组；工具名/版本白名单校验；不使用 shell |
+| 任意文件写入 | 固定范围；路径 canonicalize；禁止 `..` 逃逸 |
+| 提权 | 不主动 `sudo`/管理员；包管理器需要时由系统弹窗 |
+| 远程内容 | CSP；不加载远程脚本；registry 数据只展示 |
+| 更新劫持 | Tauri updater 公钥验签；HTTPS；发布工件签名 |
+| 日志泄露 | 默认本地；导出前提示；不自动上传 |
+| 恶意 mise 配置 | 只读解析；不自动执行 task；安装前展示来源 |
+| 供应链 | 锁定依赖；Dependabot；发布构建可复现；签名密钥隔离 |
+
+路径校验：
+
+```text
+canonical(path) starts_with(canonical(allowed_root))
+```
+
+`allowed_root` 为 mise 数据/配置目录或用户显式选择的项目根；不使用字符串前缀判断（防 `C:\foo` vs `C:\foobar`）。
+
+## 平台策略
+
+- **Windows 10/11 x64 优先**：WebView2、NSIS/MSI、路径大小写不敏感、UAC。
+- Windows 路径可能含空格/中文；所有路径用 `PathBuf`，不拼字符串。
+- **macOS**：后续支持 arm64/x64；签名与 notarization 是发布门槛。
+- **Linux**：后续支持 AppImage/deb；依赖 WebKitGTK；shell 检测更复杂。
+- 不假设 Unix shell；`doctor.shell.name` 可能为 `(unknown)`（本机实测），需提供手动选择。
+
+## 性能
+
+- 启动只跑 1 次 `doctor --json`；`ls --json` 并行；`outdated` 延迟到用户打开更新面板。
+- registry 全量约数 MB，禁止启动时加载；搜索时懒加载并缓存。
+- `ls-remote` 按工具/版本弹窗加载，缓存短期结果。
+- 前端不轮询；后端事件推送；窗口隐藏时暂停刷新。
+- 安装日志环形缓冲（例如 2000 行），避免无限内存。
+
+## 目录规划（M1 落地）
+
+```text
+apps/
+  desktop/                 React + TS + Vite
+src-tauri/                 Tauri 壳与命令
+crates/
+  mise-core/               CLI 契约、进程、预检、安装方式
+docs/
+  design/                  原型与截图
+tools/                     校验脚本
+.github/                   CI/模板
+```
+
+原型（`docs/design/src`）保持独立，不参与 Tauri 构建；正式 UI 在 M1 从原型的布局与设计令牌迁移，避免原型代码直接进产品。
+
+## 测试策略
+
+- **契约夹具**：用本机 mise 2026.12.4 捕获 `doctor/ls/outdated/ls-remote/registry` JSON，路径替换为占位符；Rust 单测解析。
+- **错误夹具**：mise 不存在、命令非零退出、JSON 截断、旧版本缺字段、含 BOM/CRLF。
+- **预检单测**：reuse/new/upgrade、发行版未知、重复清单项、大小写路径。
+- **进程测试**：参数数组、取消、stderr、退出码；Windows CI 上可用假 `mise` 脚本。
+- **集成测试**：`MISE_INTEGRATION=1` 且本机有 mise 时运行；CI 默认跳过，避免下载工具。
+- **前端**：Vitest 测状态；Playwright 用 mock IPC 跑首启/清单/预设/安装流程。
+- **发布前**：Windows 真机安装、检测已有 mise、安装一个工具、升级 mise（按安装方式）。
+
+## 未决问题
+
+- Rust core 是否拆成可发布的 crate；当前先内部 crate。
+- Tauri updater 的发布通道（stable/beta）与签名密钥托管。
+- 是否需要操作历史 SQLite；v0.1 可先用 JSON 文件。
+- 包管理器检测的优先级在 Windows 上是否要覆盖 Volta/asdf 等“非 mise”工具链。
