@@ -610,7 +610,7 @@ M2 收尾时 `App.tsx` 已到 2094 行：装着 12 个组件（首启浮层、�
 - 只加错误边界不做拆分：风险降低但并行度不变，而并行是本次改动的目标之一；拒绝。
 
 **Evidence**
-2026-12-08：`App.tsx` 2094 → 519 行；新增 `pages/{Overview,Tools,Diagnostics}Page.tsx`、`features/{onboarding,tools,basket,install}/`、`components/StateCards.tsx`、`appTypes.ts`、`ErrorBoundary.tsx`；`pnpm --filter @mise-ui/desktop build`（tsc + vite）通过，`pnpm test:ui` 52 项全绿，`node tools/check-design.mjs` → design check ok；`node docs/design/build.mjs` 重新生成样式指南（新增 `.actions` 组件类）。标记、类名与 `data-*` 钩子按原样搬移，`check-desktop` 的断言不受影响。
+2026-12-08：`App.tsx` 2094 → 519 行；新增 `pages/{Overview,Tools,Diagnostics}Page.tsx`、`features/{onboarding,tools,basket,install}/`、`components/StateCards.tsx`、`appTypes.ts`、`ErrorBoundary.tsx`；`pnpm --filter @mise-ui/desktop build`（tsc + vite）通过，`pnpm test:ui` 52 项全绿，`node tools/check-design.mjs` → design check ok；`node docs/design/build.mjs` 重新生成样式指南（新增 `.actions` 组件类）。标记、类名与 `data-*` 钩子按原样搬移，`check-desktop` 在两种配置下各跑一遍均 ok（默认 identifier 8 张截图；`verify-m3` 隔离 identifier + vite 1431 则 9 张截图，含首启）。
 
 ---
 

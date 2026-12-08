@@ -30,23 +30,40 @@ Status: 试行（等待 ADR 确认；确认前按本文执行）
 
 ## 端口与数据隔离（含一条实测教训）
 
-真机验证是**串行资源**，不是并行资源。它同时占用三样全局唯一的东西：
+每棵树各用一套，互不重叠：
 
-1. dev server 端口 `1420`（`build.devUrl` 固定指向它）；
-2. 应用数据目录 `%APPDATA%\dev.miseui.app`（`basket.json` / `ui-state.json`）；
-3. mise 的全局配置 `E:\workspace\Env\Mise\config\config.toml`。
+| 树 | vite 端口 | CDP 端口 | identifier |
+| --- | --- | --- | --- |
+| refactor | 1420（默认） | 9223（默认） | `dev.miseui.app` |
+| m3 | 1431 | 9325 | `dev.miseui.app.verify-m3` |
+| m4 | 1432 | 9326 | `dev.miseui.app.verify-m4` |
+| m5 | 1433 | 9327 | `dev.miseui.app.verify-m5` |
 
-因此：**同一时间只允许一棵树跑 `tauri dev`**。并行发生在写代码与 `tsc` / `pnpm test:ui` / `check-design` 阶段，不在真机阶段。
+真机验证能不能并行，取决于四样东西是否每棵树各有一份：
 
-CDP 端口可以用 `--config` 覆盖配置区分（9223 默认，其他树用 9324/9325/9326）：
+| 资源 | 能否按树隔离 | 做法 |
+| --- | --- | --- |
+| dev server 端口（默认 1420） | 能 | 覆盖 `build.devUrl` 与 `beforeDevCommand`（后者必须带 `--strictPort`） |
+| 应用数据目录 `%APPDATA%\<identifier>` | 能 | 每棵树一个 `identifier`，草稿与首启标记互不干扰 |
+| CDP 调试端口 | 能 | `additionalBrowserArgs` 指定（9223 / 9324 / 9325 / 9326） |
+| mise 全局配置与数据目录 | **不能** | 本机只有一份 `E:\workspace\Env\Mise`，写入类验证必须排队 |
+
+所以：**只读验证可以几棵树同时跑；写入类验证（安装、更新）同一时间只允许一棵**。
+
+覆盖配置模板（数组在 `--config` 合并时整体替换，窗口对象必须写全）：
 
 ```json
 {
+  "identifier": "dev.miseui.app.verify-m3",
+  "build": {
+    "devUrl": "http://127.0.0.1:1431",
+    "beforeDevCommand": "pnpm dev --port 1431 --strictPort"
+  },
   "app": {
     "windows": [
       {
         "label": "main",
-        "title": "mise-ui",
+        "title": "mise-ui (verify m3)",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,
@@ -54,38 +71,27 @@ CDP 端口可以用 `--config` 覆盖配置区分（9223 默认，其他树用 9
         "resizable": true,
         "fullscreen": false,
         "theme": "Dark",
-        "additionalBrowserArgs": "--remote-debugging-port=9324"
+        "additionalBrowserArgs": "--remote-debugging-port=9325 --no-sandbox --disable-gpu"
       }
     ]
   }
 }
 ```
 
-数组在 `--config` 合并时是整体替换，所以窗口对象必须写全，只改 `additionalBrowserArgs`。
+### `--no-sandbox --disable-gpu` 是必需的，不是可选项
 
-### 不要覆盖 `identifier` 和 `build.devUrl`
+2026-12-08 实测（本机，与 M1、M2-01 两次记录一致）：只写 `--remote-debugging-port` 时，
+应用窗口能起来、dev server 返回 200，但 **WebView2 起不来 renderer 进程**，表现为：
 
-2026-12-08 实测：在这份覆盖配置里同时改 `identifier`（做数据隔离）与 `build.devUrl`/`beforeDevCommand`（换端口）后，应用窗口能起来、dev server 返回 200，但 **WebView2 停在未导航状态**：
+- `curl /json/list` 只返回一个 `url: ""` 的 page 目标；
+- 对它 `Runtime.evaluate` 8 秒超时；
+- `check-desktop.mjs` 报「CDP 端口上没有可用的页面目标」。
 
-- `curl /json/list` 只返回一个 `type: "page"`、`url: ""` 的目标；
-- 对其 `Runtime.evaluate` 8s 超时；
-- `check-desktop.mjs` 因找不到 `url` 含 `127.0.0.1` 的目标而报「没有可用的页面目标」。
+补上 `--no-sandbox --disable-gpu` 后立刻恢复，`url` 变为 `http://127.0.0.1:1431/`，
+`check-desktop` 通过。
 
-只保留 `additionalBrowserArgs`、恢复默认 `devUrl`/`identifier` 后仍未恢复，故**该现象在本次环境里无法归因到单一配置项**，暂记为环境态问题（见 STATUS 的 Known gaps）。可疑因素：同一 identifier 的 WebView2 用户数据目录被多个实例/强杀进程反复争用。
-
-### 需要独立应用数据时的做法
-
-不要改 `identifier`，改**移走目录**，验证后恢复：
-
-```powershell
-$dir = Join-Path $env:APPDATA 'dev.miseui.app'
-Move-Item $dir "$dir.bak"          # 让应用新建一份干净数据（首启态）
-# ...跑 tauri dev 与 check-desktop...
-Remove-Item $dir -Recurse -Force
-Move-Item "$dir.bak" $dir          # 恢复
-```
-
-这样做会短暂影响同一时间使用真实应用的会话：**执行前先确认没有别的会话正在手动验证**。
+**这条曾被误判为「覆盖 `identifier` / `devUrl` 导致导航失败」**。实测结论是两者都能覆盖，
+缺的只是这两个 flag。排查时先看 flag，再看配置。
 
 ## 验证
 
@@ -109,9 +115,8 @@ node tools/check-desktop.mjs --port <该树 CDP 端口>
 ### 写入类验证必须单独排队
 
 `mise` 的全局配置只有一份（本机 `E:\workspace\Env\Mise\config\config.toml`），
-`mise install` 共用一个数据目录。写入类验证（M2-04/M2-05 安装、M4-03 更新）除了要满足
-上一节的"同一时间只有一棵树跑 dev"，还必须在 `docs/notes/<branch>.md` 记录
-`config.toml` 的 sha256 前后值，证明没有留下副作用。
+`mise install` 共用一个数据目录。写入类验证（M2-04/M2-05 安装、M4-03 更新）必须排队执行，
+并在 `docs/notes/<branch>.md` 记录 `config.toml` 的 sha256 前后值，证明没有留下副作用。
 
 ## 文档单写者
 

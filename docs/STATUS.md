@@ -94,6 +94,22 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Verification
 
+2026-12-08 前端结构重构（ADR-0021）验证：
+
+```text
+pnpm --filter @mise-ui/desktop build（tsc + vite）→ 通过（46 modules，JS 282.82 kB / gzip 86.15 kB）
+pnpm test:ui → 52 passed / 0 failed
+node tools/check-design.mjs → design check ok（36 对令牌、颜色字面量 0、字号下限 12px）
+node tools/check-docs.mjs → ok（16 文件、链接通过）
+node docs/design/build.mjs → styleguide 56.4 KB（新增 .actions 组件类后重建）
+node tools/check-desktop.mjs --port 9324（默认 identifier）→ desktop check ok，8 张截图
+node tools/check-desktop.mjs --port 9325（identifier=dev.miseui.app.verify-m3，vite 1431）→ desktop check ok，9 张截图
+→ 断言覆盖：首启检测步骤与落盘、概览文案、工具表 7 列、清单加入/切范围/移除、
+  预检（远端 java@corretto-27.0.1.1.4 判 upgrade、已装 bun@1.4.5 判 reuse）、控制台 0 错误
+```
+
+真机启动前提：`additionalBrowserArgs` 必须带 `--no-sandbox --disable-gpu`，否则 WebView2 起不来 renderer（详见 `docs/notes/PARALLEL-WORK.md`）。
+
 2026-12-08 M2-06（首启真实流程）验证：
 
 ```text
@@ -456,7 +472,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Known gaps
 
-- **真机 CDP 验收在重构工作树里复现失败（2026-12-08，待排查）**：用 `--config` 覆盖 `identifier` 与 `devUrl` 启动后，窗口能开、`http://127.0.0.1:1430/` 返回 200，但 WebView2 停在未导航状态——`/json/list` 只有 `url: ""` 的 page 目标，对其 `Runtime.evaluate` 8s 超时，`check-desktop.mjs` 报「没有可用的页面目标」。只保留 `additionalBrowserArgs`、恢复默认端口与 identifier、并替换 WebView2 用户数据目录后仍复现，因此暂归因为环境态，未定位到单一配置项。**受影响**：本次重构的 UI 仅通过 `tsc`/构建/52 项单测/设计校验验证，未取得 `check-desktop` 的真机证据。复现命令见 `docs/notes/PARALLEL-WORK.md`。
+- **真机 CDP 验收的固定坑（2026-12-08 已在本次闭环）**：`additionalBrowserArgs` 只写 `--remote-debugging-port` 时，WebView2 起不来 renderer——窗口在、dev server 200，但 `/json/list` 只有 `url: ""` 的 page 目标，`Runtime.evaluate` 超时，`check-desktop` 报「没有可用的页面目标」。必须加 `--no-sandbox --disable-gpu`。这条此前被误判为「覆盖 identifier/devUrl 导致」，实际两者都能覆盖。配方与端口分配见 `docs/notes/PARALLEL-WORK.md`。
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
 - 清单项的版本/发行版只能在工具详情里挑选后加入；清单抽屉内不能改已有项的版本/发行版（需移除重加）。
 - 工具详情的可安装版本只显示每个发行版最新 40 条，且只能按发行版切换、不能二次搜索；大工具（java 4142 条）需要 M2-03 之后补搜索或分页。
@@ -552,7 +568,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
-- **2026-12-08** — 前端结构重构（ADR-0021）：`App.tsx` 2094 → 519 行，页面拆到 `pages/`、功能组件拆到 `features/`、通用卡片拆到 `components/`、跨页类型集中到 `appTypes.ts`；新增 `ErrorBoundary`（渲染异常降级为可重载、可复制诊断的卡片，不再白屏）与通用 `.actions` 组件类；写 ADR-0021 与 `docs/notes/PARALLEL-WORK.md`（工作树/端口/identifier/文档单写者），同步 ARCHITECTURE 目录与 AGENTS 目录约定；`tsc + vite build` 通过、`pnpm test:ui` 52 项全绿、`check-design` ok、`docs/design/build.mjs` 重建样式指南。
+- **2026-12-08** — 前端结构重构（ADR-0021）：`App.tsx` 2094 → 519 行，页面拆到 `pages/`、功能组件拆到 `features/`、通用卡片拆到 `components/`、跨页类型集中到 `appTypes.ts`；新增 `ErrorBoundary`（渲染异常降级为可重载、可复制诊断的卡片，不再白屏）与通用 `.actions` 组件类；写 ADR-0021 与 `docs/notes/PARALLEL-WORK.md`（工作树/端口/identifier/文档单写者），同步 ARCHITECTURE 目录与 AGENTS 目录约定；`tsc + vite build` 通过、`pnpm test:ui` 52 项全绿、`check-design` ok、`docs/design/build.mjs` 重建样式指南；`check-desktop` 真机两轮均 ok（默认 identifier 与隔离 identifier 各一次）。
 - **2026-12-08** — M2-06 完成（首启真实流程）：新增 `crates/mise-core/src/ui_state.rs`（`UiState` / `onboardingDone`、原子写入、损坏按首次启动处理且不改原文件）与命令 `load_ui_state` / `mark_onboarding_done`；把已有的 `list_registry` 暴露成命令（实测 `mise registry --json` 1084 条）；界面加一次性浮层「检测 → 挑选 → 完成」，按平台分派安装命令并支持复制与「重新检测」，挑选步骤按名称/别名/bins 过滤 registry 并把「最新版本」加入清单；侧栏加「重新查看引导」；写 ADR-0020，更新 PRODUCT / ROADMAP / CHANGELOG / design README 与 DESIGN-SYSTEM 组件配方；顺带修正界面里「批量与日志尚未接入」「统一安装保持禁用」等已过期文案；`cargo test` 61 单测 + 10 夹具、`pnpm test:ui` 52 项全绿；深色冷启动真机断言首启落盘、浅色 WebView2 核对浮层与列表。
 - **2026-12-08** — M2-05 完成：新增 `crates/mise-core/src/stream.rs`（spawn + 逐行回调 + 尾部缓冲 + `taskkill /T /F` 进程树取消 + 带超时的收集执行）与 `batch.rs`（`BatchPlan` / `BatchSink` / 串行 `run` / `StreamSink`；取消项不计失败、剩余项 skipped）；新增 `plan_batch` / `start_batch` / `cancel_batch` 命令与 `install://batch` 事件；`ls-remote` 改为 30s 超时；界面加批量计划、进度条、滚动日志、取消与失败重试；预览页补最小事件桥，可演示整条批量流程；写 ADR-0019，更新 PRODUCT / ARCHITECTURE / ROADMAP / CHANGELOG / README / design README / CONTRIBUTING；`cargo test` 56 单测 + 10 夹具、`pnpm test:ui` 44 项全绿；真机：两项复用批量成功、含下载批次取消后「取消 1 · 未执行 1」且环境未被改动。
 
