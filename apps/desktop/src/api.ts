@@ -135,6 +135,40 @@ export interface PreflightReport {
   summary: PreflightSummary;
 }
 
+/**
+ * 执行计划：只描述「将跑什么、会改哪里」，本身不执行（ADR-0018）。
+ * `requiresConfirmation` 为真时，核心层会拒绝 `confirmed = false` 的执行请求。
+ */
+export interface InstallPlan {
+  tool: string;
+  version: string | null;
+  edition: string | null;
+  scope: Scope;
+  spec: string;
+  args: string[];
+  display: string;
+  writesConfig: boolean;
+  /** 全局范围的目标配置文件；仅安装时为 null。 */
+  targetConfig: string | null;
+  preflight: PreflightItem;
+  requiresConfirmation: boolean;
+}
+
+export type InstallStatus = "succeeded" | "failed";
+
+export interface InstallOutcome {
+  status: InstallStatus;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+}
+
+export interface InstallResult {
+  plan: InstallPlan;
+  outcome: InstallOutcome;
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -181,6 +215,19 @@ export async function saveBasket(basket: Basket): Promise<BasketDraft> {
  */
 export async function preflightBasket(basket: Basket, tools: ToolInstall[]): Promise<PreflightReport> {
   return invoke<PreflightReport>("preflight_basket", { basket, tools });
+}
+
+/** 生成安装计划（只读）：读一次 doctor 与 `mise ls`，返回命令、范围与目标配置文件。 */
+export async function planInstall(item: BasketItem): Promise<InstallPlan> {
+  return invoke<InstallPlan>("plan_install", { item });
+}
+
+/**
+ * 执行单个清单项。核心层执行前会重新读快照并重算预检；
+ * 「需确认」的项必须传 `confirmed = true`，否则被拒绝。
+ */
+export async function installItem(item: BasketItem, confirmed = true): Promise<InstallResult> {
+  return invoke<InstallResult>("install_item", { item, confirmed });
 }
 
 export function errorText(error: unknown): string {

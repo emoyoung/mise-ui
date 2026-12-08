@@ -4,15 +4,19 @@ import {
   checkOutdated,
   detectMise,
   errorText,
+  installItem,
   isMiseMissing,
   isTauri,
   listRemoteVersions,
   listTools,
   loadBasket,
+  planInstall,
   preflightBasket,
   saveBasket,
   type Basket,
   type BasketItem,
+  type InstallPlan,
+  type InstallResult,
   type MiseInfo,
   type OutdatedTool,
   type PreflightReport,
@@ -37,6 +41,8 @@ import {
   filterTools,
   findItem,
   flattenTools,
+  installOutcomeNote,
+  installPlanNote,
   itemSpec,
   methodNote,
   needsEditionChoice,
@@ -81,6 +87,17 @@ type PreflightState =
   | { status: "error"; message: string }
   | { status: "ready"; report: PreflightReport };
 
+/**
+ * 单项安装的界面状态。顺序固定：计划 → 确认 → 执行 → 结果。
+ * 计划由 Rust 生成（只读），确认后才允许执行；「需确认」的项由核心层再兜一次底。
+ */
+type InstallPanel =
+  | { status: "planning"; key: string }
+  | { status: "confirm"; key: string; plan: InstallPlan }
+  | { status: "running"; key: string; plan: InstallPlan }
+  | { status: "done"; key: string; plan: InstallPlan; result: InstallResult }
+  | { status: "error"; key: string; message: string; plan: InstallPlan | null };
+
 const VIEW_META: Record<View, { label: string; title: string; lead: string; badge: string }> = {
   overview: {
     label: "概览",
@@ -111,6 +128,7 @@ export default function App() {
   const [basketNotice, setBasketNotice] = useState<string | null>(null);
   const [basketSaving, setBasketSaving] = useState(false);
   const [preflight, setPreflight] = useState<PreflightState>({ status: "idle" });
+  const [install, setInstall] = useState<InstallPanel | null>(null);
   // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
   const saveChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -203,6 +221,40 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [basketOpen]);
+
+  /** 生成计划（只读）：把命令、范围与目标配置文件先摆给用户看。 */
+  const startInstall = useCallback(async (item: BasketItem) => {
+    const key = basketKey(item);
+    setInstall({ status: "planning", key });
+    try {
+      const plan = await planInstall(item);
+      setInstall({ status: "confirm", key, plan });
+    } catch (error) {
+      setInstall({ status: "error", key, message: errorText(error), plan: null });
+    }
+  }, []);
+
+  /** 确认后才真正写入；成功后立即重读快照，让徽标从「新装/升级」变成「复用」。 */
+  const confirmInstall = useCallback(
+    async (plan: InstallPlan, key: string) => {
+      setInstall({ status: "running", key, plan });
+      const item: BasketItem = {
+        tool: plan.tool,
+        version: plan.version,
+        edition: plan.edition,
+        scope: plan.scope,
+        sources: []
+      };
+      try {
+        const result = await installItem(item, true);
+        setInstall({ status: "done", key, plan: result.plan, result });
+        void load();
+      } catch (error) {
+        setInstall({ status: "error", key, message: errorText(error), plan });
+      }
+    },
+    [load]
+  );
 
   const commitBasket = useCallback((next: Basket) => {
     // 先做本地推演给出即时反馈，落盘结果以 Rust 归一后的草稿为准。
@@ -341,6 +393,8 @@ export default function App() {
       <BasketDrawer
         state={basket}
         preflight={preflight}
+        install={install}
+        canInstall={state.status === "ready" && basket.status === "ready"}
         open={basketOpen}
         configDir={state.status === "ready" ? state.info.configDir : null}
         notice={basketNotice}
@@ -349,6 +403,9 @@ export default function App() {
         onRetry={() => void readBasket()}
         onRemove={removeFromBasket}
         onScope={changeScope}
+        onPlanInstall={(item) => void startInstall(item)}
+        onConfirmInstall={(plan, key) => void confirmInstall(plan, key)}
+        onCancelInstall={() => setInstall(null)}
         onBrowseTools={() => {
           setBasketOpen(false);
           setView("tools");
@@ -884,6 +941,8 @@ function ToolDetailDrawer({
 function BasketDrawer({
   state,
   preflight,
+  install,
+  canInstall,
   open,
   configDir,
   notice,
@@ -892,10 +951,15 @@ function BasketDrawer({
   onRetry,
   onRemove,
   onScope,
+  onPlanInstall,
+  onConfirmInstall,
+  onCancelInstall,
   onBrowseTools
 }: {
   state: BasketState;
   preflight: PreflightState;
+  install: InstallPanel | null;
+  canInstall: boolean;
   open: boolean;
   configDir: string | null;
   notice: string | null;
@@ -904,6 +968,9 @@ function BasketDrawer({
   onRetry: () => void;
   onRemove: (key: string) => void;
   onScope: (key: string, scope: Scope) => void;
+  onPlanInstall: (item: BasketItem) => void;
+  onConfirmInstall: (plan: InstallPlan, key: string) => void;
+  onCancelInstall: () => void;
   onBrowseTools: () => void;
 }) {
   if (!open) return null;
@@ -974,8 +1041,11 @@ function BasketDrawer({
           {hasItems && preflight.status === "error" && (
             <p className="error-text">预检失败：{preflight.message}</p>
           )}
-          {hasItems && preflight.status !== "ready" && preflight.status !== "error" && (
+          {hasItems && preflight.status === "loading" && (
             <p className="muted note-line">正在计算预检…</p>
+          )}
+          {hasItems && preflight.status === "idle" && (
+            <p className="muted note-line">工具列表不可用（mise 读取失败），暂时无法预检。</p>
           )}
 
           {hasItems && state.status === "ready" && (
@@ -1012,6 +1082,25 @@ function BasketDrawer({
                           <p className="basket-preflight-note">{preflightNote(pre)}</p>
                         </div>
                       )}
+                      {install && install.key === key ? (
+                        <InstallPanelView
+                          panel={install}
+                          onConfirm={onConfirmInstall}
+                          onCancel={onCancelInstall}
+                        />
+                      ) : (
+                        <div className="basket-item-actions">
+                          <button
+                            className="btn sm primary"
+                            data-basket-install={key}
+                            disabled={!canInstall}
+                            onClick={() => onPlanInstall(item)}
+                          >
+                            安装这一项
+                          </button>
+                          <span className="muted">先看计划，确认后才写入</span>
+                        </div>
+                      )}
                     </div>
                     <button
                       className="icon-btn basket-remove"
@@ -1039,11 +1128,86 @@ function BasketDrawer({
 
         <div className="drawer-foot basket-foot">
           <span className="basket-summary">
-            {saving ? "正在保存草稿…" : "预检只读、不执行任何 mise 命令；执行安装属于 M2-04。"}
+            {saving
+              ? "正在保存草稿…"
+              : "单项安装会先展示计划再写入；批量安装、流式日志与取消属于 M2-05。"}
           </span>
-          <button className="btn primary" disabled>统一安装 · M2-04</button>
+          <button className="btn primary" disabled>统一安装 · M2-05</button>
         </div>
       </aside>
+    </div>
+  );
+}
+
+function InstallPanelView({
+  panel,
+  onConfirm,
+  onCancel
+}: {
+  panel: InstallPanel;
+  onConfirm: (plan: InstallPlan, key: string) => void;
+  onCancel: () => void;
+}) {
+  const plan = panel.status === "planning" ? null : panel.plan;
+
+  return (
+    <div className="install-panel" data-install-panel={panel.status}>
+      {panel.status === "planning" && <p className="muted">正在生成安装计划…</p>}
+
+      {plan && (
+        <>
+          <p className="install-note">{installPlanNote(plan)}</p>
+          <p className="basket-preflight-note">
+            执行前预检：{PREFLIGHT_LABEL[plan.preflight.kind]} · {preflightNote(plan.preflight)}
+          </p>
+          {plan.requiresConfirmation && (
+            <p className="warning note-line">预检结论是「需确认」：确认后会立即写入，不会自动回退。</p>
+          )}
+        </>
+      )}
+
+      {panel.status === "confirm" && (
+        <div className="install-actions">
+          <button className="btn" onClick={onCancel}>取消</button>
+          <button
+            className="btn primary"
+            data-install-confirm
+            onClick={() => onConfirm(panel.plan, panel.key)}
+          >
+            确认安装
+          </button>
+        </div>
+      )}
+
+      {panel.status === "running" && <p className="muted">正在执行，完成后会重新读取快照…</p>}
+
+      {panel.status === "done" && (
+        <>
+          <p
+            className={panel.result.outcome.status === "succeeded" ? "install-ok" : "error-text"}
+            data-install-outcome={panel.result.outcome.status}
+          >
+            {installOutcomeNote(panel.result.outcome)}
+          </p>
+          {(panel.result.outcome.stdout || panel.result.outcome.stderr) && (
+            <pre className="install-output">
+              {panel.result.outcome.stdout || panel.result.outcome.stderr}
+            </pre>
+          )}
+          <div className="install-actions">
+            <button className="btn" onClick={onCancel}>关闭</button>
+          </div>
+        </>
+      )}
+
+      {panel.status === "error" && (
+        <>
+          <p className="error-text">{panel.message}</p>
+          <div className="install-actions">
+            <button className="btn" onClick={onCancel}>关闭</button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
