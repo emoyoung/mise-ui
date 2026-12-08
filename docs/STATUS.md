@@ -428,6 +428,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — PR #5（M2-03 预检）合并：`gh pr merge 5 --squash --delete-branch` → `main` 于 `44b6ad4`；PR 上四作业全绿（docs 5s / rust core 21s / web 17s / desktop 1m26s），远端分支已删并 `git remote prune`；合并后 main 的首次运行仍需重建 rust 缓存（见「缓存按 ref 隔离」）。
 - **2026-12-08** — M2-03 完成：新增 `crates/mise-core/src/preflight.rs`（`classify` 纯函数、`PreflightKind` 四态、八种原因码、命令预览；版本比较只比数字核心并复用 `edition::version_part`）与命令 `preflight_basket(basket, tools)`（快照由前端传入，不调用任何 mise 子命令）；清单抽屉逐项显示徽标 / 原因 / 命令与顶部汇总；写 ADR-0017，更新 PRODUCT 术语（Verify）、ARCHITECTURE 预检契约、README 与 CHANGELOG；`cargo test` 41 单测 + 10 夹具、`pnpm test:ui` 32 项全绿，深浅两主题真机 `check-desktop` 均通过（远端 `java@corretto-27.0.1.1.4` → upgrade，已装 `bun@1.4.5` → reuse）。
 - **2026-12-08** — 设计系统落地（D-01~D-03）：新增 `apps/desktop/src/ui/`（tokens/base/components）替换原 280 行单文件样式；正文 9–11px 提升到 13/14px、12px 为下限；颜色改为 OKLCH 语义令牌并支持明暗双主题（跟随系统）；新增 `docs/design/DESIGN-SYSTEM.md`、`styleguide.html`（由产品 CSS 构建）与 `tools/check-design.mjs`（进 CI 与 `pnpm check`）；写 ADR-0015；原型视觉冻结、不回写。
 - **2026-12-08** — CI 提速（PR #3，仅工作流与 CONTRIBUTING）：给两个 Rust 作业加 `Swatinem/rust-cache`、PR 连续推送取消旧运行、各作业加 `timeout-minutes`、action 升到 Node 24 版本（checkout/setup-node v7、pnpm/action-setup v6）、Rust 命令加 `--locked`。实测 `cargo check` 95s→25s、`cargo test` 13s→2s，墙钟 130s→105s；首次运行因建缓存为 167s。顺带发现 `pnpm/action-setup@v6` 在 Windows 上比 v4 慢 10–17s（判为网络波动，记录为已知缺口）。公开仓库的 Actions 免费，Windows 2× 只影响私有仓库额度。
@@ -479,7 +480,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - 验收要写进 STATUS 的 Verification，并扩展 `check-desktop.mjs`（现有脚本已覆盖清单、预检与工具详情）。
 
 ```text
-Last verified: 2026-12-08 — cargo test 51 pass（41 单测 + 10 夹具）；pnpm test:ui 32 pass；pnpm build 通过；check-design ok；真机 check-desktop 在深色与浅色两主题均 ok（预检：远端 java@corretto-27.0.1.1.4 → upgrade，已装 bun@1.4.5 → reuse，仅安装范围命令变 mise install）；PR #2、#3、#4 均已合并（main = 9116c97，main 上 CI 四作业全绿，run 47990738915 墙钟 111s）
+Last verified: 2026-12-08 — cargo test 51 pass（41 单测 + 10 夹具）；pnpm test:ui 32 pass；pnpm build 通过；check-design ok；真机 check-desktop 在深色与浅色两主题均 ok（预检：远端 java@corretto-27.0.1.1.4 → upgrade，已装 bun@1.4.5 → reuse，仅安装范围命令变 mise install）；PR #2/#3/#4 已合并（main 上 CI 四作业全绿，run 47990738915 墙钟 111s），PR #5（M2-03）squash 到 44b6ad4 并四作业全绿
 Next: M2-04 单个工具安装与全局写入（执行前重新预检 + 展示范围与目标配置路径）
 Blocked by: 无
 Read first: docs/STATUS.md（本节 + Verification）, docs/DECISIONS.md（ADR-0017 预检 / ADR-0016 发行版 / ADR-0012、0014 清单 / ADR-0015 设计系统）, docs/ARCHITECTURE.md（预检与状态分类、配置写入）, docs/design/DESIGN-SYSTEM.md
