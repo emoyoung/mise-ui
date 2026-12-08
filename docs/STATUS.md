@@ -22,6 +22,7 @@ Overall: M0 100%（签收）；M1 约 80%（三只读页跑通；剩 Windows CI 
 **不能做什么**
 
 - 不能安装/升级任何工具，不能写配置；M1 只读。
+- 当前沙箱只能访问 `api.github.com`，`github.com` 被代理拦截；首次 `git push` 需在本地终端执行（remote 已配置）。
 - 无前端组件级测试（DOM 环境）；UI 回归依赖 CDP 脚本与纯逻辑单测。
 - Windows CI 作业已写入 `ci.yml`，但尚未在 GitHub 上实跑。
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
@@ -182,6 +183,7 @@ docs/design/src/{index.html,overlays.html,js/data.js} 与 prototype.html
 
 ## Session log
 
+- **2026-12-08** — 创建公开仓库 `emoyoung/mise-ui` 并配置 remote；沙箱仅放行 `api.github.com`，`git push` 需在本地终端执行。公开前完成脱敏扫描（用户名路径、工作区路径、令牌前缀 0 命中）。
 - **2026-12-08** — 公开前脱敏：原型数据中的本机路径改为通用占位并重建，16 张截图重新生成；真实应用截图含本机安装路径与用户名相关 PATH，改为本地生成并加入 `.gitignore`，不入库。
 - **2026-12-08** — M0 签收：产品负责人确认六条产品方向与页面结构冻结；同时决定仓库公开、产品名沿用 `mise-ui`、项目页只读并可复制命令（ADR-0013）；写入签收记录与下一阶段计划（阶段 A–G）。
 - **2026-12-08** — M2-01 核心：`Basket`/`BasketItem`/`Scope` 与草稿读写（判重键 tool+version+edition、来源合并、原子写入、损坏报错、读取归一），新增 11 项测试使核心 33 项全绿；写入 ADR-0012。
@@ -198,7 +200,7 @@ docs/design/src/{index.html,overlays.html,js/data.js} 与 prototype.html
 
 ```text
 Last verified: cargo test 33 pass (24 unit + 9 fixture) + live 3 pass; pnpm test:ui 7 pass; pnpm build pass; docs check ok (14); tauri dev renders 3 pages; check-desktop ok (2026-12-08)
-Next: phase A — configure remote, branch + PR, get desktop (windows) and test:ui green in CI; then phase B load_basket/save_basket + basket UI
-Blocked by: none technical; CI evidence awaits a GitHub remote
+Next: phase A — run `git push -u origin main` in a local terminal, then confirm the two CI jobs; phase B load_basket/save_basket + basket UI
+Blocked by: first push needs a terminal with access to github.com (sandbox proxy only allows api.github.com)
 Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0013)
 ```
