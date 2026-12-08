@@ -113,6 +113,18 @@ node tools/check-desktop.mjs --port 9337（identifier=verify-final，vite 1441�
 
 合并共解决 20 处冲突（8 个文件），无逻辑冲突；其中 6 处是 git 把共享的闭合花括号提到冲突区外导致的解析错误，逐个补回而不是删掉相邻块。
 
+2026-12-08 版本号与时间戳（M5-03 / M5-04）：
+
+```text
+版本统一 0.1.0（package.json / tauri.conf.json / Cargo.toml）
+tauri build --config .mise-ui/tauri.sign.conf.json（含 timestampUrl=digicert）
+→ target/release/bundle/nsis/mise-ui_0.1.0_x64-setup.exe（2.89 MiB）
+Get-AuthenticodeSignature → Status=UnknownError（自签名预期）
+   SignerCertificate = CN=mise-ui self-signed / TimeStamperCertificate = DigiCert TSA
+gh release create v0.1.0 --draft --target integration/m3-m4-m5 → 草稿已挂该安装包（未公开）
+发现并修正：安装包名曾为 0.0.0，源自残留 version 字段
+```
+
 2026-12-08 多平台 CI（M5-02，run 48020291345，`workflow_dispatch` on `integration/m3-m4-m5`）：
 
 ```text

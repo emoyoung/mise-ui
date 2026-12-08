@@ -110,11 +110,11 @@ pnpm tauri build                             # 产出 NSIS 安装包
 自签名构建      → Status: UnknownError
                   SignerSubject: CN=mise-ui self-signed, O=mise-ui, C=CN
                   SignerThumbprint: <脚本生成，不入库>
-                  TimeStamperCertificate: 空
+                  TimeStamperCertificate: DigiCert TSA（已配 timestampUrl）
 产物            → target/release/bundle/nsis/mise-ui_0.0.0_x64-setup.exe（2.14 MiB）
 ```
 
-**时间戳缺失是已知的**：配置里没有 `bundle.windows.timestampUrl`，所以签名没有 RFC3161 时间戳。后果是证书过期后签名即失效（自签名证书 1 年有效期）。正式分发前必须补 `timestampUrl`（例如 `http://timestamp.digicert.com`），并在验收里要求 `TimeStamperCertificate` 非空。
+**版本号与文件名**：安装包名取自 `tauri.conf.json` 的 `version`，发布前必须与 release tag 一致（曾因残留 `0.0.0` 产出过 `mise-ui_0.0.0_x64-setup.exe`）。
 
 ### 四步复现（M5-03 验收）
 

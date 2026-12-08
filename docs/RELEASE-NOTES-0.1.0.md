@@ -25,20 +25,25 @@ mise 的非官方 Windows 桌面界面。不替代 mise，只把「检测 mise �
 
 ## 已知问题
 
-1. **安装包未受信任签名**：v0.1.0 的安装器使用自签名证书，SmartScreen 会拦截首次运行。签名存在但不被信任，这是刻意的取舍（ADR-0026）。受信任分发要等 SignPath 或购买证书。
-2. **签名没有时间戳**：未配置 `timestampUrl`，证书过期后签名失效。
-3. **更新通道未接通**：没有 updater 插件与 `latest.json`，本版本不能自动更新；更新验签与回滚流程尚未在真实发布上验证。
-4. **macOS / Linux 未在真机运行**：CI 只证明两边能编译链接。
-5. **安装方式判定的上限**：mise `doctor --json` 没有安装方式字段，判据是「可执行文件路径 + 自更新可用性」；装在非常规目录的包管理器安装会显示「不确定」。
-6. **包管理器安装/更新未在真实环境执行**：M4-02 / M4-03 的执行路径只验证了拒绝与降级分支，没有在本机真装或真更新。
-7. **组件级（DOM）测试缺失**：UI 回归依赖 CDP 脚本与纯逻辑单测。
-8. **CSP 只在 Windows WebView2 上验证过**。
-9. 窄窗口下限 900×640；更窄不支持。
+1. **安装包未受信任签名**：v0.1.0 使用自签名证书，SmartScreen 会拦截首次运行。签名存在且带 DigiCert 时间戳，但证书链不受信任，这是刻意的取舍（ADR-0026）。受信任分发要等 SignPath 或购买证书。
+2. **更新通道未接通**：没有 updater 插件与 `latest.json`，本版本不能自动更新；更新验签与回滚流程尚未在真实发布上验证。
+3. **macOS / Linux 未在真机运行**：CI 只证明两边能编译链接。
+4. **安装方式判定的上限**：mise `doctor --json` 没有安装方式字段，判据是「可执行文件路径 + 自更新可用性」；装在非常规目录的包管理器安装会显示「不确定」。
+5. **包管理器安装/更新未在真实环境执行**：M4-02 / M4-03 的执行路径只验证了拒绝与降级分支，没有在本机真装或真更新。
+6. **组件级（DOM）测试缺失**：UI 回归依赖 CDP 脚本与纯逻辑单测。
+7. **CSP 只在 Windows WebView2 上验证过**。
+8. **窄窗口下限 900×640**；更窄不支持。
+
+## 当前进度
+
+- 版本号统一为 `0.1.0`（`package.json` / `tauri.conf.json` / `Cargo.toml`）。
+- 安装包：`mise-ui_0.1.0_x64-setup.exe`，2.89 MiB，`Get-AuthenticodeSignature` → `Status=UnknownError`（自签名预期）、`SignerCertificate` 为本项目自签名证书、`TimeStamperCertificate` 为 DigiCert TSA。
+- 草稿发布：`v0.1.0`（**draft**，未公开），已挂上该安装包。
 
 ## 发布前必须完成
 
-- [ ] 补 `timestampUrl` 并确认 `TimeStamperCertificate` 非空
-- [ ] 决定是否等待 SignPath；若等待，本节第 1、2 条可移除
-- [ ] 用 draft release 走一遍「签名 → 发布 → 验签 → 回滚」
+- [x] 补 `timestampUrl` 并确认 `TimeStamperCertificate` 非空
+- [ ] 决定是否等待 SignPath；等待则已知问题第 1 条可移除
+- [ ] 装 updater 插件、生成 `latest.json`，用 draft release 走一遍「签名 → 发布 → 验签 → 回滚」
 - [ ] 干净 Windows（只装 mise）上做 smoke test：首启 → 只挑 node → 安装 → `node -v`
-- [ ] 更新 README 状态表与截图
+- [ ] 更新 README 状态表与截图，然后把 draft 转为正式发布
