@@ -204,12 +204,18 @@ fn plan_install(item: mise_core::BasketItem) -> Result<mise_core::InstallPlan, S
 
 /// 执行单个清单项。核心层会在执行前重新读快照并重算预检，
 /// 并在 `confirmed = false` 时拒绝「需确认」的项（ADR-0018）。
+///
+/// 执行结束后写一条操作历史（M4-05）。历史写入失败**不影响**安装结果：
+/// 用户要的是安装是否成功，历史只是事后回溯，失败的记录会在诊断页显示「历史不可用」。
 #[tauri::command]
 fn install_item(
+    app: AppHandle,
     item: mise_core::BasketItem,
     confirmed: bool,
 ) -> Result<mise_core::InstallResult, String> {
-    mise_core::install_item(item, confirmed).map_err(|error| error.to_string())
+    let result = mise_core::install_item(item, confirmed).map_err(|error| error.to_string())?;
+    record_history(&app, mise_core::history::event_for_install(&result));
+    Ok(result)
 }
 
 /// 批量预检 + 逐项计划（只读）：界面在确认前展示项数、需确认数、写配置次数。
@@ -246,9 +252,28 @@ fn start_batch(
         runner
     };
 
+    let history_items = items.clone();
+    let history_app = app.clone();
+
     std::thread::spawn(move || {
         let emit_app = app.clone();
         let mut emit = move |event: mise_core::BatchEvent| {
+            // 批量写入点：每一项的 `finished` 事件落一条历史（ADR-0030）。
+            // 记录失败不影响执行与界面。
+            if let mise_core::BatchEvent::Finished {
+                index,
+                status,
+                exit_code,
+                ..
+            } = &event
+            {
+                if let Some(item) = history_items.get(*index) {
+                    record_history(
+                        &history_app,
+                        mise_core::history::event_for_batch(item, *status, *exit_code),
+                    );
+                }
+            }
             let _ = emit_app.emit("install://batch", event);
         };
 
@@ -280,6 +305,128 @@ fn cancel_batch(batch: State<'_, BatchRunner>) -> Result<bool, String> {
         }
         None => Ok(false),
     }
+}
+
+/// 操作历史（M4-05）：最近 N 条 + 总条数 + 库文件路径。
+///
+/// 只读本机 `history.sqlite3`（应用数据目录，ADR-0026）。库打不开或表结构损坏时返回
+/// 结构化错误，界面显示「历史不可用」并停用清空/导出——**不删库、不重建**（ADR-0012）。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryView {
+    path: String,
+    total: u64,
+    events: Vec<mise_core::HistoryEvent>,
+}
+
+/// 导出结果：人可读 Markdown 的落点与条数（不返回数据库文件）。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryExport {
+    path: String,
+    count: usize,
+}
+
+/// 历史不可用时的结构化错误；`kind` 让界面区分「库损坏」与「读写失败」。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryFailure {
+    path: String,
+    kind: &'static str,
+    message: String,
+}
+
+fn history_path(app: &AppHandle) -> Result<PathBuf, HistoryFailure> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| mise_core::history::library_path(&dir))
+        .map_err(|error| HistoryFailure {
+            path: String::new(),
+            kind: "path",
+            message: format!("could not resolve the application data directory: {error}"),
+        })
+}
+
+fn history_failure(path: &Path, error: mise_core::Error) -> HistoryFailure {
+    let kind = match &error {
+        mise_core::Error::History { .. } => "corrupt",
+        mise_core::Error::Io { .. } => "io",
+        _ => "error",
+    };
+    HistoryFailure {
+        path: path.display().to_string(),
+        kind,
+        message: error.to_string(),
+    }
+}
+
+/// 写一条历史。失败就跳过：安装结果比历史记录重要，诊断页会如实显示库为什么不可用。
+fn record_history(app: &AppHandle, event: mise_core::HistoryEvent) {
+    let Ok(path) = history_path(app) else {
+        return;
+    };
+    let Ok(history) = mise_core::History::open(&path) else {
+        return;
+    };
+    let _ = history.record(&event);
+}
+
+/// 读取最近 `limit` 条历史（新的在前）与总条数。
+#[tauri::command]
+fn list_history(app: AppHandle, limit: u32) -> Result<HistoryView, HistoryFailure> {
+    let path = history_path(&app)?;
+    let history = mise_core::History::open(&path).map_err(|error| history_failure(&path, error))?;
+    let total = history
+        .total()
+        .map_err(|error| history_failure(&path, error))?;
+    let events = history
+        .recent(limit)
+        .map_err(|error| history_failure(&path, error))?;
+    Ok(HistoryView {
+        path: path.display().to_string(),
+        total,
+        events,
+    })
+}
+
+/// 清空操作历史（用户显式动作，界面负责二次确认）。只删记录，不删库文件。
+#[tauri::command]
+fn clear_history(app: AppHandle) -> Result<HistoryView, HistoryFailure> {
+    let path = history_path(&app)?;
+    let history = mise_core::History::open(&path).map_err(|error| history_failure(&path, error))?;
+    history
+        .clear()
+        .map_err(|error| history_failure(&path, error))?;
+    Ok(HistoryView {
+        path: path.display().to_string(),
+        total: 0,
+        events: Vec::new(),
+    })
+}
+
+/// 导出操作历史为 Markdown，返回导出路径。**不弹系统对话框**，固定落在应用数据目录。
+///
+/// 内容含本机工具名与版本，界面在导出前必须提示「请自行检查」（ADR-0030）。
+#[tauri::command]
+fn export_history(app: AppHandle) -> Result<HistoryExport, HistoryFailure> {
+    let path = history_path(&app)?;
+    let history = mise_core::History::open(&path).map_err(|error| history_failure(&path, error))?;
+    let export_path = app
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join("history-export.md"))
+        .map_err(|error| HistoryFailure {
+            path: String::new(),
+            kind: "path",
+            message: format!("could not resolve the application data directory: {error}"),
+        })?;
+    let count = history
+        .export_markdown(&export_path)
+        .map_err(|error| history_failure(&export_path, error))?;
+    Ok(HistoryExport {
+        path: export_path.display().to_string(),
+        count,
+    })
 }
 
 /// 项目扫描（M5-01）：从界面传入的目录向上找项目根，解析 `mise.toml` / `.tool-versions`，
@@ -318,7 +465,10 @@ pub fn run() {
             start_batch,
             cancel_batch,
             detect_install_method,
-            scan_project
+            scan_project,
+            list_history,
+            clear_history,
+            export_history
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

@@ -1,13 +1,38 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   checkOutdated,
+  clearHistory,
   detectInstallMethod,
   errorText,
+  exportHistory,
+  historyFailure,
+  listHistory,
+  type HistoryExport,
+  type HistoryFailure,
+  type HistoryView,
   type InstallMethodReport,
   type OutdatedTool
 } from "../api";
 import type { ReadyState } from "../appTypes";
-import { EVIDENCE_KIND_LABEL, METHOD_LABEL, evidenceSummary, methodNote, shellSummary } from "../viewModel";
+import {
+  EVIDENCE_KIND_LABEL,
+  HISTORY_EMPTY_TEXT,
+  HISTORY_EXPORT_WARNING,
+  HISTORY_NOTE,
+  HISTORY_UNAVAILABLE_NOTE,
+  METHOD_LABEL,
+  evidenceSummary,
+  historyActionText,
+  historyClearLabel,
+  historyExportDone,
+  historyOutcomeLabel,
+  historyOutcomeTone,
+  historySummaryText,
+  historyTimestamp,
+  historyUnavailableText,
+  methodNote,
+  shellSummary
+} from "../viewModel";
 
 type OutdatedState =
   | { status: "idle" }
@@ -24,10 +49,26 @@ type MethodState =
   | { status: "error"; message: string }
   | { status: "ready"; report: InstallMethodReport };
 
+/**
+ * 操作历史（M4-05）。库损坏时进入 `error`：显示原因与文件位置，并停用清空/导出；
+ * **不提供「重置数据库」**——那会静默丢掉历史（与 ADR-0012 同一纪律）。
+ */
+type HistoryState =
+  | { status: "loading" }
+  | { status: "error"; failure: HistoryFailure | null; message: string }
+  | { status: "ready"; view: HistoryView };
+
+/** 诊断页只显示最近 20 条；更早的记录留在库里，由导出查看。 */
+const HISTORY_LIMIT = 20;
+
 export function DiagnosticsPage({ state }: { state: ReadyState }) {
   const { info } = state;
   const [outdated, setOutdated] = useState<OutdatedState>({ status: "idle" });
   const [method, setMethod] = useState<MethodState>({ status: "loading" });
+  const [history, setHistory] = useState<HistoryState>({ status: "loading" });
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [exported, setExported] = useState<HistoryExport | null>(null);
+  const [historyActionError, setHistoryActionError] = useState<string | null>(null);
 
   const loadMethod = useCallback(async () => {
     setMethod({ status: "loading" });
@@ -43,6 +84,50 @@ export function DiagnosticsPage({ state }: { state: ReadyState }) {
   useEffect(() => {
     void loadMethod();
   }, [loadMethod]);
+
+  const loadHistory = useCallback(async () => {
+    setHistory({ status: "loading" });
+    setHistoryActionError(null);
+    try {
+      const view = await listHistory(HISTORY_LIMIT);
+      setHistory({ status: "ready", view });
+    } catch (error) {
+      const failure = historyFailure(error);
+      setHistory({ status: "error", failure, message: failure?.message ?? errorText(error) });
+    }
+  }, []);
+
+  // 历史由命令层在安装结束后写入；进页面读一次即可，失败时不自动重试（避免盖住原因）。
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
+  const runExport = useCallback(async () => {
+    setHistoryActionError(null);
+    try {
+      setExported(await exportHistory());
+    } catch (error) {
+      // 命令层返回结构化错误；直接把对象塞进文案会变成「[object Object]」。
+      setHistoryActionError(historyFailure(error)?.message ?? errorText(error));
+    }
+  }, []);
+
+  const runClear = useCallback(async () => {
+    // 二次确认：第一次点击只把按钮文案换成「确认清空」，不执行删除。
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    setConfirmClear(false);
+    setHistoryActionError(null);
+    try {
+      setHistory({ status: "ready", view: await clearHistory() });
+      setExported(null);
+    } catch (error) {
+      const failure = historyFailure(error);
+      setHistory({ status: "error", failure, message: failure?.message ?? errorText(error) });
+    }
+  }, [confirmClear]);
 
   const runCheck = useCallback(async () => {
     setOutdated({ status: "loading" });
@@ -187,6 +272,98 @@ export function DiagnosticsPage({ state }: { state: ReadyState }) {
         )}
         {outdated.status === "done" && outdated.list.length > 0 && (
           <p className="muted note-line">升级入口属于 M4；这里只报告现状。</p>
+        )}
+      </section>
+
+      <section className="card" data-history-card data-history-state={history.status}>
+        <div className="card-head">
+          <div>
+            <span className="card-kicker">history.sqlite3</span>
+            <h2>操作历史</h2>
+          </div>
+          <span className={`pill ${history.status === "ready" ? "" : "red"}`}>
+            {history.status === "ready" ? `${history.view.total} 条记录` : "不可用"}
+          </span>
+        </div>
+        <p className="muted">{HISTORY_NOTE}</p>
+
+        {history.status === "loading" && <p className="muted note-line">正在读取操作历史…</p>}
+
+        {history.status === "error" && (
+          <>
+            <p className="error-text" data-history-error>{historyUnavailableText(history.message)}</p>
+            <p className="muted note-line">{HISTORY_UNAVAILABLE_NOTE}</p>
+            {history.failure?.path ? (
+              <p className="muted note-line mono">数据库位置：{history.failure.path}</p>
+            ) : null}
+            <div className="actions">
+              <button className="btn sm" onClick={() => void loadHistory()}>重试</button>
+              <button className="btn sm" disabled>导出</button>
+              <button className="btn sm" disabled>{historyClearLabel(false)}</button>
+            </div>
+          </>
+        )}
+
+        {history.status === "ready" && (
+          <>
+            <p className="muted note-line">
+              {historySummaryText(history.view.total, history.view.events.length)}
+            </p>
+            {history.view.events.length === 0 ? (
+              <p className="muted note-line" data-history-empty>{HISTORY_EMPTY_TEXT}</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>时间</th><th>动作</th><th>结果</th><th>退出码</th></tr>
+                  </thead>
+                  <tbody>
+                    {history.view.events.map((event, index) => (
+                      <tr key={`${event.at}-${index}`} data-history-row>
+                        <td className="mono">{historyTimestamp(event.at)}</td>
+                        <td title={event.message ?? undefined}>{historyActionText(event)}</td>
+                        <td>
+                          <span className={`pill ${historyOutcomeTone(event.outcome)}`}>
+                            {historyOutcomeLabel(event.outcome)}
+                          </span>
+                        </td>
+                        <td className="mono">{event.exitCode ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {historyActionError && <p className="error-text">{historyActionError}</p>}
+            {exported && (
+              <p className="muted note-line mono" data-history-export>
+                {historyExportDone(exported.path, exported.count)}
+              </p>
+            )}
+
+            <p className="warning">{HISTORY_EXPORT_WARNING}</p>
+            <div className="actions">
+              <button
+                className="btn sm"
+                onClick={() => void runExport()}
+                disabled={history.view.total === 0}
+              >
+                导出为 Markdown
+              </button>
+              <button
+                className="btn sm"
+                onClick={() => void runClear()}
+                disabled={history.view.total === 0}
+              >
+                {historyClearLabel(confirmClear)}
+              </button>
+              {confirmClear && (
+                <button className="btn sm ghost" onClick={() => setConfirmClear(false)}>取消清空</button>
+              )}
+            </div>
+            <p className="muted note-line mono">数据库：{history.view.path}</p>
+          </>
         )}
       </section>
     </>

@@ -808,3 +808,55 @@ M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项�
 **Evidence**
 2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
 
+
+---
+
+## ADR-0030 — 操作历史：SQLite 单库、损坏不重建、导出 Markdown
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+ADR-0026 已决定操作历史用 SQLite（`rusqlite` + `bundled`），但没有定表结构、损坏语义、时间格式，以及「导出」到底导出什么。M4-05 落地时这四项必须写死，否则「历史」会变成第二个无法解释的存储：损坏后静默重建、导出 sqlite 文件给用户、时间格式各写一套。
+
+**Decision**
+1. **位置与所有权**：库文件 `<app_data_dir>/history.sqlite3`，与 `basket.json` / `ui-state.json` 同级；路径由命令层从 Tauri `app_data_dir()` 取得后传给核心层，核心层不猜目录。
+2. **表结构（schema_version = 1）**：
+   ```sql
+   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE events (
+     id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL,
+     tool TEXT, version TEXT, edition TEXT, scope TEXT,
+     outcome TEXT, exit_code INTEGER, message TEXT
+   );
+   ```
+   `meta.schema_version` 记录版本。版本不符或表结构读不出来时**直接报错**；迁移入口留空但存在版本判断，将来升版必须显式写迁移，不允许「顺手 `CREATE TABLE IF NOT EXISTS` 一把」。
+3. **写什么、谁写**：只记录**应用自己发起**的动作，不读取/导入 mise 的其它使用，不联网、不上报。写入点在命令层（`apps/desktop/src-tauri/src/lib.rs`）而不是核心层，避免核心层依赖 Tauri 事件：
+   - `install_item` 返回后写一条 `kind = install`；
+   - 批量执行中每个 `install://batch` 的 `finished` 事件写一条 `kind = batch`。
+   `outcome` 与 `InstallStatus` 同值（`succeeded` / `failed` / `cancelled`），取消不记为失败（ADR-0019）；失败时 `message` 只留一行原因（stderr 首条非空行，最多 300 字符），成功与取消留空。历史写入失败**不影响**安装结果。
+4. **损坏语义（沿用 ADR-0012）**：打开时先做**只读探查**（`PRAGMA schema_version`），再做建表；非 sqlite 文件在第一步就失败，因此不会被 `CREATE TABLE` 改写。任何打不开、版本不符、缺表缺列都返回 `Error::History` 并保留原文件；界面显示「历史不可用」与原因，停用清空/导出，**不提供「重置数据库」按钮**。
+5. **时间**：不引入 `chrono` / `time`，用 `std::time::SystemTime` + 自写的 `civil_from_days` 生成 `YYYY-MM-DDTHH:MM:SSZ`。取舍是「只格式化、不解析、不转换时区」：历史只需要一种稳定格式，界面统一标注 UTC；将来若需要本地时区或区间查询再换库，届时写 ADR 并迁移 `at` 之外不改表。
+6. **导出 Markdown，不导出 sqlite 文件**：
+   - 用户能直接读、能贴进 issue，不需要 sqlite 客户端；
+   - sqlite 文件是二进制，且删除过的行可能残留在空闲页里，导出「当前记录」的人可读文本更符合「我要提交复现信息」的用途；
+   - 导出固定落在 `<app_data_dir>/history-export.md`，不弹系统对话框、不引入 dialog 插件；
+   - 内容含本机工具名与版本，界面在导出前固定提示「会包含本机工具名与路径，请自行检查」。
+7. **界面只显示最近 20 条**，总条数单独展示；更早的记录通过导出查看。没有自动清理/保留期，清空是用户显式动作且需二次确认。
+
+**Consequences**
+- 新增依赖（`rusqlite` bundled）意味着构建机需要 C 编译器，已在 `README.md` / `CONTRIBUTING.md` 写明；CI 的 windows runner 自带 MSVC。
+- 历史是「摘要」不是「日志」：只有一行失败原因，没有完整输出；完整输出仍以当次界面与批量日志为准。
+- 库损坏时用户只能备份后自行删除再重启生成，界面不代劳；这是与清单草稿一致的可解释性取舍。
+- 早于 M4-03 的更新动作不会出现在历史里（当前只有两个写入点）；M4-03 落地时补第三个写入点。
+- 导出文件与数据库都在应用数据目录，测试/卸载脚本需要一并清理（`dev.miseui.app.*` 目录）。
+
+**Alternatives**
+- 导出 sqlite 文件（或附带 `.sqlite3`）：用户打不开、含空闲页残留、体积大；拒绝。
+- 损坏时删库重建：一次坏文件就丢掉全部历史，且掩盖 bug；拒绝（ADR-0012 已为草稿否过同一选项）。
+- 引入 `chrono`：只需要一种固定格式，多一个依赖与一次缓存失效；拒绝。
+- 在核心层直接推 Tauri 事件/写库：会让核心依赖宿主框架，测试也得起 Tauri；拒绝。
+- 记录 mise 的全部使用（读 shell history / 日志）：超出「应用自己发起的动作」，且涉及隐私与解析成本；拒绝。
+
+**Evidence**
+2026-12-08：新增 `crates/mise-core/src/history.rs`，单测覆盖建库/写入/读取上限/清空/导出文本/损坏文件字节不变/版本不符不重建/缺表不重建/`limit` 边界/时间格式化；命令层新增 `list_history` / `clear_history` / `export_history` 并在两个写入点调用 `record`；界面诊断页新增「操作历史」卡片（复用 `card` / `table-wrap` / `pill` / `actions` / `warning`，未新增 CSS）。

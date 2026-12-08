@@ -53,6 +53,20 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 
 更多见 [架构说明](docs/ARCHITECTURE.md) 与 [决策记录](docs/DECISIONS.md)。
 
+## 本地构建前置
+
+- Node.js 22+ 与 pnpm（`packageManager: pnpm@12.7.0`）；
+- Rust stable（仓库用 mise 管理：`mise use -g rust@stable`）；
+- Windows：WebView2 + MSVC Build Tools/Windows SDK（Tauri 与 SQLite 共用这套 C 工具链）；
+- **C 编译器**：`crates/mise-core` 通过 `rusqlite` 的 `bundled` 特性内嵌 SQLite，编译时需要 `cl.exe`（Windows）/ `gcc` 或 `clang`（Linux/macOS）。CI 的 Windows runner 自带 MSVC，不需要额外安装。
+
+```bash
+pnpm install
+pnpm tauri dev    # 桌面壳：调用真实 mise
+pnpm test:core    # Rust 契约、预检与历史库测试
+pnpm test:ui      # 前端纯逻辑测试
+```
+
 ## 设计系统与原型
 
 两件事分开看：

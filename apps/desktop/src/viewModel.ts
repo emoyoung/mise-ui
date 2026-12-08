@@ -5,6 +5,7 @@ import type {
   BatchEvent,
   BatchPlan,
   EvidenceKind,
+  HistoryEvent,
   InstallMethod,
   InstallMethodReport,
   InstallOutcome,
@@ -861,4 +862,81 @@ export function projectSummaryText(scan: ProjectScan): string {
 export function projectRequestLabel(request: ProjectRequest): string {
   if (request.state === "unknown") return request.note ?? "无法解析";
   return request.version ?? "未指定版本";
+}
+
+// ---------------------------------------------------------------------------
+// 操作历史（M4-05）
+//
+// 记录与导出都在 Rust（`crates/mise-core/src/history.rs`，ADR-0026 / ADR-0030）。
+// 这里只负责：动作/结果用词、时间展示、空态与不可用文案、导出提示。
+// 历史只含本应用发起的安装动作，且**不上报**——文案必须说清这两点。
+// ---------------------------------------------------------------------------
+
+export const HISTORY_NOTE =
+  "只记录本应用发起的安装动作，保存在应用数据目录的 history.sqlite3；不上报，也不读取 mise 的其它使用。";
+
+/** 空态必须说明「为什么是空的」，而不是只显示一行占位。 */
+export const HISTORY_EMPTY_TEXT = "还没有操作记录。完成一次安装后，这里会显示时间、动作、结果与退出码。";
+
+/** 导出前提示：内容含本机工具名与版本，分享前必须自查（ADR-0030）。 */
+export const HISTORY_EXPORT_WARNING = "导出前提示：会包含本机工具名与路径，请自行检查。";
+
+/** 动作类型：只有「本应用发起的安装」这两种，未知类型如实显示原值。 */
+export function historyKindLabel(kind: string): string {
+  if (kind === "install") return "单项安装";
+  if (kind === "batch") return "批量安装";
+  return kind;
+}
+
+export function historyOutcomeLabel(outcome: InstallStatus | null): string {
+  if (outcome === "succeeded") return "成功";
+  if (outcome === "failed") return "失败";
+  if (outcome === "cancelled") return "已取消";
+  return "未知";
+}
+
+/** 语气：取消不是失败（ADR-0019），保持中性；未知也不要染成红色。 */
+export function historyOutcomeTone(outcome: InstallStatus | null): string {
+  if (outcome === "succeeded") return "green";
+  if (outcome === "failed") return "red";
+  return "out";
+}
+
+/** 一行动作文本：工具 + 版本（+ 发行版）；缺版本时如实写「未指定版本」。 */
+export function historyActionText(event: Pick<HistoryEvent, "kind" | "tool" | "version" | "edition">): string {
+  const kind = historyKindLabel(event.kind);
+  if (!event.tool) return `${kind} · 工具未知`;
+  const spec = [event.tool, event.version ?? "未指定版本", event.edition ? `（${event.edition}）` : ""].join("");
+  return `${kind} · ${spec}`;
+}
+
+/** 界面用 UTC 并显式标注，避免把本机时区与导出文件里的时间混在一起。 */
+export function historyTimestamp(at: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})Z$/.exec(at.trim());
+  return match ? `${match[1]} ${match[2]} UTC` : at;
+}
+
+/** 总条数 + 显示条数：说清「只看到最近 N 条」而不是让用户以为没有更早的记录。 */
+export function historySummaryText(total: number, shown: number): string {
+  if (total === 0) return "共 0 条记录。";
+  if (shown >= total) return `共 ${total} 条记录。`;
+  return `共 ${total} 条记录，这里显示最近 ${shown} 条。`;
+}
+
+/** 库损坏或读写失败时的标题文案；原因来自 Rust，原文展示不重写。 */
+export function historyUnavailableText(message: string): string {
+  return `历史不可用：${message}`;
+}
+
+/** 不可用时的固定说明：文件保留、可以手工备份或删除。 */
+export const HISTORY_UNAVAILABLE_NOTE =
+  "本应用不会删除或重建这个数据库；需要时可先备份文件，再自行删除后重启应用重新生成。";
+
+export function historyExportDone(path: string, count: number): string {
+  return `已导出 ${count} 条记录到：${path}`;
+}
+
+/** 清空需要二次确认：第一次点击只改变文案，不执行删除。 */
+export function historyClearLabel(confirming: boolean): string {
+  return confirming ? "确认清空（不可撤销）" : "清空历史";
 }

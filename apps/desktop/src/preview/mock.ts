@@ -9,6 +9,7 @@
 import type {
   Basket,
   BasketItem,
+  HistoryEvent,
   InstallMethodReport,
   MiseInfo,
   OutdatedTool,
@@ -25,6 +26,8 @@ const MISE_BIN = "C:\\Users\\dev\\AppData\\Local\\mise\\bin\\mise.EXE";
 const DATA_DIR = "C:\\Users\\dev\\AppData\\Local\\mise";
 const CONFIG_FILE = "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml";
 const BASKET_PATH = "C:\\Users\\dev\\AppData\\Roaming\\dev.miseui.app\\basket.json";
+const HISTORY_PATH = "C:\\Users\\dev\\AppData\\Roaming\\dev.miseui.app\\history.sqlite3";
+const HISTORY_EXPORT_PATH = "C:\\Users\\dev\\AppData\\Roaming\\dev.miseui.app\\history-export.md";
 
 const info: MiseInfo = {
   binaryPath: MISE_BIN,
@@ -434,6 +437,43 @@ function projectScan(path: string): ProjectScan | null {
   };
 }
 
+/** 示例历史：只演示展示形态，不写文件（页面已标注「示例数据」）。 */
+let historyEvents: HistoryEvent[] = [
+  {
+    at: "2026-12-08T08:12:41Z",
+    kind: "batch",
+    tool: "bun",
+    version: "1.4.4",
+    edition: null,
+    scope: "installOnly",
+    outcome: "cancelled",
+    exitCode: null,
+    message: null
+  },
+  {
+    at: "2026-12-08T08:10:05Z",
+    kind: "install",
+    tool: "maven",
+    version: "3.9.16",
+    edition: null,
+    scope: "global",
+    outcome: "succeeded",
+    exitCode: 0,
+    message: null
+  },
+  {
+    at: "2026-12-08T08:05:33Z",
+    kind: "batch",
+    tool: "gradle",
+    version: "8.10.2",
+    edition: null,
+    scope: "global",
+    outcome: "failed",
+    exitCode: 1,
+    message: "ERROR download failed（示例数据）"
+  }
+];
+
 function delay<T>(value: T, ms = 60): Promise<T> {
   return new Promise((resolve) => window.setTimeout(() => resolve(value), ms));
 }
@@ -596,6 +636,18 @@ const handlers: Record<string, MockHandler> = {
     return delay(0);
   },
   plan_install: (args) => delay(planFor(args.item as BasketItem), 60),
+  list_history: (args) => {
+    const limit = typeof args.limit === "number" ? args.limit : 20;
+    return delay(
+      { path: HISTORY_PATH, total: historyEvents.length, events: historyEvents.slice(0, limit) },
+      80
+    );
+  },
+  clear_history: () => {
+    historyEvents = [];
+    return delay({ path: HISTORY_PATH, total: 0, events: [] }, 80);
+  },
+  export_history: () => delay({ path: HISTORY_EXPORT_PATH, count: historyEvents.length }, 120),
   install_item: (args) => {
     // 预览里只演示界面状态，不执行任何命令（页面已标注「示例数据」）。
     const entry = args.item as BasketItem;

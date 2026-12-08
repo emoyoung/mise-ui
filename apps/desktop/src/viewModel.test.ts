@@ -24,6 +24,10 @@ import {
   EMPTY_PREFLIGHT,
   INSTALL_STATUS_LABEL,
   METHOD_LABEL,
+  HISTORY_EMPTY_TEXT,
+  HISTORY_EXPORT_WARNING,
+  HISTORY_NOTE,
+  HISTORY_UNAVAILABLE_NOTE,
   PREFLIGHT_LABEL,
   PREFLIGHT_TONE,
   PROJECT_COPY_NOTE,
@@ -45,6 +49,15 @@ import {
   editionSummary,
   evidenceSummary,
   filterTools,
+  historyActionText,
+  historyClearLabel,
+  historyExportDone,
+  historyKindLabel,
+  historyOutcomeLabel,
+  historyOutcomeTone,
+  historySummaryText,
+  historyTimestamp,
+  historyUnavailableText,
   findItem,
   installOutcomeNote,
   installPlanNote,
@@ -1105,4 +1118,70 @@ test("project copy hint pins the project root and the project-level scope", () =
   assert.match(PROJECT_COPY_NOTE, /复制不等于执行/);
   assert.match(PROJECT_COPY_NOTE, /项目级写入/);
   assert.doesNotMatch(PROJECT_COPY_NOTE, /全局默认/);
+});
+
+// ---------------------------------------------------------------------------
+// 操作历史（M4-05）
+// ---------------------------------------------------------------------------
+
+test("history labels say what the action and its result were", () => {
+  assert.equal(historyKindLabel("install"), "单项安装");
+  assert.equal(historyKindLabel("batch"), "批量安装");
+  assert.equal(historyKindLabel("mise-upgrade"), "mise-upgrade", "未知类型不猜中文");
+
+  assert.equal(historyOutcomeLabel("succeeded"), "成功");
+  assert.equal(historyOutcomeLabel("failed"), "失败");
+  assert.equal(historyOutcomeLabel("cancelled"), "已取消");
+  assert.equal(historyOutcomeLabel(null), "未知");
+
+  assert.equal(historyOutcomeTone("succeeded"), "green");
+  assert.equal(historyOutcomeTone("failed"), "red");
+  assert.equal(historyOutcomeTone("cancelled"), "out", "取消不是失败，不能染成红色");
+  assert.equal(historyOutcomeTone(null), "out");
+});
+
+test("historyActionText shows tool, version and edition without inventing values", () => {
+  assert.equal(
+    historyActionText({ kind: "install", tool: "maven", version: "3.9.16", edition: null }),
+    "单项安装 · maven3.9.16"
+  );
+  assert.equal(
+    historyActionText({ kind: "batch", tool: "java", version: "21.0.1", edition: "temurin" }),
+    "批量安装 · java21.0.1（temurin）"
+  );
+  assert.match(
+    historyActionText({ kind: "batch", tool: "node", version: null, edition: null }),
+    /未指定版本/
+  );
+  assert.match(historyActionText({ kind: "install", tool: null, version: null, edition: null }), /工具未知/);
+});
+
+test("historyTimestamp renders UTC explicitly and keeps unknown input", () => {
+  assert.equal(historyTimestamp("2026-12-08T08:00:00Z"), "2026-12-08 08:00:00 UTC");
+  assert.equal(historyTimestamp("not a timestamp"), "not a timestamp");
+});
+
+test("historySummaryText distinguishes a capped list from the full list", () => {
+  assert.equal(historySummaryText(0, 0), "共 0 条记录。");
+  assert.match(historySummaryText(3, 3), /^共 3 条记录。$/);
+  assert.match(historySummaryText(42, 20), /共 42 条记录/);
+  assert.match(historySummaryText(42, 20), /最近 20 条/);
+});
+
+test("history empty, unavailable and export copy carry the required warnings", () => {
+  assert.match(HISTORY_EMPTY_TEXT, /还没有操作记录/);
+  assert.match(HISTORY_EXPORT_WARNING, /会包含本机工具名与路径/);
+  assert.match(HISTORY_EXPORT_WARNING, /自行检查/);
+  assert.match(HISTORY_NOTE, /不上报/);
+  assert.match(HISTORY_NOTE, /history\.sqlite3/);
+  assert.match(historyUnavailableText("file is not a database"), /^历史不可用：file is not a database$/);
+  assert.match(HISTORY_UNAVAILABLE_NOTE, /不会删除或重建/);
+});
+
+test("history export result and clear confirmation are stated in full", () => {
+  const text = historyExportDone("C:/data/history-export.md", 7);
+  assert.match(text, /已导出 7 条记录/);
+  assert.match(text, /history-export\.md/);
+  assert.equal(historyClearLabel(false), "清空历史");
+  assert.match(historyClearLabel(true), /确认清空/);
 });
