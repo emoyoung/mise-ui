@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Basket, BasketItem, ToolInstall } from "./api.ts";
+import type { Basket, BasketItem, PreflightItem, PreflightReport, ToolInstall } from "./api.ts";
 import {
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
+  EMPTY_PREFLIGHT,
   METHOD_LABEL,
+  PREFLIGHT_LABEL,
+  PREFLIGHT_TONE,
   SCOPES,
   SCOPE_LABEL,
   addItem,
@@ -20,6 +23,9 @@ import {
   itemSpec,
   methodNote,
   needsEditionChoice,
+  preflightIndex,
+  preflightNote,
+  preflightSummary,
   removeItem,
   scopeNote,
   setItemScope,
@@ -305,4 +311,183 @@ test("editionSummary truncates long edition lists and reports the total", () => 
   assert.match(summary, /ed0、ed1、ed2、ed3、ed4、ed5/);
   assert.match(summary, /等（共 8 个）/);
   assert.doesNotMatch(summary, /ed7/);
+});
+
+// ---------------------------------------------------------------------------
+// 预检（M2-03）
+//
+// 分类规则在 Rust 侧锁定，这里锁定界面文案：结论必须带解释，不能只给颜色。
+// ---------------------------------------------------------------------------
+
+function preflightItem(overrides: Partial<PreflightItem> = {}): PreflightItem {
+  return {
+    tool: "node",
+    version: "24.21.0",
+    edition: null,
+    scope: "global",
+    kind: "reuse",
+    reason: "alreadyInstalled",
+    installedVersions: ["24.21.0"],
+    relatedVersion: "24.21.0",
+    command: "mise use --global node@24.21.0",
+    ...overrides
+  };
+}
+
+function report(items: PreflightItem[], overrides: Partial<PreflightReport["summary"]> = {}): PreflightReport {
+  const count = (kind: PreflightItem["kind"]) => items.filter((item) => item.kind === kind).length;
+  return {
+    items,
+    summary: {
+      total: items.length,
+      reuse: count("reuse"),
+      new: count("new"),
+      upgrade: count("upgrade"),
+      verify: count("verify"),
+      configWrites: items.filter((item) => item.scope === "global").length,
+      ...overrides
+    }
+  };
+}
+
+test("preflight labels and tones cover all four kinds including verify", () => {
+  assert.deepEqual(PREFLIGHT_LABEL, { reuse: "复用", new: "新装", upgrade: "升级", verify: "需确认" });
+  // 红色留给错误与阻塞态，「需确认」用警告色而不是红色。
+  assert.equal(PREFLIGHT_TONE.reuse, "green");
+  assert.equal(PREFLIGHT_TONE.verify, "amber");
+  assert.equal(PREFLIGHT_TONE.new, "accent");
+});
+
+test("preflightNote explains a reuse without asking the user to do anything", () => {
+  assert.match(preflightNote(preflightItem()), /已安装该版本/);
+  assert.match(preflightNote(preflightItem()), /不会重新下载/);
+});
+
+test("preflightNote says a fresh tool will be downloaded", () => {
+  const note = preflightNote(
+    preflightItem({ tool: "bun", kind: "new", reason: "toolNotInstalled", installedVersions: [], relatedVersion: null })
+  );
+  assert.match(note, /本机还没有 bun/);
+});
+
+test("preflightNote distinguishes configured-but-not-downloaded from reuse", () => {
+  const note = preflightNote(
+    preflightItem({ kind: "new", reason: "presentButNotDownloaded", installedVersions: [] })
+  );
+  assert.match(note, /没有下载到本机/);
+});
+
+test("preflightNote names the installed versions behind an upgrade", () => {
+  const note = preflightNote(
+    preflightItem({
+      version: "24.30.0",
+      kind: "upgrade",
+      reason: "otherVersionInstalled",
+      installedVersions: ["24.21.0", "22.5.0"],
+      relatedVersion: "24.21.0"
+    })
+  );
+  assert.match(note, /本机已装 24\.21\.0、22\.5\.0/);
+  assert.match(note, /24\.30\.0 会作为另一个版本新增/);
+  assert.match(note, /不覆盖已装版本/);
+});
+
+test("preflightNote warns about a version regression instead of calling it an upgrade", () => {
+  const note = preflightNote(
+    preflightItem({ version: "22.5.0", kind: "verify", reason: "versionRegression" })
+  );
+  assert.match(note, /22\.5\.0 更低/);
+  assert.match(note, /版本回退/);
+});
+
+test("preflightNote explains edition conflicts and unknown editions", () => {
+  const differs = preflightNote(
+    preflightItem({
+      tool: "java",
+      version: "liberica-25.0.4+101",
+      edition: "liberica",
+      kind: "verify",
+      reason: "editionDiffers",
+      installedVersions: ["temurin-25.0.4+101"],
+      relatedVersion: "temurin-25.0.4+101"
+    })
+  );
+  assert.match(differs, /同版本已有其他发行版/);
+  assert.match(differs, /并存两个实现/);
+
+  const unknown = preflightNote(
+    preflightItem({
+      tool: "java",
+      version: "temurin-25.0.4+101",
+      edition: null,
+      kind: "verify",
+      reason: "editionUnknown",
+      installedVersions: ["temurin-25.0.4+101"],
+      relatedVersion: "temurin-25.0.4+101"
+    })
+  );
+  assert.match(unknown, /没有发行版信息/);
+});
+
+test("preflightNote refuses to guess when the version is unspecified", () => {
+  const note = preflightNote(
+    preflightItem({
+      version: null,
+      kind: "verify",
+      reason: "versionUnspecified",
+      command: "mise use --global node@latest"
+    })
+  );
+  assert.match(note, /latest/);
+  assert.match(note, /无法离线判断/);
+});
+
+test("preflightNote truncates long installed version lists", () => {
+  const note = preflightNote(
+    preflightItem({
+      kind: "upgrade",
+      reason: "otherVersionInstalled",
+      installedVersions: ["24.21.0", "24.20.0", "24.19.0", "24.18.0"],
+      version: "24.30.0"
+    })
+  );
+  assert.match(note, /24\.21\.0、24\.20\.0、24\.19\.0 等/);
+  assert.doesNotMatch(note, /24\.18\.0/);
+});
+
+test("preflightSummary counts kinds and separates downloads from config writes", () => {
+  const summary = preflightSummary(
+    report([
+      preflightItem(),
+      preflightItem({ tool: "bun", kind: "new", reason: "toolNotInstalled", scope: "installOnly" }),
+      preflightItem({ tool: "pnpm", kind: "upgrade", reason: "otherVersionInstalled" }),
+      preflightItem({ tool: "java", kind: "verify", reason: "editionDiffers" })
+    ])
+  );
+
+  assert.match(summary, /共 4 项/);
+  assert.match(summary, /复用 1/);
+  assert.match(summary, /新装 1/);
+  assert.match(summary, /升级 1/);
+  assert.match(summary, /需确认 1/);
+  assert.match(summary, /需要下载 2 项/);
+  assert.match(summary, /写入全局配置 3 项/);
+});
+
+test("preflightSummary says the basket is empty instead of reporting zeros", () => {
+  assert.match(preflightSummary(EMPTY_PREFLIGHT), /清单为空/);
+  assert.equal(EMPTY_PREFLIGHT.summary.total, 0);
+});
+
+test("preflightIndex keeps different editions of the same version apart", () => {
+  const index = preflightIndex(
+    report([
+      preflightItem({ tool: "java", version: "25.0.4", edition: "temurin" }),
+      preflightItem({ tool: "java", version: "25.0.4", edition: "liberica" })
+    ])
+  );
+
+  assert.equal(index.size, 2);
+  assert.equal(index.get("java@25.0.4#temurin")?.edition, "temurin");
+  assert.equal(index.get("java@25.0.4#liberica")?.edition, "liberica");
 });
