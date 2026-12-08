@@ -11,9 +11,13 @@ export interface MiseInfo {
   dataDir: string | null;
   configDir: string | null;
   cacheDir: string | null;
+  shimsDir: string | null;
+  shell: string | null;
   shimsOnPath: boolean;
   activated: boolean;
   configFiles: string[];
+  ignoredConfigFiles: string[];
+  warnings: string[];
 }
 
 export interface ToolSource {
@@ -35,6 +39,16 @@ export interface ToolInstall {
   versions: ToolVersion[];
 }
 
+export interface OutdatedTool {
+  name: string;
+  requested: string | null;
+  current: string | null;
+  latest: string | null;
+  bump: string | null;
+  releaseUrl: string | null;
+  source: ToolSource | null;
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -45,6 +59,14 @@ export async function detectMise(): Promise<MiseInfo> {
 
 export async function listTools(): Promise<ToolInstall[]> {
   return invoke<ToolInstall[]>("list_tools");
+}
+
+/**
+ * 只读的更新检查。`mise outdated` 会访问 registry 网络端点，
+ * 因此只允许由用户显式触发，不在页面加载时自动执行。
+ */
+export async function checkOutdated(): Promise<OutdatedTool[]> {
+  return invoke<OutdatedTool[]>("check_outdated");
 }
 
 export function errorText(error: unknown): string {
