@@ -1151,6 +1151,85 @@ td.path,
   flex-direction: column;
 }
 
+/* ============ 工具详情（版本 / 发行版） ============ */
+.tool-open {
+  padding-left: 0;
+  padding-right: 0;
+  /* 工具名可能很长（如 github: 前缀的包）；按钮默认 nowrap 会撑破固定列宽。 */
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.detail-section {
+  margin-bottom: var(--space-5);
+}
+
+.detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.detail-head h3 {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.version-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.version-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.version-row:first-child {
+  border-top: none;
+}
+
+.version-main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.field-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/* 长版本号与长路径在固定列宽下必须能断行，否则会压到相邻单元格。 */
+.tools-table td {
+  overflow-wrap: anywhere;
+}
+
+.tools-table td.path {
+  max-width: none;
+}
+
 </style>
     <style>
       .sg-shell {

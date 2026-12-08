@@ -242,10 +242,17 @@ export function needsEditionChoice(groups: EditionGroup[]): boolean {
   return groups.length > 1;
 }
 
-/** 把发行版差异讲清楚：这是产品要传达的信息，不是要隐藏的技术细节（ADR-0016）。 */
-export function editionSummary(groups: EditionGroup[]): string {
+/**
+ * 把发行版差异讲清楚：这是产品要传达的信息，不是要隐藏的技术细节（ADR-0016）。
+ *
+ * 发行版可能很多（实测 java 有 53 个），全部铺开会变成一堵墙，所以只列前几个并给出总数。
+ */
+export function editionSummary(groups: EditionGroup[], limit = 6): string {
   if (groups.length === 0) return "尚未加载可安装版本";
   if (groups.length === 1) return `该工具只有 1 个发行版：${groups[0].label}`;
-  return `该工具有 ${groups.length} 个发行版：${groups.map((group) => group.label).join("、")}`;
+
+  const names = groups.slice(0, limit).map((group) => group.label).join("、");
+  const more = groups.length > limit ? ` 等（共 ${groups.length} 个）` : "";
+  return `该工具有 ${groups.length} 个发行版：${names}${more}；选一个后才会列出对应版本。`;
 }
 

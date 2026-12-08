@@ -33,6 +33,7 @@ const tools: ToolInstall[] = [
     versions: [
       {
         version: "24.21.0",
+        edition: null,
         requestedVersion: "24",
         installPath: "C:\\mise\\installs\\node\\24.21.0",
         source: { type: "mise.toml", path: "C:\\mise\\config\\config.toml" },
@@ -46,6 +47,7 @@ const tools: ToolInstall[] = [
     versions: [
       {
         version: "1.4.5",
+        edition: null,
         requestedVersion: null,
         installPath: "C:\\mise\\installs\\bun\\1.4.5",
         source: null,
@@ -54,6 +56,7 @@ const tools: ToolInstall[] = [
       },
       {
         version: "1.3.0",
+        edition: null,
         requestedVersion: "1.3",
         installPath: null,
         source: null,
@@ -285,6 +288,21 @@ test("editionSummary states how many editions exist instead of hiding it", () =>
         { version: "3.10.14", edition: "pypy3.10", createdAt: null }
       ])
     ),
-    "该工具有 2 个发行版：cpython、pypy3.10"
+    "该工具有 2 个发行版：cpython、pypy3.10；选一个后才会列出对应版本。"
   );
+});
+
+test("editionSummary truncates long edition lists and reports the total", () => {
+  // java 实测有 53 个发行版：全部铺开会变成一堵墙，只列前 6 个并给出总数。
+  const versions = Array.from({ length: 8 }, (_, index) => ({
+    version: `ed${index}-21.0.${index}`,
+    edition: `ed${index}`,
+    createdAt: null
+  }));
+  const summary = editionSummary(editionGroups(versions));
+
+  assert.match(summary, /该工具有 8 个发行版：/);
+  assert.match(summary, /ed0、ed1、ed2、ed3、ed4、ed5/);
+  assert.match(summary, /等（共 8 个）/);
+  assert.doesNotMatch(summary, /ed7/);
 });

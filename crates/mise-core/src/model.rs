@@ -49,6 +49,9 @@ pub struct ToolSource {
 #[serde(rename_all = "camelCase")]
 pub struct ToolVersion {
     pub version: String,
+    /// 与 `RemoteVersion::edition` 同一规则派生（ADR-0016）；`mise ls` 同样没有该字段。
+    #[serde(default)]
+    pub edition: Option<String>,
     pub requested_version: Option<String>,
     pub install_path: Option<String>,
     pub source: Option<ToolSource>,

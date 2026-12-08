@@ -27,6 +27,8 @@ export interface ToolSource {
 
 export interface ToolVersion {
   version: string;
+  /** 与 `RemoteVersion.edition` 同一规则派生（ADR-0016）；`null` = 无发行版前缀。 */
+  edition: string | null;
   requestedVersion: string | null;
   installPath: string | null;
   source: ToolSource | null;

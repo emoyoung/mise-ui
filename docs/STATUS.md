@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M2 — 安装清单与单工具安装（M2-01 已完成；M2-02 命令层已通、界面未开工；设计系统 D-01~D-03 已完成）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 约 30%（清单闭环 + 发行版模型完成，工具详情界面待接入）
+Current milestone: M2 — 安装清单与单工具安装（M2-01、M2-02 已完成；下一步预检与安装；设计系统 D-01~D-03 已完成）
+Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 约 45%（清单 + 版本/发行版选择已完成，待预检与安装）
 
 ## Current state
 
@@ -18,7 +18,7 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 - 清单核心（M2-01）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
 - 清单命令层与界面（M2-01 阶段 B）：`load_basket` / `save_basket` 走应用数据目录草稿；工具页每行可「加入清单」（7 列）；顶栏「安装清单」抽屉可逐项切换范围、移除，并显示草稿路径；草稿跨重启恢复（ADR-0014）。
 - 草稿损坏时顶栏提示「需处理」，抽屉说明原因与文件位置并停用写入，工具页「加入清单」全部禁用，原文件不被修改。
-- 清单命令层已就绪；M2-02 的命令层 `list_remote_versions`（按需、只读）已暴露，发行版由版本前缀解析并随 `RemoteVersion.edition` 回传（ADR-0016）；前端已有分组、下拉判定与摘要文案的纯逻辑（19 项测试），**工具详情界面尚未接入**。
+- 工具详情（M2-02）：点击工具名打开抽屉，显示已安装版本（带发行版标签）；「加载可安装版本」按需调用 `mise ls-remote --json`，加载前不访问远端；同一工具有多个发行版时出现下拉框并说明「该工具有 N 个发行版」（只列前 6 个 + 总数），选定后才列出该发行版的版本（最多 40 条并标注总数）；失败显示原因与「重试」。实测 java 有 53 个发行版、4142 个可安装版本，选择 `corretto（170 个版本）` 后正确列出并以 edition 写入清单。
 - 设计系统（D-01~D-03）：`apps/desktop/src/ui/` 三层样式（tokens / base / components）落地，颜色、字阶、间距、圆角、阴影全部令牌化，明暗两套；界面跟随系统主题。
 - 样式指南 `docs/design/styleguide.html` 由产品 CSS 构建生成（`node docs/design/build.mjs`），展示令牌、字阶、间距与全部组件，可直接复制标记。
 - 规范文档 `docs/design/DESIGN-SYSTEM.md`（规则）与 ADR-0015（取舍）；`tools/check-design.mjs` 进入 `pnpm check` 与 CI。
@@ -30,7 +30,7 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 **不能做什么**
 
 - 不能安装/升级任何工具，不能写 mise 配置；对 mise 仍是只读。清单只写应用数据目录下的草稿文件。
-- 清单项的版本/发行版当前只能来自工具页已安装版本，不能在抽屉里改；「统一安装」保持禁用。
+- 清单项的版本/发行版只能在**工具详情**里挑选后再加入；已有清单项不能在清单抽屉里改版本或发行版，只能移除后重加。「统一安装」保持禁用。
 - 清单没有「清空全部」与撤销；损坏态没有一键重置（刻意，避免丢用户选择）。
 - 草稿只在应用加载时读取：外部工具改动文件后需「重新读取」或重启才生效。
 - 当前沙箱只有经本地 7897 代理才能访问 `github.com`；直接 `git push` 会被拦截，需显式指定代理；沙箱内没有 `gh` CLI。
@@ -39,7 +39,7 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
 - 项目页仍为原型，不解析真实项目。
 - 原型 `docs/design/prototype.html` 的视觉停留在 M0 版本（配色与字号），只作为流程证据；不随设计系统回写。
-- 明暗两套主题只在 Chromium（内联同一批 CSS）下核对过，尚未在 Tauri/WebView2 真机复验。
+- 明暗两套主题：深色已在 Tauri/WebView2 真机（CDP 截图）核对；**浅色仍只在 Chromium 内核下核对过**，未在 WebView2 真机复验。
 
 ## M0 签收记录
 
@@ -66,13 +66,42 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **定版发行版规则（阻塞 M2-02 界面）**：`ls-remote` 只给 `version` + `created_at`，发行版藏在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`）。需决定前缀解析规则与「判重键是否含 edition」，见 Open decisions。
-2. **M2-02 界面（同时是 D-04 首个落地）**：工具详情里的版本列表与发行版选择，并把选择写进清单项；新面板先按 `DESIGN-SYSTEM.md` 补「可选项列表 / 单选 / 加载态」组件，再写页面。
-3. **开 PR 评审阶段 B**：`feat/m2-basket-ui` 已推送（5 commits，fast-forward 自 `7d13e78`），待在网页开 PR 并确认 CI 四作业在 PR 上通过。
-4. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围与目标配置路径）。
-5. **阶段 E（M2-05）**：流式日志与取消；CSP 收紧（`tauri.conf.json` 当前为 `null`）在引入外部资源前完成。
+1. **开 PR 评审**：`feat/m2-basket-ui` 已推送（含 M2-01 清单、设计系统、M2-02 版本/发行版共 9 个提交），待在网页开 PR 并确认 CI 四作业在 PR 上通过；仓库无 `gh` CLI 与令牌，需在浏览器操作。
+2. **阶段 D（M2-03）**：预检分类 reuse / new / upgrade，发行版未知时不得误判 reuse（ADR-0002/0007）。
+3. **阶段 D（M2-04）**：单个工具安装与全局写入；安装前展示范围与目标配置文件路径，写入前后各展示一次。
+4. **阶段 E（M2-05）**：流式日志与取消，并给 `list_remote_versions` 补超时/取消（当前无缓存、无超时）。
+5. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
 
 ## Verification
+
+2026-12-08 M2-02（工具详情 / 版本 / 发行版）验证：
+
+```text
+mise x rust -- cargo test -p mise-core
+→ 单测 28 passed（edition 5 项）；夹具 9 passed；0 failed
+
+pnpm test:ui
+→ node:test 20 passed（新增：多段发行版名、摘要截断与总数、发行版排序、数值倒序）
+
+pnpm build
+→ tsc --noEmit + vite build 通过；CSS 22.90 kB / JS 254.20 kB
+
+node docs/design/build.mjs && node tools/check-design.mjs
+→ design check ok（令牌 36 对、颜色字面量 0、字号下限 12px、!important 0）
+
+mise x rust -- cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
+→ 通过
+
+pnpm tauri dev --config <本地 cdp 覆盖配置>（真机 WebView2）
+node tools/check-desktop.mjs
+→ tools: 8 行，7 列；单元格横向溢出 0
+→ 工具详情：加载前无远端结果 → 点「加载可安装版本」→ 摘要「该工具有 53 个发行版…」
+→ 下拉首项为占位、未选时无版本列表且有原因说明 → 选 corretto（170 个版本）后列表出现
+→ 加入清单后顶栏计数 1，发行版选择未被重置
+→ 关闭抽屉；失败路径 invoke(list_remote_versions, 不存在的工具) 回传 mise 原因（非静默空列表）
+→ 截图 6 张（新增 app-tool-detail.png）；控制台错误 0
+→ desktop check ok
+```
 
 2026-12-08 设计系统（D-01 ~ D-03）验证：
 
@@ -232,9 +261,11 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Known gaps
 
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
-- 清单项的版本/发行版只能来自工具页已安装版本；`ls-remote` 选择与发行版列表属于 M2-02。
+- 清单项的版本/发行版只能在工具详情里挑选后加入；清单抽屉内不能改已有项的版本/发行版（需移除重加）。
+- 工具详情的可安装版本只显示每个发行版最新 40 条，且只能按发行版切换、不能二次搜索；大工具（java 4142 条）需要 M2-03 之后补搜索或分页。
 - **发行版没有独立字段**：`mise ls-remote --json` 只返回 `version` + `created_at`，发行版编码在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`、`temurin-21.0.1`）；`registry` 中也没有 `jdk` 这类别名（实测报 `jdk not found in mise tool registry`）。规则已由 ADR-0016 定为前缀解析（不维护白名单），并锁定测试；**工具详情界面仍待接入**。
-- `list_remote_versions` 无缓存、无超时、无取消：每次点击都重新请求远端，大工具（如 `python`）返回上千条，需要 M2-02 界面侧的截断与 M2-05 的超时/取消。
+- `list_remote_versions` 无缓存、无超时、无取消：每次展开都重新请求远端（java 实测 4142 条、约 2–5 秒），不阻塞界面但无法中途取消；超时/取消属 M2-05。
+- 发行版解析是启发式的：多段发行版按「遇到版本段才停」累积，若某个工具出现「全字母版本号」（如 `nightly`）会被判为无发行版；新增契约时需补测试而非改规则。
 - 抽屉的全局范围说明展示 `doctor.dirs.config` 目录，未展示具体配置文件名；安装前的目标文件与当前值展示属于 M2-04。
 - 清单没有「清空全部」与撤销；损坏态只能手工修复文件后「重新读取」。
 - 草稿只在应用加载时读取，不监听外部修改。
@@ -276,7 +307,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | D-01 | 设计令牌与组件层 | Done（2026-12-08） |
 | D-02 | 样式指南与规范文档 | Done（2026-12-08） |
 | D-03 | 设计校验进入 CI | Done（2026-12-08） |
-| D-04 | 新界面沿用（随任务进行） | In progress（下一个新界面：M2-02 版本选择面板） |
+| D-04 | 新界面沿用（随任务进行） | In progress（M2-02 工具详情已按令牌落地；D-04 随每个新界面继续） |
 | M1-01 | Tauri/React 脚手架 | Done（Windows CI 通过，2026-12-08） |
 | M1-02 | mise 定位与能力探测 | Done |
 | M1-03 | JSON 契约与夹具 | Done |
@@ -284,7 +315,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | M1-05 | 诊断/更新检查 | Done |
 | M1-06 | 测试与 CI | Done（四作业全绿，2026-12-08） |
 | M2-01 | 清单数据模型与持久化 | Done（2026-12-08；命令层、抽屉与重启恢复已验证） |
-| M2-02 | 工具详情/版本/发行版 | In progress（命令层已通，界面待开工；阻塞：发行版规则待定） |
+| M2-02 | 工具详情/版本/发行版 | Done（2026-12-08；按需加载、发行版下拉、加入清单与失败回传均真机验证） |
 | M2-03 | 预检分类 | Not started |
 | M2-04 | 安装与全局写入 | Not started |
 | M2-05 | 流式日志与取消 | Not started |
@@ -312,6 +343,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Session log
 
 - **2026-12-08** — 设计系统落地（D-01~D-03）：新增 `apps/desktop/src/ui/`（tokens/base/components）替换原 280 行单文件样式；正文 9–11px 提升到 13/14px、12px 为下限；颜色改为 OKLCH 语义令牌并支持明暗双主题（跟随系统）；新增 `docs/design/DESIGN-SYSTEM.md`、`styleguide.html`（由产品 CSS 构建）与 `tools/check-design.mjs`（进 CI 与 `pnpm check`）；写 ADR-0015；原型视觉冻结、不回写。
+- **2026-12-08** — M2-02 完成：工具详情抽屉（点击工具名打开）显示已安装版本并带发行版标签；「加载可安装版本」按需调用 `list_remote_versions`，加载前不访问远端；多发行版时出下拉并说明「该工具有 N 个发行版」（只列前 6 + 总数），选定后才列出该发行版版本（限 40 条 + 总数），失败给原因与重试；`ToolVersion` 同样补派生 `edition`，加入清单的判重与展示都带发行版。实测 java 53 发行版 / 4142 版本；`check-desktop.mjs` 扩展详情流程、单元格横向溢出与失败回传断言（6 张截图，控制台 0 错误）。
 - **2026-12-08** — M2-02 命令层：暴露 `list_remote_versions`（按需、只读、失败原样回传）；实测 `ls-remote --json` 只有 `version`/`created_at`，发行版编码在前缀且 `jdk` 不在 registry，故界面开工前需先定前缀解析规则与判重键（已入 Open decisions）；`cargo fmt --check` 与 `cargo check` 通过。
 - **2026-12-08** — 修正分支布局：阶段 B 的 4 个提交此前落在本地 `main` 上（`main` 已开分支保护，无法直接推送）；已 cherry-pick 至 `feat/m2-basket-ui`（基底 `7d13e78`，与 `origin/main` 同树），内容与旧 `main` HEAD 零差异，分支相对远端为 4 ahead / 0 behind（推送为 fast-forward、无需强推）；本地 `main` 已 `reset --hard origin/main`，恢复干净同步。此前 Handoff 的“已在本地提交，尚未推送”与实情不符，本次一并纠正。
 - **2026-12-08** — 阶段 B（M2-01 完成）：新增 `load_basket` / `save_basket` 命令（应用数据目录 + 结构化错误）、工具页「加入清单」（第 7 列）、全局清单抽屉（逐项范围 / 移除 / 草稿路径 / 损坏阻塞）；前端清单逻辑新增 8 项测试（`pnpm test:ui` 15 项全绿）；CDP 实测加入、切范围、刷新与重启恢复、损坏不覆盖；`check-desktop.mjs` 扩展清单断言与 `--keep-basket` / `--expect-item`；写入 ADR-0014。
@@ -333,8 +365,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Handoff
 
 ```text
-Last verified: node tools/check-design.mjs ok（36 成对令牌 / 0 颜色字面量 / 字号下限 12px）；pnpm check ok（docs 15 文件 + design + prototype + build）；pnpm test:ui 15 pass；cargo fmt/check 通过（含 list_remote_versions）；cargo test 33 pass；check-desktop ok（2026-12-08）
-Next: M2-02 界面 — 版本列表 + 发行版选择写入清单项（前置：定前缀解析规则与判重键）；新面板按 DESIGN-SYSTEM.md 先补组件
-Blocked by: 发行版解析规则待决定（Open decisions）；阶段 B 的 PR 尚未在网页开启（分支已推送，fast-forward）；新视觉未在 WebView2 真机复验
-Read first: docs/design/DESIGN-SYSTEM.md（视觉规则，强制）, docs/design/styleguide.html（组件标记）, docs/STATUS.md, docs/DECISIONS.md（ADR-0015 设计系统 / ADR-0012、0014 清单）, docs/ARCHITECTURE.md（样式分层、清单草稿）
+Last verified: node tools/check-design.mjs ok（36 成对令牌 / 0 颜色字面量 / 字号下限 12px）；pnpm check ok（docs 15 文件 + design + prototype + build）；pnpm test:ui 20 pass；cargo fmt/check 通过（含 list_remote_versions）；cargo test 37 pass（28 单测 + 9 夹具）；check-desktop ok——含工具详情、发行版下拉与失败回传（2026-12-08）
+Next: M2-03 预检分类 — reuse / new / upgrade 正确，发行版未知不误判 reuse
+Blocked by: 无（发行版规则已定并实现，ADR-0016）；PR 尚未在网页开启（分支已推送）
+Read first: docs/STATUS.md, docs/DECISIONS.md（ADR-0016 发行版 / ADR-0012、0014 清单 / ADR-0015 设计系统）, docs/ARCHITECTURE.md（契约节流式、清单草稿）, docs/design/DESIGN-SYSTEM.md（视觉规则）
 ```

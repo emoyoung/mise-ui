@@ -9,31 +9,48 @@
 
 /// 从版本字符串解析发行版前缀；无法判定时返回 `None`（视为该工具的默认发行版）。
 ///
-/// 规则：
-/// 1. 取第一个 `-` 之前的片段；
-/// 2. 片段必须以 ASCII 字母开头——以数字开头的是版本号（`20.11.0-rc1`）；
-/// 3. `v` / `V` 紧跟数字的同样视为版本号（`v1.2.3-rc1`）。
+/// 规则：按 `-` 切段，从前往后累积「不像版本号」的段，直到遇到第一个版本段（数字开头，
+/// 或 `v` + 数字）；剩余部分才是版本号。累积为空、或没有剩余版本号，都返回 `None`。
 ///
-/// 空字符串、无 `-`、前缀为空都返回 `None`。
+/// 之所以按段累积而不是「取第一个 `-` 之前」：java 的真实版本形如
+/// `graalvm-community-innovation-25.0.3`，只取第一段会把多个不同发行版塌缩成 `graalvm`，
+/// 导致清单判重把不同实现当成同一项（ADR-0016）。
 pub fn from_version(version: &str) -> Option<String> {
     let version = version.trim();
-    let (prefix, _) = version.split_once('-')?;
-    if prefix.is_empty() {
+    let mut segments = version.split('-');
+    let mut taken: Vec<&str> = Vec::new();
+
+    for segment in segments.by_ref() {
+        if segment.is_empty() || starts_like_version(segment) {
+            break;
+        }
+        taken.push(segment);
+    }
+
+    if taken.is_empty() {
         return None;
     }
 
-    let mut chars = prefix.chars();
-    let first = chars.next()?;
-    if !first.is_ascii_alphabetic() {
+    // 全部段落都被当成发行版、没有留下版本号，说明这本身就是一个单词型版本，不算发行版。
+    if taken.len() == version.split('-').count() {
         return None;
     }
 
-    let rest = chars.as_str();
-    if matches!(first, 'v' | 'V') && rest.starts_with(|c: char| c.is_ascii_digit()) {
-        return None;
-    }
+    Some(taken.join("-"))
+}
 
-    Some(prefix.to_string())
+/// 段落是否像版本号：数字开头，或 `v` / `V` 紧跟数字（`v1.2.3`）。
+fn starts_like_version(segment: &str) -> bool {
+    let mut chars = segment.chars();
+    match chars.next() {
+        None => true,
+        Some(first) if first.is_ascii_digit() => true,
+        Some(first) if matches!(first, 'v' | 'V') => chars
+            .next()
+            .map(|next| next.is_ascii_digit())
+            .unwrap_or(true),
+        Some(_) => false,
+    }
 }
 
 #[cfg(test)]
@@ -49,6 +66,20 @@ mod tests {
             Some("temurin")
         );
         assert_eq!(from_version("graalpy-24.1.0").as_deref(), Some("graalpy"));
+    }
+
+    /// java 的发行版名可能有多段，不能只取第一个 `-` 之前的部分。
+    #[test]
+    fn keeps_multi_segment_edition_names_intact() {
+        assert_eq!(
+            from_version("graalvm-community-innovation-25.0.3").as_deref(),
+            Some("graalvm-community-innovation")
+        );
+        assert_eq!(
+            from_version("graalvm-community-17.0.7").as_deref(),
+            Some("graalvm-community")
+        );
+        assert_eq!(from_version("liberica-21.0.1").as_deref(), Some("liberica"));
     }
 
     #[test]

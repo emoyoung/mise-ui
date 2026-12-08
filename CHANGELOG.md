@@ -6,6 +6,9 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Added
 
+- 工具详情（M2-02）：点击工具名打开详情，可查看已安装版本，并按需加载该工具的可安装版本；加载前不会自动访问远端。
+- 发行版可见：同一工具有多个实现时（如 java 的 temurin / zulu / corretto，python 的 cpython / pypy），详情里出现发行版下拉框并说明「该工具有 N 个发行版」；只有一个发行版时不出现下拉框、不打扰。发行版由版本字符串前缀解析，清单按「工具 + 版本 + 发行版」判重，不同实现不会被静默覆盖（ADR-0016）。
+- 工具表长文本修复：长版本号、长路径与 `github:` 前缀的长工具名不再压到相邻列。
 - 设计系统：`Magpie 骨架 + shadcn/ui 视觉`，规则见 `docs/design/DESIGN-SYSTEM.md`（ADR-0015）。
 - 样式指南 `docs/design/styleguide.html`：展示全部令牌与组件，标记与应用同源（构建时内联产品 CSS）。
 - 浅色主题：界面跟随系统深浅色，启动时按系统设置选择，不再固定深色。

@@ -405,7 +405,8 @@ M1 落地后，真实界面与原型观感差距明显：正文 9–11px、标�
 M2-02 要实现「版本 / 发行版选择」，但实测发现一个硬约束：`mise ls-remote --json <tool>` 只返回 `{version, created_at}`，**没有发行版字段**；发行版编码在版本字符串前缀里（`cpython-3.12.0`、`pypy3.7-7.3.4`、`temurin-21.0.1`）。registry 里也没有 `jdk` 这类通用别名（实测 `mise ls-remote --json jdk` → `jdk not found in mise tool registry`）。同时产品侧确认了一个定位判断：能装上 mise 的用户已经跨过技术入门门槛，**把「一个工具其实有多个实现」讲清楚是产品价值**，不该像技术噪音一样藏起来。
 
 **Decision**
-- 发行版从版本字符串前缀解析：取第一个 `-` 之前的片段，必须以字母开头，且不能是 `v` 加数字的形式（`v1.2.3-rc1`）；否则视为普通版本号，发行版为 `None`（即该工具默认发行版）。**不维护工具/发行版白名单**，新发行版出现时不需要改代码。
+- 发行版从版本字符串前缀解析：按 `-` 切段，从前往后**累积**不像版本号的段，遇到第一个版本段（数字开头，或 `v`+数字）即停，剩余部分为版本号；累积为空或没有剩余版本号则视为无发行版（该工具默认发行版）。**不维护工具/发行版白名单**，新发行版出现时不需要改代码。
+- 之所以不是「取第一个 `-` 之前」：java 的真实版本形如 `graalvm-community-innovation-25.0.3`，只取第一段会把多个不同发行版塌缩成 `graalvm`，让清单判重把不同实现当成同一项。这条是被实测推翻后修正的规则。
 - `RemoteVersion` 在 model 层增加派生字段 `edition`，由 `raw` → `model` 转换时计算；不改变 mise 原始契约的解析方式（沿用 ADR-0010 的 raw/model 分层）。
 - **下拉框按数据决定**：把某工具的可安装版本按发行版分组；分组数 ≥ 2 才展示发行版选择，且必须显式说明「该工具共有 N 个发行版」。分组数为 1 时按默认发行版处理，不打扰用户。
 - 判重键保持 `tool + version + edition`（ADR-0012 已有实现与测试）：不同发行版是不同清单项，不允许静默覆盖。
@@ -423,7 +424,7 @@ M2-02 要实现「版本 / 发行版选择」，但实测发现一个硬约束�
 - 无条件展示发行版下拉：所有工具都多一步，node 这类只有一种实现的工具被迫暴露无意义选项；拒绝。
 
 **Evidence**
-2026-12-08：`mise x rust -- cargo test -p mise-core` → 27 单测 + 9 夹具全绿（新增 3 项前缀解析用例，含 `20.11.0-rc1` / `v1.2.3-rc1` / `pypy3.7-7.3.4`）；`pnpm test:ui` → 19 项全绿（新增 4 项分组、排序、下拉判定与摘要文案）；实测 `mise ls-remote --json python` 输出仅 `version`/`created_at`，前缀涵盖 `cpython-`、`pypy*`、`graalpy-`。
+2026-12-08：`mise x rust -- cargo test -p mise-core` → 28 单测 + 9 夹具全绿（新增 4 项前缀解析用例，含 `20.11.0-rc1` / `v1.2.3-rc1` / `pypy3.7-7.3.4` / `graalvm-community-innovation-25.0.3`）；`pnpm test:ui` → 19 项全绿（新增 4 项分组、排序、下拉判定与摘要文案）；实测 `mise ls-remote --json python` 与 `--json java` 的输出仅含 `version`/`created_at`，前缀涵盖 `cpython-`、`pypy*`、`graalpy-`、`graalvm-community-*`、`temurin-`。
 
 ---
 

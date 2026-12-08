@@ -87,6 +87,8 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 
 M1 已捕获上述全部夹具（`crates/mise-core/tests/fixtures/`，路径脱敏为 `C:\Users\dev`）。
 
+**发行版不是字段，是前缀**：`ls --json` 与 `ls-remote --json` 都没有 `edition`，发行版编码在版本字符串里（`cpython-3.12.0`、`temurin-21.0.1+12`、`graalvm-community-innovation-25.0.3`）。因此 `raw` 层保留 mise 原样字段，`model` 层增加**派生**字段 `edition`（`crates/mise-core/src/edition.rs`，规则见 ADR-0016）。派生字段不可直接反序列化，只能经 `raw` → `model` 转换产生。
+
 仍需在 M1 补齐：
 
 - 最低支持版本与能力探测（例如 `ls --json`、`ls-remote --json` 是否存在）；
@@ -261,7 +263,7 @@ mise-core::basket  判重键、归一、原子写入（tmp + rename）、损坏�
 - 读取时机：只在应用加载时读取；外部修改需重新读取或重启。
 - 前端不得直接读写文件；草稿路径不作为参数暴露给前端，避免任意路径写入。
 
-当前阶段边界：清单只保存 `tool + version + edition + scope + sources`，不预检、不安装；版本/发行版选择（M2-02）、预检（M2-03）、安装（M2-04）尚未接入。
+当前阶段边界：清单保存 `tool + version + edition + scope + sources`，并且版本/发行版选择已接入（M2-02：工具详情按需调用 `list_remote_versions`，多发行版时要求显式选择，选中项连同 edition 写入清单）；预检（M2-03）与安装（M2-04）尚未接入，界面上的「统一安装」仍为禁用占位。
 
 ## 安全模型
 
