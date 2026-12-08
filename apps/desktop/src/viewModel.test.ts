@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Basket, BasketItem, InstallPlan, PreflightItem, PreflightReport, ToolInstall } from "./api.ts";
+import type { Basket, BasketItem, BatchPlan, InstallPlan, PreflightItem, PreflightReport, ToolInstall } from "./api.ts";
 import {
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
+  EMPTY_BATCH,
+  MAX_BATCH_LOG_LINES,
   EMPTY_PREFLIGHT,
   INSTALL_STATUS_LABEL,
   METHOD_LABEL,
@@ -13,6 +15,11 @@ import {
   SCOPES,
   SCOPE_LABEL,
   addItem,
+  applyBatchEvent,
+  batchConfirmNote,
+  batchPlanNote,
+  batchResultNote,
+  batchStarted,
   basketKey,
   basketSummary,
   clearBasket,
@@ -556,4 +563,147 @@ test("installOutcomeNote says the exit code is missing rather than inventing zer
     installOutcomeNote({ status: "failed", exitCode: null, stdout: "", stderr: "killed", durationMs: 10 }),
     /退出码未报告/
   );
+});
+
+// ---------------------------------------------------------------------------
+// 批量安装（M2-05）
+//
+// 编排在 Rust；这里锁定两件事：事件如何折成界面状态、汇总怎么说人话。
+// ---------------------------------------------------------------------------
+
+function batchPlanOf(plans: InstallPlan[]): BatchPlan {
+  const count = (kind: InstallPlan["preflight"]["kind"]) =>
+    plans.filter((plan) => plan.preflight.kind === kind).length;
+  const summary = {
+    total: plans.length,
+    reuse: count("reuse"),
+    new: count("new"),
+    upgrade: count("upgrade"),
+    verify: count("verify"),
+    configWrites: plans.filter((plan) => plan.writesConfig).length
+  };
+  return {
+    plans,
+    summary,
+    requiresConfirmation: plans.filter((plan) => plan.requiresConfirmation).length,
+    downloads: summary.new + summary.upgrade,
+    configWrites: summary.configWrites
+  };
+}
+
+test("batchPlanNote states counts, downloads and config writes", () => {
+  const plan = batchPlanOf([
+    installPlan(),
+    installPlan({ tool: "gradle", spec: "gradle@8.10.2", display: "mise use --global gradle@8.10.2", preflight: preflightItem({ tool: "gradle", kind: "new", reason: "toolNotInstalled" }) })
+  ]);
+  const note = batchPlanNote(plan);
+
+  assert.ok(note.includes("共 2 项"), note);
+  assert.ok(note.includes("升级 1"), note);
+  assert.ok(note.includes("新装 1"), note);
+  assert.ok(note.includes("需要下载 2 项"), note);
+  assert.ok(note.includes("写入全局配置 2 项"), note);
+});
+
+test("batchConfirmNote never hides the verify requirement inside 'start'", () => {
+  const clean = batchPlanOf([installPlan()]);
+  assert.ok(batchConfirmNote(clean).includes("执行中可随时取消"), batchConfirmNote(clean));
+
+  const risky = batchPlanOf([
+    installPlan({ preflight: preflightItem({ kind: "verify", reason: "versionRegression" }), requiresConfirmation: true })
+  ]);
+  assert.ok(batchConfirmNote(risky).includes("需确认"), batchConfirmNote(risky));
+  assert.ok(batchConfirmNote(risky).includes("1 项"), batchConfirmNote(risky));
+});
+
+test("batchResultNote separates success, failure, cancellation and skipped", () => {
+  assert.equal(
+    batchResultNote({ cancelled: false, succeeded: 3, failed: 0, cancelledItems: 0, skipped: 0, failedPlans: [] }),
+    "全部完成：成功 3。"
+  );
+  assert.equal(
+    batchResultNote({ cancelled: false, succeeded: 2, failed: 1, cancelledItems: 0, skipped: 0, failedPlans: [] }),
+    "部分完成：成功 2 · 失败 1。"
+  );
+  assert.equal(
+    batchResultNote({ cancelled: true, succeeded: 1, failed: 0, cancelledItems: 1, skipped: 2, failedPlans: [] }),
+    "已取消：成功 1 · 取消 1 · 未执行 2。"
+  );
+});
+
+test("applyBatchEvent drives the running state forward", () => {
+  const plan = batchPlanOf([installPlan(), installPlan({ tool: "gradle", spec: "gradle@8.10.2" })]);
+  let state = batchStarted(plan);
+  assert.equal(state.status, "running");
+
+  state = applyBatchEvent(state, {
+    kind: "started",
+    index: 0,
+    total: 2,
+    spec: "bun@1.4.6",
+    command: "mise use --global bun@1.4.6"
+  });
+  assert.equal(state.status, "running");
+  if (state.status !== "running") throw new Error("expected running");
+  assert.equal(state.spec, "bun@1.4.6");
+  assert.equal(state.logs.length, 1);
+
+  state = applyBatchEvent(state, { kind: "line", index: 0, stream: "stdout", line: "downloading" });
+  if (state.status !== "running") throw new Error("expected running");
+  assert.deepEqual(state.logs[1], { stream: "stdout", line: "downloading" });
+
+  state = applyBatchEvent(state, {
+    kind: "finished",
+    index: 0,
+    spec: "bun@1.4.6",
+    status: "failed",
+    exitCode: 1,
+    durationMs: 900
+  });
+  if (state.status !== "running") throw new Error("expected running");
+  assert.equal(state.failedPlans.length, 1);
+  assert.ok(state.logs[state.logs.length - 1].line.includes("失败"));
+
+  const done = applyBatchEvent(state, {
+    kind: "done",
+    cancelled: false,
+    succeeded: 0,
+    failed: 1,
+    cancelledItems: 0,
+    skipped: 1
+  });
+  assert.equal(done.status, "done");
+  if (done.status !== "done") throw new Error("expected done");
+  assert.equal(done.result.failedPlans.length, 1, "失败计划要带到结果里，重试才有依据");
+  assert.equal(done.result.skipped, 1);
+});
+
+test("applyBatchEvent ignores lines when nothing is running", () => {
+  const idle = applyBatchEvent(EMPTY_BATCH, {
+    kind: "line",
+    index: 0,
+    stream: "stdout",
+    line: "stray"
+  });
+  assert.deepEqual(idle, EMPTY_BATCH);
+});
+
+test("applyBatchEvent surfaces a batch-level failure as an error state", () => {
+  const state = applyBatchEvent(batchStarted(batchPlanOf([installPlan()])), {
+    kind: "failed",
+    message: "mise not found"
+  });
+  assert.equal(state.status, "error");
+  if (state.status !== "error") throw new Error("expected error");
+  assert.ok(state.message.includes("mise not found"));
+});
+
+test("applyBatchEvent caps the log so a chatty installer cannot freeze the UI", () => {
+  let state = batchStarted(batchPlanOf([installPlan()]));
+  for (let index = 0; index < MAX_BATCH_LOG_LINES + 40; index += 1) {
+    state = applyBatchEvent(state, { kind: "line", index: 0, stream: "stdout", line: `line ${index}` });
+  }
+  if (state.status !== "running") throw new Error("expected running");
+  assert.equal(state.logs.length, MAX_BATCH_LOG_LINES);
+  assert.ok(state.logs[state.logs.length - 1].line.endsWith(String(MAX_BATCH_LOG_LINES + 39)));
 });
