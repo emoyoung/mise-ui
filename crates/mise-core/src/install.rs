@@ -25,6 +25,8 @@ const MAX_OUTPUT_CHARS: usize = 8_000;
 pub enum InstallStatus {
     Succeeded,
     Failed,
+    /// 用户取消：不是失败，界面不能把它算进失败数（ADR-0019）。
+    Cancelled,
 }
 
 /// 执行计划：只描述「将跑什么、会改哪里」，本身不执行。
@@ -136,6 +138,24 @@ pub fn execute(plan: &InstallPlan, confirmed: bool) -> Result<InstallOutcome, Er
     let output = binary::run(&binary, &args)?;
     let duration_ms = started.elapsed().as_millis() as u64;
     Ok(outcome_from(output, duration_ms))
+}
+
+/// 把流式执行的结果映射成安装结果：取消优先于成功/失败。
+pub fn outcome_from_stream(outcome: crate::stream::StreamOutcome) -> InstallOutcome {
+    let status = if outcome.cancelled {
+        InstallStatus::Cancelled
+    } else if outcome.success {
+        InstallStatus::Succeeded
+    } else {
+        InstallStatus::Failed
+    };
+    InstallOutcome {
+        status,
+        exit_code: outcome.exit_code,
+        stdout: outcome.stdout_tail,
+        stderr: outcome.stderr_tail,
+        duration_ms: outcome.duration_ms,
+    }
 }
 
 /// 把进程输出映射成结果；`binary` 的输出结构只在 crate 内可见，这里单独抽出便于测试。

@@ -13,15 +13,18 @@ mod parse;
 mod raw;
 
 pub mod basket;
+pub mod batch;
 pub mod edition;
 pub mod install;
 pub mod preflight;
+pub mod stream;
 
 use std::fmt;
 
 use serde_json::Value;
 
 pub use basket::{Basket, BasketItem, Scope};
+pub use batch::{BatchEvent, BatchItemResult, BatchPlan, BatchResult};
 pub use install::{InstallOutcome, InstallPlan, InstallResult, InstallStatus};
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
@@ -30,6 +33,10 @@ pub use model::{
 pub use preflight::{
     PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
 };
+pub use stream::{CancelFlag, Runner, StreamOutcome};
+
+/// 远端版本查询的上限： 会走网络，没有上限就会无限等。
+const REMOTE_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// 解析契约的公开入口，供夹具测试与调试工具复用。
 pub mod contract {
@@ -57,6 +64,10 @@ pub enum Error {
     },
     InvalidArgument {
         message: String,
+    },
+    Timeout {
+        command: String,
+        timeout_ms: u64,
     },
 }
 
@@ -89,6 +100,12 @@ impl fmt::Display for Error {
                 write!(formatter, "could not parse {context}: {message}")
             }
             Error::InvalidArgument { message } => write!(formatter, "invalid argument: {message}"),
+            Error::Timeout {
+                command,
+                timeout_ms,
+            } => {
+                write!(formatter, "timed out after {timeout_ms}ms: {command}")
+            }
         }
     }
 }
@@ -130,7 +147,14 @@ pub fn list_remote_versions(tool: &str) -> Result<Vec<RemoteVersion>, Error> {
         });
     }
     let binary = binary::resolve_binary()?;
-    let text = binary::run_json(&binary, &["ls-remote", "--json", tool])?;
+    // 远端查询会走网络：给 30s 上限，超时就终止进程树，避免界面无限等（M2-05）。
+    let args = vec![
+        "ls-remote".to_string(),
+        "--json".to_string(),
+        tool.to_string(),
+    ];
+    let runner = stream::Runner::new();
+    let text = stream::run_collect(&binary, &args, REMOTE_LIST_TIMEOUT, &runner)?;
     parse::remote_versions(&text)
 }
 
@@ -164,6 +188,45 @@ pub fn plan_install(item: BasketItem) -> Result<InstallPlan, Error> {
     let info = detect_mise()?;
     let tools = list_tools()?;
     Ok(install::plan(&item, &tools, &info))
+}
+
+/// 批量预检 + 逐项计划：只读，供界面在确认前展示「几项、几项需确认、几次写配置」。
+pub fn plan_batch(items: Vec<BasketItem>) -> Result<BatchPlan, Error> {
+    let info = detect_mise()?;
+    let tools = list_tools()?;
+    Ok(batch::plan(&items, &tools, &info))
+}
+
+/// 执行一批计划：串行、逐项事件、可取消。
+///
+/// 只要有一项需要确认，整批就必须带 `confirmed = true`——不做「执行一半再问」的事。
+pub fn install_batch(
+    items: Vec<BasketItem>,
+    confirmed: bool,
+    runner: &stream::Runner,
+    emit: &mut dyn FnMut(BatchEvent),
+) -> Result<BatchResult, Error> {
+    let info = detect_mise()?;
+    let tools = list_tools()?;
+    let planned = batch::plan(&items, &tools, &info);
+
+    if !confirmed && planned.requires_confirmation > 0 {
+        return Err(Error::InvalidArgument {
+            message: format!(
+                "有 {} 项预检结论是「需确认」，必须显式确认后才执行",
+                planned.requires_confirmation
+            ),
+        });
+    }
+
+    let binary = binary::resolve_binary()?;
+    let cancel = runner.flag();
+    let mut sink = batch::StreamSink {
+        runner,
+        binary: &binary,
+        emit,
+    };
+    Ok(batch::run(&planned.plans, &cancel, &mut sink))
 }
 
 /// 执行单个清单项。执行前**重新**读 `mise ls` 快照并重算预检，不沿用界面上的旧结论。
