@@ -43,6 +43,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Typecheck and build
         run: pnpm build
+      - name: Test view model
+        run: pnpm test:ui
 
   rust-core:
     name: rust core

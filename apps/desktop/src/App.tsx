@@ -6,12 +6,18 @@ import {
   isMiseMissing,
   isTauri,
   listTools,
-  type InstallMethod,
   type MiseInfo,
   type OutdatedTool,
-  type ToolInstall,
-  type ToolVersion
+  type ToolInstall
 } from "./api";
+import {
+  METHOD_LABEL,
+  filterTools,
+  flattenTools,
+  methodNote,
+  shellSummary,
+  warningHeadline
+} from "./viewModel";
 
 type View = "overview" | "tools" | "diagnostics";
 
@@ -23,14 +29,6 @@ type LoadState =
   | { status: "missing"; message: string }
   | { status: "error"; message: string }
   | ({ status: "ready" } & ReadyState);
-
-const METHOD_LABEL: Record<InstallMethod, string> = {
-  winget: "WinGet",
-  scoop: "Scoop",
-  homebrew: "Homebrew",
-  standalone: "独立安装",
-  unknown: "不确定"
-};
 
 const VIEW_META: Record<View, { label: string; title: string; lead: string }> = {
   overview: {
@@ -49,26 +47,6 @@ const VIEW_META: Record<View, { label: string; title: string; lead: string }> = 
     lead: "安装方式、shell 集成与配置来源都只做解释；不修改 profile，不执行更新。"
   }
 };
-
-function methodNote(info: MiseInfo): string {
-  if (info.installMethod === "winget") return "由 WinGet 管理；更新由 WinGet 完成，不使用 mise self-update。";
-  if (info.installMethod === "scoop") return "由 Scoop 管理；更新由 Scoop 完成。";
-  if (info.installMethod === "homebrew") return "由 Homebrew 管理；更新由 Homebrew 完成。";
-  if (info.selfUpdateAvailable) return "独立安装；允许 mise self-update。M4 才提供执行入口。";
-  return "未识别安装方式；只展示只读信息，不猜测更新命令。";
-}
-
-function shellSummary(info: MiseInfo): string {
-  if (info.activated) return "activate 已启用";
-  if (info.shimsOnPath) return "Shims 模式";
-  return "未激活";
-}
-
-/** doctor 的告警常带多行 PATH 列表；概览只显示标题行，全文留在诊断页。 */
-function warningHeadline(warning: string): string {
-  const [headline] = warning.split("\n");
-  return headline.length > 160 ? `${headline.slice(0, 160)}…` : headline;
-}
 
 export default function App() {
   const [view, setView] = useState<View>("overview");
@@ -253,7 +231,7 @@ function OverviewPage({
         </article>
         <article className="stat">
           <span>Shell 集成</span>
-          <b>{shellSummary(info)}</b>
+          <b>{shellSummary(info.activated, info.shimsOnPath)}</b>
           <small>{info.shimsOnPath ? "shims 在 PATH" : "shims 不在 PATH"}</small>
         </article>
         <article className="stat">
@@ -291,7 +269,7 @@ function OverviewPage({
           </div>
           <span className="pill accent">只读</span>
         </div>
-        <p>{methodNote(info)}</p>
+        <p>{methodNote(info.installMethod, info.selfUpdateAvailable)}</p>
         <dl className="kv">
           <div><dt>可执行文件</dt><dd title={info.binaryPath}>{info.binaryPath}</dd></div>
           <div><dt>数据目录</dt><dd title={info.dataDir ?? ""}>{info.dataDir ?? "未报告"}</dd></div>
@@ -326,29 +304,12 @@ function OverviewPage({
   );
 }
 
-type ToolRow = { tool: string; version: ToolVersion };
-
-function flattenTools(tools: ToolInstall[]): ToolRow[] {
-  return tools
-    .flatMap((tool) => tool.versions.map((version) => ({ tool: tool.name, version })))
-    .sort((a, b) => a.tool.localeCompare(b.tool) || a.version.version.localeCompare(b.version.version));
-}
-
 function ToolsPage({ state }: { state: ReadyState }) {
   const [query, setQuery] = useState("");
   const { tools, toolsError } = state;
 
   const rows = useMemo(() => flattenTools(tools), [tools]);
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter(
-      (row) =>
-        row.tool.toLowerCase().includes(needle) ||
-        row.version.version.toLowerCase().includes(needle) ||
-        (row.version.source?.path ?? "").toLowerCase().includes(needle)
-    );
-  }, [rows, query]);
+  const filtered = useMemo(() => filterTools(rows, query), [rows, query]);
 
   const missingPath = rows.filter((row) => !row.version.installPath).length;
 
@@ -446,7 +407,7 @@ function DiagnosticsPage({ state }: { state: ReadyState }) {
           </div>
           <span className="pill accent">只读</span>
         </div>
-        <p>{methodNote(info)}</p>
+        <p>{methodNote(info.installMethod, info.selfUpdateAvailable)}</p>
         <dl className="kv">
           <div><dt>可执行文件</dt><dd title={info.binaryPath}>{info.binaryPath}</dd></div>
           <div><dt>版本号</dt><dd>{info.version}</dd></div>
@@ -459,7 +420,7 @@ function DiagnosticsPage({ state }: { state: ReadyState }) {
         <div className="card-head">
           <div>
             <span className="card-kicker">shell integration</span>
-            <h2>{shellSummary(info)}</h2>
+            <h2>{shellSummary(info.activated, info.shimsOnPath)}</h2>
           </div>
           <span className={`pill ${info.activated ? "green" : "amber"}`}>
             {info.activated ? "activate" : "未 activate"}

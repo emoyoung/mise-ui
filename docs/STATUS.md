@@ -14,24 +14,25 @@ Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩
   - 诊断：安装方式与理由、可执行文件、数据/配置/缓存/shims 目录、shell、配置文件、告警全文（默认折叠）。
 - 诊断页「检查更新」按用户点击调用 `mise outdated --json`，真实返回 2 项可升级（`github:can1357/oh-my-pi` 19.4.5→19.4.7、`pnpm` 12.7.0→12.27.0），不执行升级。
 - 契约层：`cargo test -p mise-core` 22 项全绿（13 单测 + 9 夹具）；真实环境测试 3 项全绿。
+- 前端逻辑测试：`pnpm test:ui` 7 项全绿（安装方式文案、shell 摘要、告警截断、工具扁平化、过滤）。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
 - 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程。
 
 **不能做什么**
 
 - 不能安装/升级任何工具，不能写配置；M1 只读。
-- 无前端单元测试框架（Vitest 未引入）；UI 回归依赖 CDP 脚本。
+- 无前端组件级测试（DOM 环境）；UI 回归依赖 CDP 脚本与纯逻辑单测。
 - Windows CI 作业已写入 `ci.yml`，但尚未在 GitHub 上实跑。
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
 - 项目页仍为原型，不解析真实项目。
 
 ## Next actions
 
-1. **M1-06** 推送后确认 `desktop (windows)` 作业通过；补前端测试（Vitest + mock IPC）。
-2. **M1-01** CI 通过后关闭：本地 `pnpm tauri dev` 已启动并渲染三页，仅剩 CI 构建证据。
-3. **M0-05/M0-06** 产品负责人评审原型并签收 M0（可与 M1 并行）。
-4. **M2-01** 开始安装清单数据模型：tool + version + edition + scope，本地 JSON 草稿。
-5. 收紧 `tauri.conf.json` 的 CSP（当前 `null`），在引入任何外部资源前完成。
+1. **M1-06** 推送后确认 `desktop (windows)` 作业与 `pnpm test:ui` 在 CI 上通过；据此关闭 M1-01/M1-06。
+2. **M0-05/M0-06** 产品负责人评审原型并签收 M0（可与 M1 并行）。
+3. **M2-01** 开始安装清单数据模型：tool + version + edition + scope，本地 JSON 草稿。
+4. 收紧 `tauri.conf.json` 的 CSP（当前 `null`），在引入任何外部资源前完成。
+5. **M2-02** 版本/发行版选择（`ls-remote` 按需加载）。
 
 ## Verification
 
@@ -48,7 +49,10 @@ pnpm test:live   (--test live -- --ignored)
 → registry: 1084 条
 
 pnpm build
-→ tsc --noEmit + vite build 通过；dist JS 239.11 kB（gzip 74.17 kB）
+→ tsc --noEmit + vite build 通过；dist JS 239.36 kB（gzip 74.22 kB）
+
+pnpm test:ui
+→ node:test 7 passed（viewModel：文案/摘要/截断/扁平化/过滤）
 
 node tools/check-docs.mjs
 → docs check ok（14 markdown files, links verified）
@@ -99,7 +103,7 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 | 清单草稿持久化 | 先本地 JSON | 架构 |
 | 项目页 v0.1 是否支持复制命令 | 只读 + 复制命令，不写入 | 产品 |
 | 图标资产来源 | 当前为 `>_` 占位；Beta 前替换品牌资产 | 产品/设计 |
-| 前端测试框架 | Vitest + mock IPC（M1-06 决定） | 架构 |
+| 前端测试框架 | 纯逻辑用 Node 内置 `node:test`；需要 DOM 时再评估 Vitest | 架构 |
 | 英文文档时机 | MVP 前补 README/CONTRIBUTING 摘要 | 维护者 |
 
 ## Task snapshot
@@ -117,7 +121,7 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 | M1-03 | JSON 契约与夹具 | Done |
 | M1-04 | 只读概览/工具页 | Done |
 | M1-05 | 诊断/更新检查 | Done |
-| M1-06 | 测试与 CI | In progress（Rust 测试与夹具完成；前端测试待补；Windows 作业未实跑） |
+| M1-06 | 测试与 CI | In progress（Rust 测试 + 前端逻辑测试完成；Windows 作业未实跑） |
 | M2-01 | 清单数据模型与持久化 | Not started |
 | M2-02 | 工具详情/版本/发行版 | Not started |
 | M2-03 | 预检分类 | Not started |
@@ -146,6 +150,8 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 
 ## Session log
 
+- **2026-12-08** — M1-06 前端逻辑测试：抽出 `viewModel.ts`（安装方式文案、shell 摘要、告警截断、工具扁平化/过滤），用 Node 内置 `node:test` + `--experimental-strip-types` 跑 7 项测试，CI web 作业加入 `pnpm test:ui`；重构后重跑 CDP 三页回归通过。
+- **2026-12-08** — 按类型拆分 5 个提交：契约修复、只读页、图标、验收脚本与 CI、状态文档。
 - **2026-12-08** — M1 只读切片落地：契约按 raw/model 分层修复 snake_case 漏解析（22 项测试全绿）；补图标后 `cargo check` 通过；新增工具页与诊断页（含折叠告警、只读更新检查）；CDP 实测三页真实数据、控制台 0 错误；新增 `tools/check-desktop.mjs` 与 Windows CI 作业。
 - **2026-12-08** — 复核进度：MSVC Build Tools 2022 + Windows SDK 已装，Rust 可编译；`cargo test` 暴露契约缺陷；`cargo check` 因缺 `icons/icon.ico` 失败。
 - **2026-12-07** — M1-01 脚手架：pnpm workspace、React/TS、Tauri 配置、Rust `mise-core` 只读检测；前端构建通过；Tauri 脚本改为 `mise x rust`。

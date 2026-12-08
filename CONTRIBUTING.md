@@ -66,6 +66,7 @@ pnpm install
 pnpm dev          # 浏览器壳：只显示“需要 Tauri 桌面壳”，不使用假数据
 pnpm tauri dev    # 桌面壳：调用真实 mise（需要 Rust 与 Windows 构建工具）
 pnpm build        # TypeScript 检查 + 前端构建
+pnpm test:ui      # 前端纯逻辑测试（node:test，无需 DOM）
 pnpm test:core    # Rust 契约与解析测试（不依赖本机 mise）
 ```
 

@@ -38,7 +38,7 @@ Status: M0 收尾，M1 只读切片已跑通（待 CI 与前端测试）
 | M1-03 | JSON 契约与夹具 | Done | `doctor/ls/ls-remote/registry` 类型与夹具；未知字段不崩溃 |
 | M1-04 | 只读概览/工具页 | Done | 显示版本、安装路径、来源、激活状态；无写操作 |
 | M1-05 | 诊断/更新检查 | Done | 安装方式、`self_update_available`、shell 状态可见；不执行更新 |
-| M1-06 | 测试与 CI | In progress | Rust 单测 + 前端测试 + Windows 构建；文档检查 |
+| M1-06 | 测试与 CI | In progress（Rust/前端逻辑测试已补；Windows 作业未实跑） | Rust 单测 + 前端测试 + Windows 构建；文档检查 |
 
 **M1 退出条件**：在真实 Windows 机器上打开应用，能正确说清“mise 在哪、什么版本、怎么装的、装了哪些工具”。
 

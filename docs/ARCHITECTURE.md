@@ -310,7 +310,8 @@ tools/                     校验脚本
 - **错误夹具**：mise 不存在、命令非零退出、JSON 截断、旧版本缺字段、含 BOM/CRLF。
 - **预检单测**：reuse/new/upgrade、发行版未知、重复清单项、大小写路径。
 - **进程测试**：参数数组、取消、stderr、退出码；Windows CI 上可用假 `mise` 脚本。
-- **前端**：Vitest 测状态；Playwright 用 mock IPC 跑首启/清单/预设/安装流程。
+- **前端逻辑**：`apps/desktop/src/viewModel.test.ts` 用 Node 内置 `node:test` + `--experimental-strip-types` 直接跑 TS，覆盖安装方式文案、shell 摘要、告警截断、工具扁平化与过滤，不引入 DOM 环境（`pnpm test:ui`）。
+- **前端集成**：`tools/check-desktop.mjs` 通过 CDP 断言真实页面的文案、表格列与更新检查；需要 DOM 级组件测试时再引入 Vitest + Testing Library。
 - **桌面壳验证**：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动 `pnpm tauri dev`，用 CDP 断言真实页面文案、表格列与控制台错误数（M1 已按此验证概览/工具/诊断三页）。
 - **发布前**：Windows 真机安装、检测已有 mise、安装一个工具、升级 mise（按安装方式）。
 
