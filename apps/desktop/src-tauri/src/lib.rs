@@ -20,6 +20,15 @@ fn check_outdated() -> Result<Vec<mise_core::OutdatedTool>, String> {
     mise_core::list_outdated().map_err(|error| error.to_string())
 }
 
+/// 按需读取某个工具的可安装版本（`mise ls-remote --json <tool>`）。
+///
+/// 只读且会访问 registry/远端，必须由用户在工具详情里显式触发，不在启动时自动调用。
+/// 失败直接把原因回传前端，由界面提供重试，不做静默降级。
+#[tauri::command]
+fn list_remote_versions(tool: String) -> Result<Vec<mise_core::RemoteVersion>, String> {
+    mise_core::list_remote_versions(&tool).map_err(|error| error.to_string())
+}
+
 /// 清单草稿的读取结果：草稿路径 + 归一后的清单。
 ///
 /// 路径一并返回，是为了让界面能说明「选择保存在哪里」，而不是静默写文件。
@@ -98,6 +107,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             detect_mise,
             list_tools,
+            list_remote_versions,
             check_outdated,
             load_basket,
             save_basket

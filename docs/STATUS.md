@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M2 — 安装清单与单工具安装（M2-01 已完成，M2-02 待开工）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 20%（清单草稿闭环，待版本选择与安装）
+Current milestone: M2 — 安装清单与单工具安装（M2-01 已完成；M2-02 进行中：命令层已通，界面未开工）
+Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 25%（清单闭环完成，M2-02 待定发行版规则）
 
 ## Current state
 
@@ -18,6 +18,7 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 20%（�
 - 清单核心（M2-01）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
 - 清单命令层与界面（M2-01 阶段 B）：`load_basket` / `save_basket` 走应用数据目录草稿；工具页每行可「加入清单」（7 列）；顶栏「安装清单」抽屉可逐项切换范围、移除，并显示草稿路径；草稿跨重启恢复（ADR-0014）。
 - 草稿损坏时顶栏提示「需处理」，抽屉说明原因与文件位置并停用写入，工具页「加入清单」全部禁用，原文件不被修改。
+- 清单命令层已就绪；M2-02 的命令层 `list_remote_versions`（`mise ls-remote --json <tool>`，按需、只读）已暴露给前端，**界面尚未接入**。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
 - GitHub CI 四作业全绿：rust core、web build（含 `pnpm test:ui`）、docs/prototype、desktop shell（windows）。
 - 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程；**M0 已签收，页面结构冻结**。
@@ -59,13 +60,30 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **阶段 C（M2-02）**：`ls-remote` 按需加载，工具详情里的版本/发行版选择，并把选择写进清单项（判重键含 edition）。
-2. **合并阶段 B**：推送 `feat/m2-basket-ui` 并开 PR，确认 CI 四作业在 PR 上通过后合并（沙箱内无法推送，需维护者在本地终端执行）。
-3. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围与目标配置路径）。
-4. **阶段 E（M2-05）**：流式日志与取消。
-5. CSP 收紧（`tauri.conf.json` 当前为 `null`），在引入任何外部资源前完成。
+1. **定版发行版规则（阻塞 M2-02 界面）**：`ls-remote` 只给 `version` + `created_at`，发行版藏在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`）。需决定前缀解析规则与「判重键是否含 edition」，见 Open decisions。
+2. **M2-02 界面**：工具详情里的版本列表与发行版选择，并把选择写进清单项。
+3. **开 PR 评审阶段 B**：`feat/m2-basket-ui` 已推送（5 commits，fast-forward 自 `7d13e78`），待在网页开 PR 并确认 CI 四作业在 PR 上通过。
+4. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围与目标配置路径）。
+5. **阶段 E（M2-05）**：流式日志与取消；CSP 收紧（`tauri.conf.json` 当前为 `null`）在引入外部资源前完成。
 
 ## Verification
+
+2026-12-08 阶段 C 起步（M2-02 命令层）验证：
+
+```text
+mise x rust -- cargo fmt --all -- --check
+→ 通过
+
+mise x rust -- cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
+→ 通过（新增 list_remote_versions 命令并注册进 invoke_handler）
+
+node tools/check-docs.mjs
+→ docs check ok
+
+实测 mise ls-remote --json python → [{version, created_at}]，无 edition 字段
+实测 mise ls-remote --json jdk    → ERROR jdk not found in mise tool registry
+git push origin feat/m2-basket-ui → 7d13e78..2564cef（fast-forward，无强推）
+```
 
 2026-12-08 阶段 B（M2-01 收尾）验证：
 
@@ -184,6 +202,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
 - 清单项的版本/发行版只能来自工具页已安装版本；`ls-remote` 选择与发行版列表属于 M2-02。
+- **发行版没有独立字段**：`mise ls-remote --json` 只返回 `version` + `created_at`，发行版编码在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`、`temurin-21.0.1`）；`registry` 中也没有 `jdk` 这类别名（实测报 `jdk not found in mise tool registry`）。因此「发行版」只能由前缀解析得出，规则未定前不能写死。
+- `list_remote_versions` 无缓存、无超时、无取消：每次点击都重新请求远端，大工具（如 `python`）返回上千条，需要 M2-02 界面侧的截断与 M2-05 的超时/取消。
 - 抽屉的全局范围说明展示 `doctor.dirs.config` 目录，未展示具体配置文件名；安装前的目标文件与当前值展示属于 M2-04。
 - 清单没有「清空全部」与撤销；损坏态只能手工修复文件后「重新读取」。
 - 草稿只在应用加载时读取，不监听外部修改。
@@ -205,6 +225,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | 代码签名证书 | 公开 beta 前购买；先评估 Azure Trusted Signing 等按月方案 | 维护者/预算 |
 | 图标资产来源 | 当前为 `>_` 占位；Beta 前替换品牌资产 | 产品/设计 |
 | 组件级前端测试 | 需要 DOM 时再评估 Vitest + Testing Library | 架构 |
+| 发行版（edition）如何确定 | 由版本前缀解析（`pypy2.7-` → `pypy2.7`，`cpython-` → `cpython`，无前缀视为默认发行版），并把 edition 纳入判重键；不做白名单硬编码 | 架构/产品 |
 | 英文文档时机 | MVP 前补 README/CONTRIBUTING 摘要 | 维护者 |
 
 已关闭：产品/仓库名（沿用 `mise-ui`）、仓库可见性（公开）、清单草稿持久化（本地 JSON，ADR-0012）、项目页复制命令（ADR-0013）。
@@ -226,7 +247,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | M1-05 | 诊断/更新检查 | Done |
 | M1-06 | 测试与 CI | Done（四作业全绿，2026-12-08） |
 | M2-01 | 清单数据模型与持久化 | Done（2026-12-08；命令层、抽屉与重启恢复已验证） |
-| M2-02 | 工具详情/版本/发行版 | Not started |
+| M2-02 | 工具详情/版本/发行版 | In progress（命令层已通，界面待开工；阻塞：发行版规则待定） |
 | M2-03 | 预检分类 | Not started |
 | M2-04 | 安装与全局写入 | Not started |
 | M2-05 | 流式日志与取消 | Not started |
@@ -253,6 +274,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — M2-02 命令层：暴露 `list_remote_versions`（按需、只读、失败原样回传）；实测 `ls-remote --json` 只有 `version`/`created_at`，发行版编码在前缀且 `jdk` 不在 registry，故界面开工前需先定前缀解析规则与判重键（已入 Open decisions）；`cargo fmt --check` 与 `cargo check` 通过。
 - **2026-12-08** — 修正分支布局：阶段 B 的 4 个提交此前落在本地 `main` 上（`main` 已开分支保护，无法直接推送）；已 cherry-pick 至 `feat/m2-basket-ui`（基底 `7d13e78`，与 `origin/main` 同树），内容与旧 `main` HEAD 零差异，分支相对远端为 4 ahead / 0 behind（推送为 fast-forward、无需强推）；本地 `main` 已 `reset --hard origin/main`，恢复干净同步。此前 Handoff 的“已在本地提交，尚未推送”与实情不符，本次一并纠正。
 - **2026-12-08** — 阶段 B（M2-01 完成）：新增 `load_basket` / `save_basket` 命令（应用数据目录 + 结构化错误）、工具页「加入清单」（第 7 列）、全局清单抽屉（逐项范围 / 移除 / 草稿路径 / 损坏阻塞）；前端清单逻辑新增 8 项测试（`pnpm test:ui` 15 项全绿）；CDP 实测加入、切范围、刷新与重启恢复、损坏不覆盖；`check-desktop.mjs` 扩展清单断言与 `--keep-basket` / `--expect-item`；写入 ADR-0014。
 - **2026-12-08** — 启用 `main` 分支保护（4 项必需检查 + PR + 禁强推，管理员同样受限），并用一次文档 PR 验证规则生效。
@@ -273,8 +295,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Handoff
 
 ```text
-Last verified: cargo fmt --check 通过；cargo test 33 pass (24 unit + 9 fixture)；pnpm test:ui 15 pass；pnpm build pass；cargo check（src-tauri）pass；docs check ok；check-desktop ok（清单流程 + 重启恢复）；损坏路径一次性验证通过（2026-12-08）
-Next: M2-02 — ls-remote 按需加载 + 版本/发行版选择写入清单项
-Blocked by: `feat/m2-basket-ui` 已在本地就绪（4 commits，0 behind / 4 ahead，fast-forward 可推），但沙箱内 `git push` 需经本地 7897 代理且无 `gh` CLI，需维护者在本地终端推送并开 PR 评审；`main` 已 clean 且与 origin 同步
+Last verified: cargo fmt --check 通过；cargo test 33 pass (24 unit + 9 fixture)；pnpm test:ui 15 pass；pnpm build pass；cargo check（src-tauri，含 list_remote_versions）pass；docs check ok；check-desktop ok（清单流程 + 重启恢复）；损坏路径一次性验证通过（2026-12-08）
+Next: M2-02 界面 — 版本列表 + 发行版选择写入清单项（前置：定前缀解析规则与判重键）
+Blocked by: 发行版解析规则待决定（Open decisions）；阶段 B 的 PR 尚未在网页开启（分支已推送 5 commits，fast-forward，无强推）
 Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0014), docs/ARCHITECTURE.md (清单草稿一节)
 ```
