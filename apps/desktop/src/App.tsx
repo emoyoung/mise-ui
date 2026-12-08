@@ -31,6 +31,7 @@ import {
   EMPTY_BATCH,
   EMPTY_PREFLIGHT,
   addItem,
+  addItems,
   applyBatchEvent,
   batchStarted,
   basketKey,
@@ -350,6 +351,15 @@ export default function App() {
     saveChain.current = run;
   }, []);
 
+  /** 批量加入：一次归并、一次写盘（M3-04），与逐项加入共用 `addItems`。 */
+  const addItemsToBasket = useCallback(
+    (items: BasketItem[]) => {
+      if (basket.status !== "ready") return;
+      commitBasket(addItems(basket.basket, items));
+    },
+    [basket, commitBasket]
+  );
+
   const addToBasket = useCallback(
     (item: BasketItem) => {
       if (basket.status !== "ready") return;
@@ -481,6 +491,7 @@ export default function App() {
               basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
               basketWritable={basket.status === "ready"}
               onAdd={addToBasket}
+              onAddMany={addItemsToBasket}
               onOpenBasket={() => setBasketOpen(true)}
             />
           )}

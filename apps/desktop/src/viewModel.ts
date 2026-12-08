@@ -207,6 +207,33 @@ export function addItem(basket: Basket, item: BasketItem): Basket {
   return { ...basket, items: sortItems(items) };
 }
 
+/**
+ * 批量加入清单：逐项套用同一套判重规则（`addItem`），一次产出结果。
+ *
+ * 存在的意义不只是省几次写盘：它保证「从组合一次加入多项」与「逐项点加入」
+ * 走的是**同一个**归并实现，不会出现两套去重（ADR-0012 的教训）。
+ */
+export function addItems(basket: Basket, items: BasketItem[]): Basket {
+  return items.reduce((current, item) => addItem(current, item), basket);
+}
+
+/** 来源码 → 人话。清单里只展示这个，不直接暴露 `preset:java-backend` 这类内部值。 */
+export function sourceLabel(source: string): string {
+  const value = source.trim();
+  if (!value) return "未知来源";
+  if (value === "tools") return "工具页";
+  if (value === "onboarding") return "首启引导";
+  if (value === "tray") return "托盘";
+  if (value.startsWith("preset:")) return `推荐组合 · ${value.slice("preset:".length)}`;
+  return value;
+}
+
+/** 清单项的来源摘要；没有来源时给占位符，不留空。 */
+export function sourcesNote(sources: string[]): string {
+  const labels = [...new Set(sources.map(sourceLabel).filter(Boolean))];
+  return labels.length > 0 ? labels.join(" · ") : "—";
+}
+
 export function removeItem(basket: Basket, key: string): Basket {
   return { ...basket, items: basket.items.filter((entry) => basketKey(entry) !== key) };
 }

@@ -13,6 +13,7 @@ import {
   preflightNote,
   preflightSummary,
   scopeNote,
+  sourcesNote,
   type BatchDone,
   type BatchState
 } from "../../viewModel";
@@ -203,7 +204,7 @@ export function BasketDrawer({
                   <div className="basket-item" key={key} data-basket-item={key} data-basket-spec={spec}>
                     <div className="basket-item-main">
                       <div className="basket-item-name mono">{spec}</div>
-                      <div className="basket-item-meta">来源：{item.sources.length ? item.sources.join(" · ") : "—"}</div>
+                      <div className="basket-item-meta">来源：{sourcesNote(item.sources)}</div>
                       <div className="seg basket-scope" role="group" aria-label={`${spec} 安装范围`}>
                         {SCOPES.map((scope) => (
                           <button

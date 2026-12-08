@@ -42,11 +42,13 @@ export function PresetsPage({
   basket,
   basketWritable,
   onAdd,
+  onAddMany,
   onOpenBasket
 }: {
   basket: Basket;
   basketWritable: boolean;
   onAdd: (item: BasketItem) => void;
+  onAddMany: (items: BasketItem[]) => void;
   onOpenBasket: () => void;
 }) {
   const [state, setState] = useState<PresetsState>({ status: "loading" });
@@ -79,23 +81,20 @@ export function PresetsPage({
 
   /** 详情抽屉的批量加入：已在清单里的跳过，其余逐项走同一条清单写入路径。 */
   const addMany = (preset: Preset) => (items: PresetItem[]) => {
-    let added = 0;
-    let skipped = 0;
-    for (const item of items) {
-      if (findItem(basket, item)) {
-        skipped += 1;
-        continue;
-      }
-      onAdd({
-        tool: item.tool,
-        version: item.version,
-        edition: item.edition,
-        scope: "global",
-        sources: [`preset:${preset.id}`]
-      });
-      added += 1;
+    // 已在清单里的项不再加入（判重仍由 `addItems` 兜底），只统计给用户看。
+    const fresh = items.filter((item) => !findItem(basket, item));
+    if (fresh.length > 0) {
+      onAddMany(
+        fresh.map((item) => ({
+          tool: item.tool,
+          version: item.version,
+          edition: item.edition,
+          scope: "global",
+          sources: [`preset:${preset.id}`]
+        }))
+      );
     }
-    setAddedNote(presetAddedNote(preset, added, skipped));
+    setAddedNote(presetAddedNote(preset, fresh.length, items.length - fresh.length));
     setDetail(null);
   };
 
