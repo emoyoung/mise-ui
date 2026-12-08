@@ -200,10 +200,12 @@ mod tests {
     }
 
     #[test]
-    fn finds_binary_through_pathext() {
-        let dir = temp_dir("pathext");
-        let binary = dir.join("mise.cmd");
-        fs::write(&binary, b"@echo off\n").expect("write stub");
+    fn finds_binary_in_path() {
+        let dir = temp_dir("path");
+        // Windows 依赖 PATHEXT 解析扩展名，Unix 直接命中无扩展名的文件。
+        let name = if cfg!(windows) { "mise.cmd" } else { "mise" };
+        let binary = dir.join(name);
+        fs::write(&binary, b"stub\n").expect("write stub");
 
         let found = find_on_path(
             Some(dir.as_os_str()),
@@ -212,11 +214,12 @@ mod tests {
         )
         .expect("binary should be found");
 
-        // Windows 文件系统大小写不敏感，命中扩展名由 PATHEXT 决定。
+        // 命中路径可能因 PATHEXT 大小写不同，但必须指向同一个文件。
         assert_eq!(
             found.to_string_lossy().to_lowercase(),
             binary.to_string_lossy().to_lowercase()
         );
+        assert!(found.is_file());
         fs::remove_dir_all(&dir).ok();
     }
 
