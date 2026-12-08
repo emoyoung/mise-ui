@@ -1,5 +1,5 @@
 // 只读页面里与渲染无关的纯逻辑，单独放这里以便用 node:test 直接跑（无需 DOM）。
-import type { InstallMethod, ToolInstall, ToolVersion } from "./api";
+import type { Basket, BasketItem, InstallMethod, Scope, ToolInstall, ToolVersion } from "./api";
 
 export const METHOD_LABEL: Record<InstallMethod, string> = {
   winget: "WinGet",
@@ -53,3 +53,126 @@ export function filterTools(rows: ToolRow[], query: string): ToolRow[] {
       (row.version.source?.path ?? "").toLowerCase().includes(needle)
   );
 }
+
+// ---------------------------------------------------------------------------
+// 安装清单（basket）
+//
+// 这里只做「用户选了哪些工具、什么版本、什么范围」的本地推演，
+// 与 `crates/mise-core/src/basket.rs` 的规则保持一致（ADR-0012）：
+// 判重键 = tool + version + edition；重复加入合并来源，范围以最后一次选择为准。
+// 落盘后的最终事实以 Rust 侧归一结果为准，前端只负责即时反馈。
+// ---------------------------------------------------------------------------
+
+export const SCOPES: Scope[] = ["global", "installOnly"];
+
+export const SCOPE_LABEL: Record<Scope, string> = {
+  global: "安装并设为全局默认",
+  installOnly: "仅安装"
+};
+
+export const EMPTY_BASKET: Basket = { schemaVersion: 1, items: [] };
+
+/** 范围说明：切换范围后立即更新，让用户清楚会不会写配置（ADR-0005）。 */
+export function scopeNote(scope: Scope, configDir: string | null): string {
+  if (scope === "installOnly") {
+    return "仅安装：只把版本下载到 mise 数据目录，不修改任何配置文件。";
+  }
+  return configDir
+    ? `安装并设为全局默认：由 mise 写入全局配置（配置目录 ${configDir}）。`
+    : "安装并设为全局默认：由 mise 写入全局配置；当前未报告配置目录。";
+}
+
+function trimmed(value: string | null): string | null {
+  const text = value?.trim() ?? "";
+  return text === "" ? null : text;
+}
+
+/** 判重键与 React key：同工具、同版本、同发行版视为同一项。 */
+export function basketKey(item: Pick<BasketItem, "tool" | "version" | "edition">): string {
+  const tool = item.tool.trim();
+  const version = trimmed(item.version) ?? "latest";
+  const edition = trimmed(item.edition);
+  return edition ? `${tool}@${version}#${edition}` : `${tool}@${version}`;
+}
+
+/** 展示用的工具规格，例如 `node@24.21.0`；未指定版本时标注由 mise 解析。 */
+export function itemSpec(item: Pick<BasketItem, "tool" | "version" | "edition">): string {
+  const tool = item.tool.trim();
+  const version = trimmed(item.version);
+  const edition = trimmed(item.edition);
+  const base = version ? `${tool}@${version}` : `${tool}@latest`;
+  return edition ? `${base}（${edition}）` : base;
+}
+
+export function findItem(
+  basket: Basket,
+  item: Pick<BasketItem, "tool" | "version" | "edition">
+): BasketItem | undefined {
+  const key = basketKey(item);
+  return basket.items.find((entry) => basketKey(entry) === key);
+}
+
+function normalizeItem(item: BasketItem): BasketItem {
+  const sources = [...new Set(item.sources.map((source) => source.trim()).filter(Boolean))].sort();
+  return {
+    tool: item.tool.trim(),
+    version: trimmed(item.version),
+    edition: trimmed(item.edition),
+    scope: item.scope,
+    sources
+  };
+}
+
+/** 与 Rust 一致的排序：工具名不区分大小写，其次版本、发行版（按字节序，不用 locale）。 */
+function sortItems(items: BasketItem[]): BasketItem[] {
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...items].sort((a, b) => {
+    return (
+      compare(a.tool.toLowerCase(), b.tool.toLowerCase()) ||
+      compare(a.version ?? "", b.version ?? "") ||
+      compare(a.edition ?? "", b.edition ?? "")
+    );
+  });
+}
+
+export function addItem(basket: Basket, item: BasketItem): Basket {
+  const next = normalizeItem(item);
+  // 空工具名属于无效输入：Rust 侧会报错，这里直接忽略，不让错误数据进入界面。
+  if (!next.tool) return basket;
+
+  const key = basketKey(next);
+  const existing = basket.items.find((entry) => basketKey(entry) === key);
+  const items = existing
+    ? basket.items.map((entry) =>
+        basketKey(entry) === key
+          ? { ...entry, scope: next.scope, sources: [...new Set([...entry.sources, ...next.sources])].sort() }
+          : entry
+      )
+    : [...basket.items, next];
+
+  return { ...basket, items: sortItems(items) };
+}
+
+export function removeItem(basket: Basket, key: string): Basket {
+  return { ...basket, items: basket.items.filter((entry) => basketKey(entry) !== key) };
+}
+
+export function setItemScope(basket: Basket, key: string, scope: Scope): Basket {
+  return {
+    ...basket,
+    items: basket.items.map((entry) => (basketKey(entry) === key ? { ...entry, scope } : entry))
+  };
+}
+
+export function clearBasket(basket: Basket): Basket {
+  return { ...basket, items: [] };
+}
+
+/** 摘要：数量 + 范围分布；范围决定会不会写全局配置，必须一眼可见。 */
+export function basketSummary(basket: Basket): string {
+  if (basket.items.length === 0) return "还没有选择工具";
+  const global = basket.items.filter((item) => item.scope === "global").length;
+  const installOnly = basket.items.length - global;
+  return `${basket.items.length} 个工具 · ${global} 个写入全局配置 · ${installOnly} 个仅安装`;
+}
+
