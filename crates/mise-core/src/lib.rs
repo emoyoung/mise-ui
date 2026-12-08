@@ -12,10 +12,13 @@ mod model;
 mod parse;
 mod raw;
 
+pub mod basket;
+
 use std::fmt;
 
 use serde_json::Value;
 
+pub use basket::{Basket, BasketItem, Scope};
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,

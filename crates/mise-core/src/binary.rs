@@ -51,7 +51,11 @@ pub(crate) fn resolve_binary_from(
     find_on_path(path_value.as_deref(), pathext.as_deref(), "mise").ok_or(Error::MiseNotFound)
 }
 
-fn find_on_path(path_value: Option<&OsStr>, pathext: Option<&OsStr>, name: &str) -> Option<PathBuf> {
+fn find_on_path(
+    path_value: Option<&OsStr>,
+    pathext: Option<&OsStr>,
+    name: &str,
+) -> Option<PathBuf> {
     let path = path_value?;
     let extensions = extensions(pathext);
 
@@ -304,7 +308,13 @@ mod tests {
             "mise registry --json",
         );
 
-        assert!(matches!(result, Err(Error::Command { code: Some(101), .. })));
+        assert!(matches!(
+            result,
+            Err(Error::Command {
+                code: Some(101),
+                ..
+            })
+        ));
     }
 
     #[test]

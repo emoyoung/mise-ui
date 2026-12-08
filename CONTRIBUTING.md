@@ -68,6 +68,7 @@ pnpm tauri dev    # 桌面壳：调用真实 mise（需要 Rust 与 Windows 构�
 pnpm build        # TypeScript 检查 + 前端构建
 pnpm test:ui      # 前端纯逻辑测试（node:test，无需 DOM）
 pnpm test:core    # Rust 契约与解析测试（不依赖本机 mise）
+mise x rust -- cargo fmt --all -- --check   # 格式检查（CI 会跑）
 ```
 
 需要真实 mise 的验证（默认忽略，避免 CI 下载工具）：

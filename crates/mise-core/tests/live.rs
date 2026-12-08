@@ -20,7 +20,11 @@ fn detects_real_mise_installation() {
 
     assert!(!info.binary_path.is_empty());
     assert!(!info.version.is_empty());
-    assert!(info.version.contains("20"), "unexpected version: {}", info.version);
+    assert!(
+        info.version.contains("20"),
+        "unexpected version: {}",
+        info.version
+    );
 }
 
 #[test]
@@ -33,7 +37,11 @@ fn reads_real_installed_tools() {
         for version in &tool.versions {
             println!(
                 "  {:<24} {:<32} requested={:?} source={:?} active={}",
-                tool.name, version.version, version.requested_version, version.source, version.active
+                tool.name,
+                version.version,
+                version.requested_version,
+                version.source,
+                version.active
             );
         }
     }

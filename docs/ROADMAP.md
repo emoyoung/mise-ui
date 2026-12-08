@@ -48,7 +48,7 @@ Status: M0 收尾，M1 只读切片已跑通（待 CI 与前端测试）
 
 | ID | 任务 | 状态 | 验收 |
 | --- | --- | --- | --- |
-| M2-01 | 清单数据模型与持久化 | Not started | 工具+版本+发行版+范围；重启可恢复草稿 |
+| M2-01 | 清单数据模型与持久化 | In progress（模型与草稿文件完成；待命令层与 UI） | 工具+版本+发行版+范围；重启可恢复草稿 |
 | M2-02 | 工具详情/版本/发行版 | Not started | `ls-remote` 加载；JDK/Python 发行版可选；失败有重试 |
 | M2-03 | 预检分类 | Not started | reuse/new/upgrade 正确；发行版未知不误判 reuse |
 | M2-04 | 安装与全局写入 | Not started | `mise install` / `mise use --global` 成功；写入前展示范围 |

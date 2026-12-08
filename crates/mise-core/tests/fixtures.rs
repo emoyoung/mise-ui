@@ -128,7 +128,10 @@ fn outdated_fixture_treats_missing_bump_as_none() {
     let entries = contract::outdated(OUTDATED).expect("outdated fixture");
     assert_eq!(entries.len(), 2);
 
-    let pnpm = entries.iter().find(|tool| tool.name == "pnpm").expect("pnpm");
+    let pnpm = entries
+        .iter()
+        .find(|tool| tool.name == "pnpm")
+        .expect("pnpm");
     assert_eq!(pnpm.requested.as_deref(), Some("12"));
     assert_eq!(pnpm.current.as_deref(), Some("12.7.0"));
     assert_eq!(pnpm.latest.as_deref(), Some("12.27.0"));

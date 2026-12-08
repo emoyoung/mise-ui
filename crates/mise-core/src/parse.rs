@@ -9,7 +9,9 @@ use std::path::Path;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::model::{InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall};
+use crate::model::{
+    InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall,
+};
 use crate::raw::{RawOutdatedTool, RawRegistryTool, RawRemoteVersion, RawToolVersion};
 use crate::Error;
 
@@ -170,7 +172,10 @@ mod tests {
         assert_eq!(info.shims_dir.as_deref(), Some("C:\\data\\shims"));
         assert_eq!(info.shell.as_deref(), Some("(unknown)"));
         assert_eq!(info.config_files, vec!["C:\\Users\\dev\\mise.toml"]);
-        assert_eq!(info.ignored_config_files, vec!["C:\\Users\\dev\\other.toml"]);
+        assert_eq!(
+            info.ignored_config_files,
+            vec!["C:\\Users\\dev\\other.toml"]
+        );
         assert_eq!(info.warnings, vec!["mise shims are shadowed"]);
         assert_eq!(info.platform.as_deref(), Some("x86_64-pc-windows-msvc"));
         assert_eq!(info.install_method, InstallMethod::Winget);

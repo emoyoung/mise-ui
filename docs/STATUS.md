@@ -13,8 +13,9 @@ Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩
   - 工具：8 行「版本 / 配置请求 / 安装路径 / 来源 / 状态」，可按工具、版本、来源过滤。
   - 诊断：安装方式与理由、可执行文件、数据/配置/缓存/shims 目录、shell、配置文件、告警全文（默认折叠）。
 - 诊断页「检查更新」按用户点击调用 `mise outdated --json`，真实返回 2 项可升级（`github:can1357/oh-my-pi` 19.4.5→19.4.7、`pnpm` 12.7.0→12.27.0），不执行升级。
-- 契约层：`cargo test -p mise-core` 22 项全绿（13 单测 + 9 夹具）；真实环境测试 3 项全绿。
+- 契约层：`cargo test -p mise-core` 33 项全绿（24 单测 + 9 夹具）；真实环境测试 3 项全绿。
 - 前端逻辑测试：`pnpm test:ui` 7 项全绿（安装方式文案、shell 摘要、告警截断、工具扁平化、过滤）。
+- 清单核心（M2-01 部分）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
 - 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程。
 
@@ -28,11 +29,11 @@ Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩
 
 ## Next actions
 
-1. **M1-06** 推送后确认 `desktop (windows)` 作业与 `pnpm test:ui` 在 CI 上通过；据此关闭 M1-01/M1-06。
-2. **M0-05/M0-06** 产品负责人评审原型并签收 M0（可与 M1 并行）。
-3. **M2-01** 开始安装清单数据模型：tool + version + edition + scope，本地 JSON 草稿。
-4. 收紧 `tauri.conf.json` 的 CSP（当前 `null`），在引入任何外部资源前完成。
-5. **M2-02** 版本/发行版选择（`ls-remote` 按需加载）。
+1. **M2-01** 接入命令层与最小 UI：`load_basket` / `save_basket`（应用数据目录）、工具页「加入清单」、清单抽屉显示范围；验证重启后草稿恢复。
+2. **M1-06** 推送后确认 `desktop (windows)` 作业与 `pnpm test:ui` 在 CI 上通过；据此关闭 M1-01/M1-06。
+3. **M0-05/M0-06** 产品负责人评审原型并签收 M0（可与 M1 并行）。
+4. **M2-02** 版本/发行版选择（`ls-remote` 按需加载）。
+5. 收紧 `tauri.conf.json` 的 CSP（当前 `null`），在引入任何外部资源前完成。
 
 ## Verification
 
@@ -40,7 +41,7 @@ Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩
 
 ```text
 pnpm test:core   (mise x rust -- cargo test -p mise-core)
-→ 单测 13 passed；夹具 9 passed；0 failed
+→ 单测 24 passed；夹具 9 passed；0 failed
 
 pnpm test:live   (--test live -- --ignored)
 → 3 passed
@@ -122,7 +123,7 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 | M1-04 | 只读概览/工具页 | Done |
 | M1-05 | 诊断/更新检查 | Done |
 | M1-06 | 测试与 CI | In progress（Rust 测试 + 前端逻辑测试完成；Windows 作业未实跑） |
-| M2-01 | 清单数据模型与持久化 | Not started |
+| M2-01 | 清单数据模型与持久化 | In progress（模型与草稿读写完成；待命令层与 UI） |
 | M2-02 | 工具详情/版本/发行版 | Not started |
 | M2-03 | 预检分类 | Not started |
 | M2-04 | 安装与全局写入 | Not started |
@@ -150,6 +151,7 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 
 ## Session log
 
+- **2026-12-08** — M2-01 核心：`Basket`/`BasketItem`/`Scope` 与草稿读写（判重键 tool+version+edition、来源合并、原子写入、损坏报错、读取归一），新增 11 项测试使核心 33 项全绿；写入 ADR-0012。
 - **2026-12-08** — M1-06 前端逻辑测试：抽出 `viewModel.ts`（安装方式文案、shell 摘要、告警截断、工具扁平化/过滤），用 Node 内置 `node:test` + `--experimental-strip-types` 跑 7 项测试，CI web 作业加入 `pnpm test:ui`；重构后重跑 CDP 三页回归通过。
 - **2026-12-08** — 按类型拆分 5 个提交：契约修复、只读页、图标、验收脚本与 CI、状态文档。
 - **2026-12-08** — M1 只读切片落地：契约按 raw/model 分层修复 snake_case 漏解析（22 项测试全绿）；补图标后 `cargo check` 通过；新增工具页与诊断页（含折叠告警、只读更新检查）；CDP 实测三页真实数据、控制台 0 错误；新增 `tools/check-desktop.mjs` 与 Windows CI 作业。
@@ -162,8 +164,8 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 ## Handoff
 
 ```text
-Last verified: cargo test 22 pass + live 3 pass; pnpm build pass; docs check ok (14); tauri dev renders 3 pages; check-desktop ok, 0 console errors (2026-12-08)
-Next: push and confirm desktop (windows) CI job; then M1-06 frontend tests; M2-01 install basket model
+Last verified: cargo test 33 pass (24 unit + 9 fixture) + live 3 pass; pnpm test:ui 7 pass; pnpm build pass; docs check ok (14); tauri dev renders 3 pages; check-desktop ok (2026-12-08)
+Next: wire load_basket/save_basket + minimal basket UI (M2-01), then confirm CI jobs (M1-06)
 Blocked by: none technical; M0-06 owner review; CI evidence pending
-Read first: docs/STATUS.md, docs/ROADMAP.md, docs/ARCHITECTURE.md, docs/DECISIONS.md (ADR-0010/0011)
+Read first: docs/STATUS.md, docs/ROADMAP.md, docs/DECISIONS.md (ADR-0004/0005/0010/0011/0012)
 ```

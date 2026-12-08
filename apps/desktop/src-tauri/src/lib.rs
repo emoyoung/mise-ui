@@ -18,7 +18,11 @@ fn check_outdated() -> Result<Vec<mise_core::OutdatedTool>, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![detect_mise, list_tools, check_outdated])
+        .invoke_handler(tauri::generate_handler![
+            detect_mise,
+            list_tools,
+            check_outdated
+        ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");
 }
