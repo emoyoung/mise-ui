@@ -296,7 +296,32 @@ plan_install(item)                    install_item(item, confirmed)
 - **装后刷新**：界面重新 `detect_mise` + `list_tools`，徽标从「新装/升级」变「复用」才算闭环。
 - 批量安装、进度事件、取消（`taskkill /T /F` 或进程组信号）不在本阶段。
 
-当前阶段边界：清单保存 `tool + version + edition + scope + sources`，版本/发行版选择已接入（M2-02），预检已接入（M2-03：只读快照、四态分类），单项安装与全局写入已接入（M2-04 阶段 A）；界面上的「统一安装」仍为禁用占位，归 M2-05。
+## 批量安装与进度（M2-05）
+
+「统一安装」= 逐项复用 M2-04 的计划，串行执行，事件推送（ADR-0019）：
+
+```text
+plan_batch(items)            start_batch(items, confirmed)          cancel_batch()
+  读 doctor + ls（只读）        读快照 → 逐项 InstallPlan             runner.cancel()
+  → BatchPlan                  → 线程串行执行                       → 置位 + taskkill /T /F
+     plans / summary            → 逐行读 stdout+stderr                （终止进程树）
+     downloads / 需确认数        → emit install://batch
+     config_writes                 started / line / finished / done
+```
+
+事件 → 界面状态由前端纯函数 `applyBatchEvent` 完成（可单测），阶段固定：`started` → `line*` → `finished`，整批以 `done` 结束；无法开始时只发 `failed`。
+
+约束：
+
+- **串行**：一次一个 `mise` 进程；并行属未来实验项，默认关闭。
+- **取消不是失败**：当前项 `cancelled`、剩余项 `skipped`；`failed` 只统计非零退出（ADR-0019）。
+- **进程树**：Windows `taskkill /T /F /PID`；只杀父进程会留下下载孤儿（实测）。
+- **输出上限**：单行 ≤ 2000 字符、按 `\r` 拆行、每流尾 60 行；前端日志环 300 行。
+- **一批一锁**：`BatchRunner` 互斥，避免两个 mise 同时写配置。
+- **需确认整批确认**：批内含 `verify` 项时，整批必须显式确认。
+- **远端查询超时**：`ls-remote` 30s 上限，超时终止并报 `Error::Timeout`；界面取消入口尚未提供。
+
+当前阶段边界：M2-01~M2-05 已接入（清单、版本/发行版、预检、单项安装、批量安装与取消）；首启真实流程（M2-06）与 CSP 收紧仍未开始。
 
 ## 安全模型
 
