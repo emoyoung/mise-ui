@@ -90,6 +90,51 @@ export interface BasketFailure {
   message: string;
 }
 
+/**
+ * 预检结论。`verify` = 离线无法给出确定答案（发行版对不上、目标版本回退、未指定版本），
+ * 必须由用户确认，不能塞进 `new`/`upgrade` 里假装确定（ADR-0017）。
+ */
+export type PreflightKind = "reuse" | "new" | "upgrade" | "verify";
+
+export type PreflightReason =
+  | "alreadyInstalled"
+  | "toolNotInstalled"
+  | "presentButNotDownloaded"
+  | "otherVersionInstalled"
+  | "versionRegression"
+  | "editionDiffers"
+  | "editionUnknown"
+  | "versionUnspecified";
+
+/** 单个清单项的预检结果；`relatedVersion` 是与判定直接相关的已装版本。 */
+export interface PreflightItem {
+  tool: string;
+  version: string | null;
+  edition: string | null;
+  scope: Scope;
+  kind: PreflightKind;
+  reason: PreflightReason;
+  installedVersions: string[];
+  relatedVersion: string | null;
+  /** 仅供展示的命令文本；执行属于 M2-04，界面不执行任何 mise 命令。 */
+  command: string;
+}
+
+export interface PreflightSummary {
+  total: number;
+  reuse: number;
+  new: number;
+  upgrade: number;
+  verify: number;
+  /** 会写入全局配置的项数（`scope = global`）。 */
+  configWrites: number;
+}
+
+export interface PreflightReport {
+  items: PreflightItem[];
+  summary: PreflightSummary;
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -126,6 +171,16 @@ export async function loadBasket(): Promise<BasketDraft> {
 /** 保存清单草稿（原子写入），返回磁盘上归一后的结果。 */
 export async function saveBasket(basket: Basket): Promise<BasketDraft> {
   return invoke<BasketDraft>("save_basket", { basket });
+}
+
+/**
+ * 预检（只读、离线）：把清单与工具快照交给核心层分类，返回复用 / 新装 / 升级 / 需确认。
+ *
+ * 快照用已加载的 `mise ls` 结果显式传入，命令本身不调用任何 mise 子命令，
+ * 因此不会触发网络请求，也不写配置（ADR-0017）。
+ */
+export async function preflightBasket(basket: Basket, tools: ToolInstall[]): Promise<PreflightReport> {
+  return invoke<PreflightReport>("preflight_basket", { basket, tools });
 }
 
 export function errorText(error: unknown): string {

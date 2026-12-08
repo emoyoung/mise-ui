@@ -39,6 +39,22 @@ pub fn from_version(version: &str) -> Option<String> {
     Some(taken.join("-"))
 }
 
+/// 版本字符串里「版本号」部分的起点，即去掉发行版前缀后的剩余部分。
+///
+/// 预检需要比较版本高低（`25.0.4+101.0.LTS` 与 `graalvm-community-17.0.7` 的核心都是数字段），
+/// 但发行版前缀本身也含数字（`pypy3.7-7.3.4`），不能直接对整串取数字。这里复用与
+/// [`from_version`] 相同的分段规则，保证「发行版」与「版本号」的切分只有一套事实。
+pub fn version_part(version: &str) -> &str {
+    let mut offset = 0;
+    for segment in version.split('-') {
+        if segment.is_empty() || starts_like_version(segment) {
+            break;
+        }
+        offset += segment.len() + 1;
+    }
+    version.get(offset..).unwrap_or("")
+}
+
 /// 段落是否像版本号：数字开头，或 `v` / `V` 紧跟数字（`v1.2.3`）。
 fn starts_like_version(segment: &str) -> bool {
     let mut chars = segment.chars();
@@ -55,7 +71,7 @@ fn starts_like_version(segment: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::from_version;
+    use super::{from_version, version_part};
 
     #[test]
     fn reads_common_edition_prefixes() {
@@ -98,5 +114,20 @@ mod tests {
         assert_eq!(from_version("1.0.0-beta.2"), None);
         assert_eq!(from_version("v1.2.3-rc1"), None);
         assert_eq!(from_version("V2.0.0-alpha"), None);
+    }
+
+    /// `version_part` 必须与发行版解析同源：前缀切掉之后剩下的才是版本号。
+    #[test]
+    fn version_part_drops_the_edition_prefix() {
+        assert_eq!(version_part("temurin-21.0.1+12"), "21.0.1+12");
+        assert_eq!(version_part("pypy3.7-7.3.4"), "7.3.4");
+        assert_eq!(
+            version_part("graalvm-community-innovation-25.0.3"),
+            "25.0.3"
+        );
+        assert_eq!(version_part("24.21.0"), "24.21.0");
+        assert_eq!(version_part("20.11.0-rc1"), "20.11.0-rc1");
+        // 纯单词型版本没有版本段，剩余为空，交给调用方降级处理。
+        assert_eq!(version_part("nightly"), "");
     }
 }

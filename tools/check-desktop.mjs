@@ -9,8 +9,8 @@
 //   node tools/check-desktop.mjs [--port 9223] [--out docs/design] [--keep-basket] [--expect-item <spec>]
 //
 // 检查内容：概览/工具/诊断三页的真实文案、工具表 7 列与安装路径、更新检查可完成、
-// 安装清单（加入 / 范围切换 / 刷新后仍在 / 移除），以及控制台 0 错误。
-// 失败时退出码为 1。
+// 安装清单（加入 / 范围切换 / 刷新后仍在 / 移除）、预检分类（复用 / 新装 / 升级 / 需确认），
+// 以及控制台 0 错误。失败时退出码为 1。
 //
 // 清单草稿会被真实写入应用数据目录；默认在检查结束后清空，
 // `--keep-basket` 保留草稿（用于重启应用后配合 `--expect-item` 验证恢复）。
@@ -146,9 +146,15 @@ async function main() {
     [...document.querySelectorAll('[data-basket-item]')].map((node) => ({
       spec: node.getAttribute('data-basket-spec'),
       scope: node.querySelector('[data-basket-scope].on')?.getAttribute('data-basket-scope') ?? null,
-      note: node.querySelector('.basket-note')?.innerText ?? ''
+      note: node.querySelector('.basket-note')?.innerText ?? '',
+      preflight: node.querySelector('[data-basket-preflight]')?.getAttribute('data-basket-preflight') ?? null,
+      preflightNote: node.querySelector('.basket-preflight-note')?.innerText ?? '',
+      command: node.querySelector('.basket-command')?.innerText ?? ''
     }))
   `);
+
+  const preflightSummaryText = () =>
+    evaluate("document.querySelector('[data-preflight-summary]')?.innerText.trim() ?? ''");
 
   const basketLabel = () => evaluate(`
     document.querySelector('.topbar [data-basket-open]')?.innerText.trim() ?? ''
@@ -347,6 +353,26 @@ async function main() {
       "无法关闭工具详情抽屉"
     );
     await waitFor("!document.querySelector('[data-load-remote]')", "工具详情关闭", 15_000);
+
+    // 预检（M2-03）：远端版本没有下载到本机，绝不能判成「复用」。
+    if (detailSpec) {
+      check(await openBasket(), "未找到顶栏「安装清单」按钮");
+      await waitFor("!!document.querySelector('[data-basket-preflight]')", "清单项预检结果", 15_000);
+      const preflighted = (await drawerItems()) ?? [];
+      const entry = preflighted.find((item) => item.spec?.startsWith(detailSpec));
+      check(Boolean(entry), `清单里找不到刚加入的 ${detailSpec}：${JSON.stringify(preflighted)}`);
+      check(Boolean(entry?.preflight), "清单项没有预检徽标");
+      check(
+        entry?.preflight !== "reuse",
+        `未安装的 ${detailSpec} 被判为复用（预检必须区分下载与复用）`
+      );
+      check(
+        /mise (use --global|install) /.test(entry?.command ?? ""),
+        `预检命令预览不符：${entry?.command}`
+      );
+      check(await closeBasket(), "无法关闭清单抽屉");
+      console.log(`preflight(remote): ${entry?.preflight} | ${entry?.command} | ${entry?.spec}`);
+    }
   }
 
   // 失败路径：命令必须把 mise 的原因原样回传，界面才有「重试」可点，而不是静默空列表。
@@ -374,12 +400,19 @@ async function main() {
     // 重启后的恢复验证：只读断言，不改动草稿。
     check(await openBasket(), "未找到顶栏「安装清单」按钮");
     await waitFor("!!document.querySelector('[data-basket-item]')", "重启后的清单项", 15_000);
+    await waitFor("!!document.querySelector('[data-basket-preflight]')", "重启后的预检结果", 15_000);
     const items = (await drawerItems()) ?? [];
     const found = items.find((entry) => entry.spec === EXPECT_ITEM);
     check(Boolean(found), `重启后清单缺少 ${EXPECT_ITEM}：${JSON.stringify(items)}`);
     if (found) {
       check(found.scope === "installOnly", `重启后范围应为 installOnly，实际 ${found.scope}`);
       check(/不修改任何配置文件/.test(found.note), "重启后范围说明未保留");
+      // 预检也必须跟着恢复的草稿重新算：范围是「仅安装」，命令不能写配置。
+      check(found.preflight === "reuse", `重启后预检应为复用，实际 ${found.preflight}`);
+      check(
+        found.command.startsWith("mise install "),
+        `重启后命令预览不符：${found.command}`
+      );
     }
     shots.push(await screenshot("app-basket-restart.png"));
     check(await closeBasket(), "无法关闭清单抽屉");
@@ -412,11 +445,32 @@ async function main() {
 
       check(await openBasket(), "未找到顶栏「安装清单」按钮");
       await waitFor("!!document.querySelector('[data-basket-item]')", "清单项", 15_000);
+      // 预检是异步计算的（命令只读、离线），等结果出现再读徽标。
+      await waitFor("!!document.querySelector('[data-basket-preflight]')", "清单项预检结果", 15_000);
       const added = (await drawerItems()) ?? [];
       check(added.length === 1, `清单应只有 1 项，实际 ${added.length}`);
       check(added[0]?.spec === addSpec, `清单项应为 ${addSpec}，实际 ${added[0]?.spec}`);
       check(added[0]?.scope === "global", `默认范围应为 global，实际 ${added[0]?.scope}`);
       check(/写入全局配置/.test(added[0]?.note ?? ""), "全局范围说明未展示配置影响");
+
+      // 预检（M2-03）：工具页的版本都已安装 → 必须是「复用」，并给出可审阅的命令。
+      check(
+        added[0]?.preflight === "reuse",
+        `已安装版本应判为复用，实际 ${added[0]?.preflight}`
+      );
+      check(
+        /已安装该版本/.test(added[0]?.preflightNote ?? ""),
+        `复用说明缺失：${added[0]?.preflightNote}`
+      );
+      check(
+        added[0]?.command === `mise use --global ${addSpec}`,
+        `全局范围的命令预览不符：${added[0]?.command}`
+      );
+      const summaryText = await preflightSummaryText();
+      check(/共 1 项/.test(summaryText), `预检汇总未显示项数：${summaryText}`);
+      check(/复用 1/.test(summaryText), `预检汇总未统计复用：${summaryText}`);
+      check(/写入全局配置 1 项/.test(summaryText), `预检汇总未统计配置写入：${summaryText}`);
+      console.log(`preflight(installed): ${added[0]?.preflight} | ${added[0]?.command} | ${summaryText}`);
 
       const draftPath = await evaluate("document.querySelector('.basket-path')?.innerText ?? ''");
       check(/basket\.json/.test(draftPath), `未展示草稿位置：${draftPath}`);
@@ -442,6 +496,17 @@ async function main() {
       );
       const switched = (await drawerItems()) ?? [];
       check(/不修改任何配置文件/.test(switched[0]?.note ?? ""), "切换范围后说明未更新");
+      // 范围不是装饰：换成「仅安装」后，预检给出的命令必须变成 mise install。
+      await waitFor(
+        "document.querySelector('.basket-command')?.innerText.startsWith('mise install ')",
+        "仅安装范围的命令预览更新",
+        15_000
+      );
+      check(
+        /不写配置|仅安装/.test((await drawerItems())?.[0]?.preflightNote ?? "") ||
+          (await preflightSummaryText()).includes("写入全局配置 0 项"),
+        "仅安装范围下预检仍未反映「不写配置」"
+      );
 
       // 刷新页面：草稿必须从磁盘恢复，而不是依赖内存状态。
       await send("Page.reload");

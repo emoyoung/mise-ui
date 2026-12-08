@@ -101,6 +101,18 @@ fn save_basket(app: AppHandle, basket: mise_core::Basket) -> Result<BasketDraft,
     })
 }
 
+/// 预检：把清单项与本机 `mise ls` 快照对照，算出复用 / 新装 / 升级 / 需确认。
+///
+/// M2-03 的边界是**只计算与展示**：本命令不调用任何 mise 子命令（快照由前端把启动或
+/// 上次「重新检测」读到的工具列表传入），不联网，也不写任何文件（ADR-0017）。
+#[tauri::command]
+fn preflight_basket(
+    basket: mise_core::Basket,
+    tools: Vec<mise_core::ToolInstall>,
+) -> mise_core::PreflightReport {
+    mise_core::preflight::classify(&basket, &tools)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -110,7 +122,8 @@ pub fn run() {
             list_remote_versions,
             check_outdated,
             load_basket,
-            save_basket
+            save_basket,
+            preflight_basket
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

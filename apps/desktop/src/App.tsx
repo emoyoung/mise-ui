@@ -9,18 +9,23 @@ import {
   listRemoteVersions,
   listTools,
   loadBasket,
+  preflightBasket,
   saveBasket,
   type Basket,
   type BasketItem,
   type MiseInfo,
   type OutdatedTool,
+  type PreflightReport,
   type RemoteVersion,
   type Scope,
   type ToolInstall
 } from "./api";
 import {
   EMPTY_BASKET,
+  EMPTY_PREFLIGHT,
   METHOD_LABEL,
+  PREFLIGHT_LABEL,
+  PREFLIGHT_TONE,
   SCOPES,
   SCOPE_LABEL,
   addItem,
@@ -35,6 +40,9 @@ import {
   itemSpec,
   methodNote,
   needsEditionChoice,
+  preflightIndex,
+  preflightNote,
+  preflightSummary,
   removeItem,
   scopeNote,
   setItemScope,
@@ -62,6 +70,16 @@ type BasketState =
   | { status: "loading" }
   | { status: "ready"; path: string; basket: Basket }
   | { status: "blocked"; path: string; kind: string; message: string };
+
+/**
+ * 预检状态。分类在 Rust 侧完成（只读、离线），这里只保留结果；
+ * 重新计算时保留上一份结果，避免徽标闪成占位。
+ */
+type PreflightState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; report: PreflightReport };
 
 const VIEW_META: Record<View, { label: string; title: string; lead: string; badge: string }> = {
   overview: {
@@ -92,6 +110,7 @@ export default function App() {
   const [basketOpen, setBasketOpen] = useState(false);
   const [basketNotice, setBasketNotice] = useState<string | null>(null);
   const [basketSaving, setBasketSaving] = useState(false);
+  const [preflight, setPreflight] = useState<PreflightState>({ status: "idle" });
   // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
   const saveChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -148,6 +167,33 @@ export default function App() {
   useEffect(() => {
     void readBasket();
   }, [readBasket]);
+
+  // 预检：清单或 `mise ls` 快照变化后重新计算。命令只接收已有快照，
+  // 不调用任何 mise 子命令，因此不会联网也不会写配置（ADR-0017）。
+  useEffect(() => {
+    if (state.status !== "ready" || basket.status !== "ready") {
+      setPreflight({ status: "idle" });
+      return;
+    }
+    if (basket.basket.items.length === 0) {
+      setPreflight({ status: "ready", report: EMPTY_PREFLIGHT });
+      return;
+    }
+
+    let cancelled = false;
+    setPreflight((current) => (current.status === "ready" ? current : { status: "loading" }));
+    preflightBasket(basket.basket, state.tools)
+      .then((report) => {
+        if (!cancelled) setPreflight({ status: "ready", report });
+      })
+      .catch((error) => {
+        if (!cancelled) setPreflight({ status: "error", message: errorText(error) });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [basket, state]);
 
   useEffect(() => {
     if (!basketOpen) return;
@@ -294,6 +340,7 @@ export default function App() {
 
       <BasketDrawer
         state={basket}
+        preflight={preflight}
         open={basketOpen}
         configDir={state.status === "ready" ? state.info.configDir : null}
         notice={basketNotice}
@@ -827,7 +874,7 @@ function ToolDetailDrawer({
         </div>
 
         <div className="drawer-foot">
-          <span className="muted">加入清单只记录选择，不执行安装；预检与安装属于 M2-03 / M2-04。</span>
+          <span className="muted">加入清单只记录选择，不执行安装；清单里的复用 / 新装 / 升级由预检算出，执行属于 M2-04。</span>
         </div>
       </aside>
     </div>
@@ -836,6 +883,7 @@ function ToolDetailDrawer({
 
 function BasketDrawer({
   state,
+  preflight,
   open,
   configDir,
   notice,
@@ -847,6 +895,7 @@ function BasketDrawer({
   onBrowseTools
 }: {
   state: BasketState;
+  preflight: PreflightState;
   open: boolean;
   configDir: string | null;
   notice: string | null;
@@ -858,6 +907,10 @@ function BasketDrawer({
   onBrowseTools: () => void;
 }) {
   if (!open) return null;
+
+  const report = preflight.status === "ready" ? preflight.report : EMPTY_PREFLIGHT;
+  const byKey = preflightIndex(report);
+  const hasItems = state.status === "ready" && state.basket.items.length > 0;
 
   return (
     <div
@@ -913,11 +966,24 @@ function BasketDrawer({
             </div>
           )}
 
-          {state.status === "ready" && state.basket.items.length > 0 && (
+          {hasItems && preflight.status === "ready" && (
+            <p className="basket-preflight-summary" data-preflight-summary>
+              {preflightSummary(report)}
+            </p>
+          )}
+          {hasItems && preflight.status === "error" && (
+            <p className="error-text">预检失败：{preflight.message}</p>
+          )}
+          {hasItems && preflight.status !== "ready" && preflight.status !== "error" && (
+            <p className="muted note-line">正在计算预检…</p>
+          )}
+
+          {hasItems && state.status === "ready" && (
             <div className="basket-list">
               {state.basket.items.map((item) => {
                 const key = basketKey(item);
                 const spec = itemSpec(item);
+                const pre = byKey.get(key);
                 return (
                   <div className="basket-item" key={key} data-basket-item={key} data-basket-spec={spec}>
                     <div className="basket-item-main">
@@ -937,6 +1003,15 @@ function BasketDrawer({
                         ))}
                       </div>
                       <p className="basket-note">{scopeNote(item.scope, configDir)}</p>
+                      {pre && (
+                        <div className="basket-preflight" data-basket-preflight={pre.kind}>
+                          <div className="basket-preflight-head">
+                            <span className={`pill ${PREFLIGHT_TONE[pre.kind]}`}>{PREFLIGHT_LABEL[pre.kind]}</span>
+                            <code className="basket-command">{pre.command}</code>
+                          </div>
+                          <p className="basket-preflight-note">{preflightNote(pre)}</p>
+                        </div>
+                      )}
                     </div>
                     <button
                       className="icon-btn basket-remove"
@@ -950,7 +1025,7 @@ function BasketDrawer({
                 );
               })}
               <p className="muted note-line">
-                版本与发行版选择（M2-02）、预检分类（M2-03）尚未接入；当前每项按已安装版本记录。
+                预检依据应用启动或上次「重新检测」时的 mise ls 快照，只计算不执行；安装执行属于 M2-04。
               </p>
             </div>
           )}
@@ -964,7 +1039,7 @@ function BasketDrawer({
 
         <div className="drawer-foot basket-foot">
           <span className="basket-summary">
-            {saving ? "正在保存草稿…" : "预检与安装尚未接入（M2-03 / M2-04）；清单只保存选择，不执行任何 mise 命令。"}
+            {saving ? "正在保存草稿…" : "预检只读、不执行任何 mise 命令；执行安装属于 M2-04。"}
           </span>
           <button className="btn primary" disabled>统一安装 · M2-04</button>
         </div>

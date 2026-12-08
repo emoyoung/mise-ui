@@ -5,6 +5,7 @@
 //! 这些测试锁定两件事：字段命名与可选性（snake_case 输入），以及未知字段的容错。
 
 use mise_core::contract;
+use mise_core::{Basket, BasketItem, PreflightKind, PreflightReason, Scope};
 
 const LS: &str = include_str!("fixtures/ls.json");
 const DOCTOR: &str = include_str!("fixtures/doctor.json");
@@ -148,4 +149,67 @@ fn models_serialize_to_camel_case_for_the_frontend() {
     assert!(version.get("requestedVersion").is_some());
     assert!(version.get("installPath").is_some());
     assert!(version.get("requested_version").is_none());
+}
+
+/// 预检直接吃真实 `mise ls` 快照：已装版本必须判为复用，未装版本不能冒充。
+#[test]
+fn preflight_classifies_the_real_ls_snapshot() {
+    let tools = contract::tools(LS).expect("ls fixture should parse");
+
+    let basket = Basket {
+        schema_version: 1,
+        items: vec![
+            basket_item("node", Some("24.21.0"), None, Scope::Global),
+            basket_item("node", Some("24.30.0"), None, Scope::Global),
+            basket_item(
+                "java",
+                Some("temurin-17.0.20+101"),
+                Some("temurin"),
+                Scope::InstallOnly,
+            ),
+            basket_item("python", Some("3.13.0"), None, Scope::InstallOnly),
+        ],
+    };
+
+    let report = mise_core::preflight::classify(&basket, &tools);
+    assert_eq!(report.items.len(), 4);
+
+    let node_current = &report.items[0];
+    assert_eq!(node_current.kind, PreflightKind::Reuse);
+    assert_eq!(node_current.reason, PreflightReason::AlreadyInstalled);
+    assert_eq!(node_current.command, "mise use --global node@24.21.0");
+
+    let node_newer = &report.items[1];
+    assert_eq!(node_newer.kind, PreflightKind::Upgrade);
+    assert_eq!(node_newer.related_version.as_deref(), Some("24.21.0"));
+
+    // 发行版写明且已装 → 复用；范围是「仅安装」，命令不能写配置。
+    let java = &report.items[2];
+    assert_eq!(java.kind, PreflightKind::Reuse);
+    assert_eq!(java.command, "mise install java@temurin-17.0.20+101");
+
+    // 夹具里没有 python → 新装。
+    let python = &report.items[3];
+    assert_eq!(python.kind, PreflightKind::New);
+    assert_eq!(python.reason, PreflightReason::ToolNotInstalled);
+
+    assert_eq!(report.summary.reuse, 2);
+    assert_eq!(report.summary.new, 1);
+    assert_eq!(report.summary.upgrade, 1);
+    assert_eq!(report.summary.config_writes, 2);
+}
+
+fn basket_item(
+    tool: &str,
+    version: Option<&str>,
+    edition: Option<&str>,
+    scope: Scope,
+) -> BasketItem {
+    BasketItem {
+        tool: tool.to_string(),
+        version: version.map(str::to_string),
+        edition: edition.map(str::to_string),
+        scope,
+        sources: vec!["tools".to_string()],
+    }
 }
