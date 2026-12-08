@@ -689,6 +689,152 @@ async function main() {
   );
   shots.push(await screenshot("app-presets.png"));
 
+  // 组合详情（M3-03）：默认全选、可逐项取消、只剩一项仍可加入。
+  // 只读断言：不点「加入清单」，避免改动草稿破坏后面的 --keep-basket 语义。
+  check(
+    await evaluate(`
+      (() => {
+        const button = document.querySelector('[data-preset-open="java-backend"]');
+        if (!button) return false;
+        button.click();
+        return true;
+      })()
+    `),
+    "未找到 Java 组合的「详情」按钮"
+  );
+  await waitFor("!!document.querySelector('[data-preset-detail]')", "组合详情抽屉");
+  const defaultSelection = await evaluate(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected') ?? ''"
+  );
+  check(/^\d+\/\d+$/.test(defaultSelection), `详情默认选中格式异常：${defaultSelection}`);
+  const [defaultPicked, defaultTotal] = defaultSelection.split("/").map(Number);
+  check(defaultPicked === defaultTotal && defaultTotal >= 2, `详情默认应全选，实际 ${defaultSelection}`);
+
+  const uncheckAllButOne = await evaluate(`
+    (() => {
+      const boxes = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .filter((box) => !box.disabled);
+      if (boxes.length < 2) return -1;
+      for (const box of boxes.slice(1)) {
+        if (box.checked) box.click();
+      }
+      return boxes.length;
+    })()
+  `);
+  check(uncheckAllButOne > 1, `详情里可取消的项不足：${uncheckAllButOne}`);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.split('/')[0] === '1'",
+    "取消到只剩一项"
+  );
+  const singleEnabled = await evaluate(
+    "!document.querySelector('[data-preset-add-selected]')?.disabled"
+  );
+  check(singleEnabled, "只剩一项时「加入清单」应当可用（只选一项也能加入）");
+
+  await evaluate(`
+    (() => {
+      const box = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .find((item) => !item.disabled && item.checked);
+      box?.click();
+      return true;
+    })()
+  `);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.startsWith('0/')",
+    "取消全部选中"
+  );
+  const zeroDisabled = await evaluate(
+    "!!document.querySelector('[data-preset-add-selected]')?.disabled"
+  );
+  check(zeroDisabled, "一项都没选时「加入清单」应当禁用");
+  check(
+    /至少选一项/.test(await evaluate("document.querySelector('.drawer-body')?.innerText ?? ''")),
+    "未选中时缺少「至少选一项」提示"
+  );
+
+  await evaluate(`
+    (() => {
+      document.querySelector('[data-preset-detail] [aria-label="关闭组合详情"]')?.click();
+      return true;
+    })()
+  `);
+  await waitFor("!document.querySelector('[data-preset-detail]')", "组合详情关闭");
+
+  // 端到端：从组合详情加入 1 项 → 清单 +1 → 从清单移除 → 回到原状（M3-04）。
+  // 放在这里而不是前面，是为了不改动 --keep-basket 依赖的那份草稿状态。
+  const readCount = () =>
+    evaluate(`
+      (() => {
+        const text = document.querySelector('.topbar [data-basket-open]')?.textContent ?? '';
+        const matched = /(\\d+)/.exec(text);
+        return matched ? Number(matched[1]) : -1;
+      })()
+    `);
+
+  // 先等清单数量真正可见，再取基线；否则可能读到「安装清单」这种还没有数字的中间态。
+  await waitFor(
+    `/(\\d+)/.test(document.querySelector('.topbar [data-basket-open]')?.textContent ?? '')`,
+    "清单数量可见"
+  );
+  const before = await readCount();
+
+  await evaluate(`
+    (() => {
+      document.querySelector('[data-preset-open="java-backend"]')?.click();
+      return true;
+    })()
+  `);
+  await waitFor("!!document.querySelector('[data-preset-detail]')", "组合详情（加入用）");
+  await evaluate(`
+    (() => {
+      const boxes = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .filter((box) => !box.disabled && box.checked);
+      for (const box of boxes.slice(1)) box.click();
+      return true;
+    })()
+  `);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.startsWith('1/')",
+    "只保留一项"
+  );
+  await evaluate(`
+    (() => {
+      document.querySelector('[data-preset-add-selected]')?.click();
+      return true;
+    })()
+  `);
+  await waitFor("!document.querySelector('[data-preset-detail]')", "加入后详情关闭");
+  const addedText = await evaluate(
+    "document.querySelector('[data-preset-added]')?.textContent ?? ''"
+  );
+  const afterAdd = await readCount();
+  check(
+    afterAdd === before + 1,
+    `组合加入后清单应从 ${before} 变为 ${before + 1}，实际 ${afterAdd}；提示：${addedText}`
+  );
+  check(/加入 1 项/.test(addedText), `加入提示不正确：${addedText}`);
+  check(/不会自动安装/.test(addedText), "加入提示必须说明不会自动安装");
+
+  await openBasket();
+  await waitFor("!!document.querySelector('[data-basket-item]')", "清单抽屉里的项");
+  const removed = await evaluate(`
+    (() => {
+      const row = [...document.querySelectorAll('[data-basket-item]')]
+        .find((item) => (item.getAttribute('data-basket-spec') ?? '').startsWith('java'));
+      const button = row?.querySelector('[data-basket-remove]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()
+  `);
+  check(removed, "未找到刚加入的 java 项，无法验证移除");
+  const afterRemove = await readCount();
+  check(
+    afterRemove === before,
+    `移除后清单应回到 ${before}，实际 ${afterRemove}`
+  );
+  check(await closeBasket(), "无法关闭清单抽屉（M3-04 校验后）");
+
   // 诊断页
   check(await clickNav("诊断"), "未找到「诊断」导航项");
   await waitFor("document.body.innerText.includes('诊断与环境')", "诊断页");

@@ -40,6 +40,7 @@ import {
   SCOPES,
   SCOPE_LABEL,
   addItem,
+  addItems,
   applyBatchEvent,
   batchConfirmNote,
   batchPlanNote,
@@ -85,6 +86,7 @@ import {
   presetIssueNote,
   presetIssuesHeadline,
   presetItemNote,
+  presetSelectionNote,
   platformFamily,
   preflightIndex,
   preflightNote,
@@ -98,6 +100,8 @@ import {
   registrySummary,
   removeItem,
   scopeNote,
+  sourceLabel,
+  sourcesNote,
   setItemScope,
   SHELL_EVIDENCE_KIND_LABEL,
   SHELL_MODE_LABEL,
@@ -1439,4 +1443,49 @@ test("debug override is called out so a missing mise is not read as a failed ins
     lifecycleDebugNote(lifecyclePlanOf({ debugOverride: true })) ?? "",
     /MISE_UI_MISE_BIN/
   );
+});
+
+test("详情抽屉的选中摘要：删到一项仍说明可以加入", () => {
+  assert.match(presetSelectionNote(2, 3), /已选 2 \/ 3 项/);
+  assert.match(presetSelectionNote(1, 3), /只选一项也能加入清单/);
+  assert.match(presetSelectionNote(0, 3), /至少选一项/);
+  assert.equal(presetSelectionNote(0, 0), "这个组合没有可加入的项。");
+});
+
+// ---- 批量加入与来源（M3-04） ----
+
+test("批量加入走同一套判重：同键合并来源，不重复建项", () => {
+  const base: Basket = { schemaVersion: 1, items: [] };
+  const one = addItems(base, [
+    { tool: "node", version: "24.21.0", edition: null, scope: "global", sources: ["preset:web-frontend"] },
+    { tool: "pnpm", version: "12.27.0", edition: null, scope: "global", sources: ["preset:web-frontend"] }
+  ]);
+  assert.equal(one.items.length, 2);
+
+  const again = addItems(one, [
+    { tool: "node", version: "24.21.0", edition: null, scope: "installOnly", sources: ["preset:web-runtime"] }
+  ]);
+  assert.equal(again.items.length, 2, "同工具同版本同发行版不应新建项");
+  const node = again.items.find((item) => item.tool === "node");
+  assert.deepEqual(node?.sources, ["preset:web-frontend", "preset:web-runtime"]);
+  assert.equal(node?.scope, "installOnly", "范围以最后一次选择为准");
+});
+
+test("不同发行版是不同清单项，不被静默合并", () => {
+  const base: Basket = { schemaVersion: 1, items: [] };
+  const merged = addItems(base, [
+    { tool: "python", version: "3.12.0", edition: "cpython", scope: "global", sources: ["preset:a"] },
+    { tool: "python", version: "3.12.0", edition: "pypy", scope: "global", sources: ["preset:b"] }
+  ]);
+  assert.equal(merged.items.length, 2);
+});
+
+test("来源码转成人话，未知来源原样保留", () => {
+  assert.equal(sourceLabel("tools"), "工具页");
+  assert.equal(sourceLabel("onboarding"), "首启引导");
+  assert.equal(sourceLabel("preset:java-backend"), "推荐组合 · java-backend");
+  assert.equal(sourceLabel("   "), "未知来源");
+  assert.equal(sourceLabel("elsewhere"), "elsewhere");
+  assert.equal(sourcesNote(["tools", "preset:web-frontend"]), "工具页 · 推荐组合 · web-frontend");
+  assert.equal(sourcesNote([]), "—");
 });
