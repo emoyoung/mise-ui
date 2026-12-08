@@ -153,6 +153,25 @@ fn list_registry() -> Result<Vec<mise_core::RegistryTool>, String> {
     mise_core::list_registry().map_err(|error| error.to_string())
 }
 
+/// 推荐组合：内置数据 + 结构校验结果。
+///
+/// 组合是数据不是页面（M3-01）。校验只做结构与格式，**不**联网核对版本是否存在：
+/// 版本可用性在加入清单后的预检阶段暴露（ADR-0017）。工具存在性校验需要 registry
+/// 快照，本命令刻意不主动拉取，遵守 ADR-0011 的按需约束。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PresetCatalogDraft {
+    catalog: mise_core::PresetCatalog,
+    issues: Vec<mise_core::PresetIssue>,
+}
+
+#[tauri::command]
+fn list_presets() -> Result<PresetCatalogDraft, String> {
+    let catalog = mise_core::presets::catalog().map_err(|error| error.to_string())?;
+    let issues = mise_core::presets::validate(&catalog, None);
+    Ok(PresetCatalogDraft { catalog, issues })
+}
+
 /// 预检：把清单项与本机 `mise ls` 快照对照，算出复用 / 新装 / 升级 / 需确认。
 ///
 /// M2-03 的边界是**只计算与展示**：本命令不调用任何 mise 子命令（快照由前端把启动或
@@ -263,6 +282,7 @@ pub fn run() {
             list_remote_versions,
             check_outdated,
             list_registry,
+            list_presets,
             load_basket,
             save_basket,
             load_ui_state,

@@ -17,6 +17,7 @@ pub mod batch;
 pub mod edition;
 pub mod install;
 pub mod preflight;
+pub mod presets;
 pub mod stream;
 pub mod ui_state;
 
@@ -33,6 +34,9 @@ pub use model::{
 };
 pub use preflight::{
     PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
+};
+pub use presets::{
+    Preset, PresetCatalog, PresetCategory, PresetIssue, PresetIssueKind, PresetItem,
 };
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;

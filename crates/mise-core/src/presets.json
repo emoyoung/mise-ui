@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "web-frontend",
+      "name": "前端 Web",
+      "category": "web",
+      "summary": "node 与 pnpm 的常规搭配；只挑其中一个也能加入清单。",
+      "items": [
+        { "tool": "node", "version": "24.21.0" },
+        { "tool": "pnpm", "version": "12.27.0" }
+      ]
+    },
+    {
+      "id": "web-runtime",
+      "name": "Web 运行时",
+      "category": "web",
+      "summary": "bun 与 deno 二选一的场景；版本交给 mise 解析最新。",
+      "items": [
+        { "tool": "bun", "version": "1.4.5" },
+        { "tool": "deno" }
+      ]
+    },
+    {
+      "id": "java-backend",
+      "name": "Java 后端",
+      "category": "java",
+      "summary": "JDK 用 temurin 发行版；Maven 与 Gradle 按项目需要挑，不强制一起装。",
+      "items": [
+        { "tool": "java", "version": "21.0.1", "edition": "temurin" },
+        { "tool": "maven", "version": "3.9.16" },
+        { "tool": "gradle" }
+      ]
+    },
+    {
+      "id": "python-data",
+      "name": "Python 数据",
+      "category": "python",
+      "summary": "CPython 发行版 + uv；发行版不同会被清单当成不同项，不会被静默覆盖。",
+      "items": [
+        { "tool": "python", "version": "3.12.0", "edition": "cpython" },
+        { "tool": "uv" }
+      ]
+    },
+    {
+      "id": "rust-cli",
+      "name": "Rust 命令行",
+      "category": "rust",
+      "summary": "工具链走 mise 管理；版本不写死，交给 latest。",
+      "items": [{ "tool": "rust" }]
+    }
+  ]
+}

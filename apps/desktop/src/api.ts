@@ -65,6 +65,51 @@ export interface RegistryTool {
   aliases: string[];
 }
 
+/** 组合分类；`other` 兜住未来新增分类，不丢数据。 */
+export type PresetCategory = "web" | "java" | "python" | "rust" | "other";
+
+/** 组合里的一项：版本缺省表示交给 mise 解析 latest（与清单项同义）。 */
+export interface PresetItem {
+  tool: string;
+  version: string | null;
+  edition: string | null;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  category: PresetCategory;
+  summary: string;
+  items: PresetItem[];
+}
+
+export interface PresetCatalog {
+  schemaVersion: number;
+  presets: Preset[];
+}
+
+/** 校验问题码；中文文案在 viewModel，核心层只给码与上下文。 */
+export type PresetIssueKind =
+  | "duplicateId"
+  | "emptyPreset"
+  | "emptyTool"
+  | "versionHasSpace"
+  | "editionWithoutVersion"
+  | "duplicateItem"
+  | "unknownTool";
+
+export interface PresetIssue {
+  presetId: string;
+  itemIndex: number | null;
+  kind: PresetIssueKind;
+  detail: string;
+}
+
+export interface PresetCatalogDraft {
+  catalog: PresetCatalog;
+  issues: PresetIssue[];
+}
+
 export interface OutdatedTool {
   name: string;
   requested: string | null;
@@ -268,6 +313,15 @@ export async function listRemoteVersions(tool: string): Promise<RemoteVersion[]>
  */
 export async function listRegistry(): Promise<RegistryTool[]> {
   return invoke<RegistryTool[]>("list_registry");
+}
+
+/**
+ * 读取推荐组合与结构校验结果（M3-01）。
+ *
+ * 内嵌数据，不发网络请求；版本可用性不在这里判断，交给加入清单后的预检。
+ */
+export async function listPresets(): Promise<PresetCatalogDraft> {
+  return invoke<PresetCatalogDraft>("list_presets");
 }
 
 /** 读取首启状态；文件不存在或损坏都返回「未完成」，不阻塞应用。 */

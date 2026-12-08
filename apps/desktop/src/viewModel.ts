@@ -11,6 +11,10 @@ import type {
   PreflightItem,
   PreflightKind,
   PreflightReport,
+  Preset,
+  PresetCategory,
+  PresetIssue,
+  PresetIssueKind,
   RegistryTool,
   RemoteVersion,
   Scope,
@@ -641,6 +645,87 @@ export function registrySummary(matched: number, shown: number, query: string): 
 export function onboardingBasketNote(count: number): string {
   if (count === 0) return "清单还是空的：随时可以在工具页继续挑选。";
   return `清单里已有 ${count} 项；安装还需要你在安装清单里看一次计划并确认。`;
+}
+
+/** 组合分类的展示顺序。`other` 不进筛选条，但在「全部」里仍然可见。 */
+export const PRESET_CATEGORY_ORDER: (PresetCategory | "all")[] = [
+  "all",
+  "web",
+  "java",
+  "python",
+  "rust"
+];
+
+export const PRESET_CATEGORY_LABEL: Record<PresetCategory | "all", string> = {
+  all: "全部",
+  web: "Web",
+  java: "Java",
+  python: "Python",
+  rust: "Rust",
+  other: "其他"
+};
+
+/** 按分类过滤；`all` 返回原顺序（数据顺序即产品顺序，不在这里重排）。 */
+export function filterPresets(presets: Preset[], category: PresetCategory | "all"): Preset[] {
+  if (category === "all") return presets;
+  return presets.filter((preset) => preset.category === category);
+}
+
+/** 卡片副标题：分类 + 可选数量。不得出现「未完成 / 必须安装」（PRODUCT 原则 3）。 */
+export function presetCardNote(preset: Preset): string {
+  const count = preset.items.length;
+  return `${PRESET_CATEGORY_LABEL[preset.category]} · ${count} 个可选`;
+}
+
+/**
+ * 组合里的一项在界面上的写法。
+ *
+ * 复用清单项的**显示**规则（`itemSpec` 是给人看的标签，例如
+ * `java@21.0.1（temurin）`）；真正执行用的 `tool@edition-version` 由核心层
+ * `preflight::spec` 生成，两边不能合并成一个函数，否则界面文案会混进命令语义。
+ */
+export function presetItemNote(item: Pick<Preset["items"][number], "tool" | "version" | "edition">): string {
+  return itemSpec(item);
+}
+
+/** 校验问题码 → 中文原因。核心层只给码与上下文，文案在这里。 */
+export function presetIssueNote(issue: PresetIssue): string {
+  const labels: Record<PresetIssueKind, string> = {
+    duplicateId: "组合 id 重复",
+    emptyPreset: "组合没有可选项",
+    emptyTool: "工具名为空",
+    versionHasSpace: "版本号含空白",
+    editionWithoutVersion: "指定了发行版却没有版本",
+    duplicateItem: "同一组合内重复",
+    unknownTool: "工具不在 registry 快照里"
+  };
+  return `${labels[issue.kind]}：${issue.detail}`;
+}
+
+/** 数据校验的总说明。有问题才显示，没有问题不占位置。 */
+export function presetIssuesHeadline(issues: PresetIssue[]): string {
+  if (issues.length === 0) return "";
+  return `内置组合数据有 ${issues.length} 处问题，加入清单前请先看清单提示。`;
+}
+
+/**
+ * 组合数据的校验边界说明。
+ *
+ * 版本是否真实存在、工具是否在 registry 里，都必须联网或读快照才能确定，
+ * 而分类列表要能离线打开（ADR-0011）。所以这里如实说明「未校验」，不假装已验证。
+ */
+export const PRESETS_UNVERIFIED_NOTE =
+  "组合只做结构校验：工具与版本是否真实可用，加入清单后由预检按本机快照判断。";
+
+/** 加入清单后的提示：组合不是套餐，也不代表已经安装。 */
+export function presetAddedNote(preset: Preset, added: number, skipped: number): string {
+  if (added === 0) {
+    return skipped > 0
+      ? `「${preset.name}」的 ${skipped} 项都已在清单里，没有重复加入。`
+      : `「${preset.name}」没有可加入的项。`;
+  }
+  const tail = skipped > 0 ? `，已有 ${skipped} 项跳过` : "";
+  return `已从「${preset.name}」加入 ${added} 项${tail}；清单不会自动安装。`;
 }
 
 

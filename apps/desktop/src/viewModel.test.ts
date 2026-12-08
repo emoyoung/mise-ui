@@ -44,6 +44,15 @@ import {
   methodNote,
   needsEditionChoice,
   onboardingBasketNote,
+  PRESETS_UNVERIFIED_NOTE,
+  PRESET_CATEGORY_LABEL,
+  PRESET_CATEGORY_ORDER,
+  filterPresets,
+  presetAddedNote,
+  presetCardNote,
+  presetIssueNote,
+  presetIssuesHeadline,
+  presetItemNote,
   platformFamily,
   preflightIndex,
   preflightNote,
@@ -788,3 +797,74 @@ test("onboardingBasketNote separates picking from installing", () => {
   assert.match(note, /确认/, "加入清单不等于安装，完成页必须说清");
 });
 
+
+// ---- 推荐组合（M3-01） ----
+
+const presetSamples: import("./api.ts").Preset[] = [
+  { id: "web-frontend", name: "前端 Web", category: "web", summary: "", items: [{ tool: "node", version: "24.21.0", edition: null }, { tool: "pnpm", version: "12.27.0", edition: null }] },
+  { id: "java-backend", name: "Java 后端", category: "java", summary: "", items: [{ tool: "java", version: "21.0.1", edition: "temurin" }, { tool: "gradle", version: null, edition: null }] },
+  { id: "gis", name: "GIS", category: "other", summary: "", items: [{ tool: "gdal", version: null, edition: null }] }
+];
+
+test("组合分类条不含 other，但「全部」里仍能看到它", () => {
+  assert.deepEqual(PRESET_CATEGORY_ORDER, ["all", "web", "java", "python", "rust"]);
+  assert.equal(PRESET_CATEGORY_LABEL.other, "其他");
+
+  assert.equal(filterPresets(presetSamples, "all").length, 3);
+  assert.equal(filterPresets(presetSamples, "web").length, 1);
+  assert.equal(filterPresets(presetSamples, "rust").length, 0);
+  assert.ok(
+    filterPresets(presetSamples, "all").some((preset) => preset.category === "other"),
+    "未列入筛选条的分类不能在「全部」里消失"
+  );
+});
+
+test("组合卡片只报可选项数量，不暗示必须装完", () => {
+  const note = presetCardNote(presetSamples[1]);
+  assert.equal(note, "Java · 2 个可选");
+  assert.doesNotMatch(note, /未完成|必须|待装/);
+});
+
+test("组合项的显示写法与清单项一致（标签而非执行 spec）", () => {
+  assert.equal(presetItemNote({ tool: "java", version: "21.0.1", edition: "temurin" }), "java@21.0.1（temurin）");
+  assert.equal(presetItemNote({ tool: "node", version: "24.21.0", edition: null }), "node@24.21.0");
+  assert.equal(presetItemNote({ tool: "gradle", version: null, edition: null }), "gradle@latest");
+});
+
+test("每个校验问题码都有中文原因，并带上上下文", () => {
+  const cases: [import("./api.ts").PresetIssueKind, RegExp][] = [
+    ["duplicateId", /组合 id 重复/],
+    ["emptyPreset", /没有可选项/],
+    ["emptyTool", /工具名为空/],
+    ["versionHasSpace", /含空白/],
+    ["editionWithoutVersion", /没有版本/],
+    ["duplicateItem", /重复/],
+    ["unknownTool", /registry/]
+  ];
+
+  for (const [kind, expected] of cases) {
+    const note = presetIssueNote({ presetId: "p", itemIndex: 0, kind, detail: "细节" });
+    assert.match(note, expected);
+    assert.match(note, /细节/);
+  }
+});
+
+test("没有问题时不占位置，有问题才报数量", () => {
+  assert.equal(presetIssuesHeadline([]), "");
+  assert.match(presetIssuesHeadline([{ presetId: "p", itemIndex: null, kind: "emptyPreset", detail: "x" }]), /有 1 处问题/);
+});
+
+test("加入清单的提示区分「加入」「已有」「无项」三种结果", () => {
+  const preset = presetSamples[0];
+  assert.match(presetAddedNote(preset, 2, 0), /加入 2 项/);
+  assert.match(presetAddedNote(preset, 2, 1), /已有 1 项跳过/);
+  assert.match(presetAddedNote(preset, 0, 2), /都已在清单里/);
+  assert.match(presetAddedNote(preset, 0, 0), /没有可加入的项/);
+  assert.match(presetAddedNote(preset, 2, 0), /不会自动安装/, "组合不等于安装");
+});
+
+test("校验边界必须说成「结构校验」，不能说成已验证可用", () => {
+  assert.match(PRESETS_UNVERIFIED_NOTE, /结构校验/);
+  assert.match(PRESETS_UNVERIFIED_NOTE, /预检/);
+  assert.doesNotMatch(PRESETS_UNVERIFIED_NOTE, /已确认|均可用|保证/);
+});
