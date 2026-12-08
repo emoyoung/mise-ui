@@ -79,6 +79,8 @@ pnpm tauri build                             # 产出 NSIS 安装包
 
 - 包格式：**NSIS（`.exe`）**，按用户安装（不需要管理员权限）。理由见 ADR-0026：不需要 WiX 工具链、体积更小；MSI 留到有企业分发诉求时再加。
 - 产物路径：`target/release/bundle/nsis/`。
+- **首次打包需要网络**：Tauri 会下载 `nsis-3.x.zip`。代理受限时会在这一步失败，报 `peer closed connection without sending TLS close_notify`，而 `release` 二进制其实已经编译成功——看到这个错误先查代理，不要怀疑 Rust 代码。用法：`HTTPS_PROXY=http://127.0.0.1:7897 pnpm --dir apps/desktop exec tauri build`。
+- **不要用 `tauri build | tail` 判断成败**：管道的退出码来自 `tail`，打包失败也会显示 0。要么不带管道，要么用 `${PIPESTATUS[0]}`。
 - 安装器带语言选择（English / 简体中文），显示名称为 `mise-ui (unofficial)`。
 - 前端产物必须来自 `pnpm build`（`frontendDist` 指向 `../dist`）；CSP 只在打包资源上生效，dev 模式不注入，别在 dev 里验证 CSP。
 
@@ -94,8 +96,21 @@ pnpm tauri build                             # 产出 NSIS 安装包
 
 验收要区分两件不同的事：
 
-1. **签名存在**：`SignerCertificate` 非空、`TimeStamperCertificate` 有值；
+1. **签名存在**：`SignerCertificate` 非空；
 2. **签名可信**：只有受信任证书才会是 `Valid`。自签名下 `Get-AuthenticodeSignature` 返回 `UnknownError` / `NotTrusted` 属**预期**，不代表签名缺失。
+
+2026-12-08 本机实测（`feat` 集成态，NSIS 目标）：
+
+```text
+未签名构建      → Status: NotSigned
+自签名构建      → Status: UnknownError
+                  SignerSubject: CN=mise-ui self-signed, O=mise-ui, C=CN
+                  SignerThumbprint: <脚本生成，不入库>
+                  TimeStamperCertificate: 空
+产物            → target/release/bundle/nsis/mise-ui_0.0.0_x64-setup.exe（2.14 MiB）
+```
+
+**时间戳缺失是已知的**：配置里没有 `bundle.windows.timestampUrl`，所以签名没有 RFC3161 时间戳。后果是证书过期后签名即失效（自签名证书 1 年有效期）。正式分发前必须补 `timestampUrl`（例如 `http://timestamp.digicert.com`），并在验收里要求 `TimeStamperCertificate` 非空。
 
 ### 四步复现（M5-03 验收）
 
