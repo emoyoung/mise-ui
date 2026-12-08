@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
   basketFailure,
+  cancelBatch,
   checkOutdated,
   detectMise,
   errorText,
@@ -10,11 +12,15 @@ import {
   listRemoteVersions,
   listTools,
   loadBasket,
+  planBatch,
   planInstall,
   preflightBasket,
   saveBasket,
+  startBatch,
   type Basket,
   type BasketItem,
+  type BatchEvent,
+  type BatchPlan,
   type InstallPlan,
   type InstallResult,
   type MiseInfo,
@@ -26,6 +32,7 @@ import {
 } from "./api";
 import {
   EMPTY_BASKET,
+  EMPTY_BATCH,
   EMPTY_PREFLIGHT,
   METHOD_LABEL,
   PREFLIGHT_LABEL,
@@ -33,6 +40,11 @@ import {
   SCOPES,
   SCOPE_LABEL,
   addItem,
+  applyBatchEvent,
+  batchConfirmNote,
+  batchPlanNote,
+  batchResultNote,
+  batchStarted,
   basketKey,
   basketSummary,
   editionGroups,
@@ -53,7 +65,9 @@ import {
   scopeNote,
   setItemScope,
   shellSummary,
-  warningHeadline
+  warningHeadline,
+  type BatchDone,
+  type BatchState
 } from "./viewModel";
 
 type View = "overview" | "tools" | "diagnostics";
@@ -129,6 +143,7 @@ export default function App() {
   const [basketSaving, setBasketSaving] = useState(false);
   const [preflight, setPreflight] = useState<PreflightState>({ status: "idle" });
   const [install, setInstall] = useState<InstallPanel | null>(null);
+  const [batch, setBatch] = useState<BatchState>(EMPTY_BATCH);
   // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
   const saveChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -255,6 +270,89 @@ export default function App() {
     },
     [load]
   );
+
+  // 批量安装：命令只负责启动，进度与日志通过 Tauri 事件推回（ADR-0019）。
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let stop: (() => void) | null = null;
+    listen<BatchEvent>("install://batch", (event) => {
+      setBatch((current) => applyBatchEvent(current, event.payload));
+    })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else stop = unlisten;
+      })
+      .catch(() => {
+        // 浏览器预览没有事件通道，不影响其余功能。
+      });
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, []);
+
+  // 批次结束（含取消）后重读快照：成功项应变成「复用」，取消项保持原状。
+  useEffect(() => {
+    if (batch.status === "done") void load();
+  }, [batch.status, load]);
+
+  const startBatchPlan = useCallback(async () => {
+    if (basket.status !== "ready" || basket.basket.items.length === 0) return;
+    setBatch({ status: "planning" });
+    try {
+      const plan = await planBatch(basket.basket.items);
+      setBatch({ status: "confirm", plan });
+    } catch (error) {
+      setBatch({ status: "error", message: errorText(error) });
+    }
+  }, [basket]);
+
+  const launchBatch = useCallback(async (plan: BatchPlan) => {
+    const items: BasketItem[] = plan.plans.map((entry) => ({
+      tool: entry.tool,
+      version: entry.version,
+      edition: entry.edition,
+      scope: entry.scope,
+      sources: []
+    }));
+    setBatch(batchStarted(plan));
+    try {
+      await startBatch(items, true);
+    } catch (error) {
+      setBatch({ status: "error", message: errorText(error) });
+    }
+  }, []);
+
+  const cancelRunningBatch = useCallback(async () => {
+    setBatch((current) =>
+      current.status === "running" ? { ...current, cancelRequested: true } : current
+    );
+    try {
+      await cancelBatch();
+    } catch {
+      // 批次可能刚好自己结束；状态由最后的 done 事件决定。
+    }
+  }, []);
+
+  /** 失败项重试：重新出计划再确认，不直接复用旧计划。 */
+  const retryFailedBatch = useCallback(async (result: BatchDone) => {
+    if (result.failedPlans.length === 0) return;
+    setBatch({ status: "planning" });
+    try {
+      const items: BasketItem[] = result.failedPlans.map((entry) => ({
+        tool: entry.tool,
+        version: entry.version,
+        edition: entry.edition,
+        scope: entry.scope,
+        sources: []
+      }));
+      const plan = await planBatch(items);
+      setBatch({ status: "confirm", plan });
+    } catch (error) {
+      setBatch({ status: "error", message: errorText(error) });
+    }
+  }, []);
 
   const commitBasket = useCallback((next: Basket) => {
     // 先做本地推演给出即时反馈，落盘结果以 Rust 归一后的草稿为准。
@@ -394,6 +492,7 @@ export default function App() {
         state={basket}
         preflight={preflight}
         install={install}
+        batch={batch}
         canInstall={state.status === "ready" && basket.status === "ready"}
         open={basketOpen}
         configDir={state.status === "ready" ? state.info.configDir : null}
@@ -406,6 +505,11 @@ export default function App() {
         onPlanInstall={(item) => void startInstall(item)}
         onConfirmInstall={(plan, key) => void confirmInstall(plan, key)}
         onCancelInstall={() => setInstall(null)}
+        onStartBatch={() => void startBatchPlan()}
+        onConfirmBatch={(plan) => void launchBatch(plan)}
+        onCancelBatch={() => void cancelRunningBatch()}
+        onRetryFailed={(result) => void retryFailedBatch(result)}
+        onCloseBatch={() => setBatch(EMPTY_BATCH)}
         onBrowseTools={() => {
           setBasketOpen(false);
           setView("tools");
@@ -942,6 +1046,7 @@ function BasketDrawer({
   state,
   preflight,
   install,
+  batch,
   canInstall,
   open,
   configDir,
@@ -954,11 +1059,17 @@ function BasketDrawer({
   onPlanInstall,
   onConfirmInstall,
   onCancelInstall,
+  onStartBatch,
+  onConfirmBatch,
+  onCancelBatch,
+  onRetryFailed,
+  onCloseBatch,
   onBrowseTools
 }: {
   state: BasketState;
   preflight: PreflightState;
   install: InstallPanel | null;
+  batch: BatchState;
   canInstall: boolean;
   open: boolean;
   configDir: string | null;
@@ -971,9 +1082,66 @@ function BasketDrawer({
   onPlanInstall: (item: BasketItem) => void;
   onConfirmInstall: (plan: InstallPlan, key: string) => void;
   onCancelInstall: () => void;
+  onStartBatch: () => void;
+  onConfirmBatch: (plan: BatchPlan) => void;
+  onCancelBatch: () => void;
+  onRetryFailed: (result: BatchDone) => void;
+  onCloseBatch: () => void;
   onBrowseTools: () => void;
 }) {
   if (!open) return null;
+
+  // 批次进行中时抽屉只显示批次：执行期间不允许改清单，避免「看到的项」和「正在跑的项」不一致。
+  if (batch.status !== "idle") {
+    return (
+      <div
+        className="overlay side"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+      >
+        <aside
+          className="drawer basket-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="batchTitle"
+        >
+          <div className="drawer-head">
+            <div>
+              <div className="drawer-title" id="batchTitle">统一安装</div>
+              <div className="drawer-sub">
+                {batch.status === "running"
+                  ? `第 ${Math.min(batch.index + 1, batch.total)} / ${batch.total} 项`
+                  : "串行执行，逐项输出；随时可以取消"}
+              </div>
+            </div>
+            <button className="icon-btn" onClick={onClose} aria-label="关闭安装清单">×</button>
+          </div>
+
+          <div className="drawer-body">
+            <BatchPanelView
+              batch={batch}
+              onConfirm={onConfirmBatch}
+              onCancel={onCancelBatch}
+              onRetryFailed={onRetryFailed}
+              onClose={onCloseBatch}
+            />
+          </div>
+
+          <div className="drawer-foot basket-foot">
+            <span className="basket-summary">
+              {batch.status === "running"
+                ? "取消会终止整棵进程树；已完成的项保留，未执行项不会被标记为失败。"
+                : "批量执行复用单项安装的计划与预检，不另造一套规则。"}
+            </span>
+            <button className="btn" onClick={onCloseBatch} disabled={batch.status === "running"}>
+              返回清单
+            </button>
+          </div>
+        </aside>
+      </div>
+    );
+  }
 
   const report = preflight.status === "ready" ? preflight.report : EMPTY_PREFLIGHT;
   const byKey = preflightIndex(report);
@@ -1130,9 +1298,16 @@ function BasketDrawer({
           <span className="basket-summary">
             {saving
               ? "正在保存草稿…"
-              : "单项安装会先展示计划再写入；批量安装、流式日志与取消属于 M2-05。"}
+              : "统一安装会先出计划再执行；执行中可取消，取消不算失败。"}
           </span>
-          <button className="btn primary" disabled>统一安装 · M2-05</button>
+          <button
+            className="btn primary"
+            data-batch-start
+            disabled={!hasItems || !canInstall}
+            onClick={onStartBatch}
+          >
+            统一安装{hasItems && state.status === "ready" ? ` · ${state.basket.items.length} 项` : ""}
+          </button>
         </div>
       </aside>
     </div>
@@ -1210,6 +1385,124 @@ function InstallPanelView({
       )}
     </div>
   );
+}
+
+/**
+ * 批量安装面板：计划 → 确认 → 运行（进度 + 滚动日志）→ 汇总。
+ *
+ * 日志只渲染尾部（`MAX_BATCH_LOG_LINES`），避免长输出把界面拖死；
+ * 取消后不把剩余项说成失败——它们是「未执行」（ADR-0019）。
+ */
+function BatchPanelView({
+  batch,
+  onConfirm,
+  onCancel,
+  onRetryFailed,
+  onClose
+}: {
+  batch: BatchState;
+  onConfirm: (plan: BatchPlan) => void;
+  onCancel: () => void;
+  onRetryFailed: (result: BatchDone) => void;
+  onClose: () => void;
+}) {
+  if (batch.status === "planning") {
+    return (
+      <div className="batch-panel" data-batch-panel="planning">
+        <p className="muted">正在生成批量计划…</p>
+      </div>
+    );
+  }
+
+  if (batch.status === "confirm") {
+    return (
+      <div className="batch-panel" data-batch-panel="confirm">
+        <p className="install-note">{batchPlanNote(batch.plan)}</p>
+        <p className="basket-preflight-note">{batchConfirmNote(batch.plan)}</p>
+        <ul className="batch-plan-list">
+          {batch.plan.plans.map((plan) => (
+            <li className="batch-plan-row" key={`${plan.spec}-${plan.scope}`}>
+              <span className={`pill ${PREFLIGHT_TONE[plan.preflight.kind]}`}>
+                {PREFLIGHT_LABEL[plan.preflight.kind]}
+              </span>
+              <code className="batch-plan-spec">{plan.display}</code>
+            </li>
+          ))}
+        </ul>
+        <div className="install-actions">
+          <button className="btn" onClick={onClose}>取消</button>
+          <button
+            className="btn primary"
+            data-batch-confirm
+            onClick={() => onConfirm(batch.plan)}
+          >
+            确认执行 {batch.plan.plans.length} 项
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (batch.status === "running") {
+    const percent = batch.total === 0 ? 0 : Math.round((batch.index / batch.total) * 100);
+    return (
+      <div className="batch-panel" data-batch-panel="running">
+        <div className="batch-progress">
+          <div className="batch-progress-head">
+            <span className="mono">{batch.spec || "准备中…"}</span>
+            <span className="muted">
+              第 {Math.min(batch.index + 1, batch.total)} / {batch.total} 项
+            </span>
+          </div>
+          <div className="batch-bar" aria-hidden="true">
+            <span style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+        <pre className="batch-log" data-batch-log>
+          {batch.logs.map((entry) => entry.line).join("\n")}
+        </pre>
+        <div className="install-actions">
+          <button className="btn" data-batch-cancel onClick={onCancel} disabled={batch.cancelRequested}>
+            {batch.cancelRequested ? "正在取消…" : "取消执行"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (batch.status === "done") {
+    return (
+      <div className="batch-panel" data-batch-panel="done" data-batch-outcome={batch.result.cancelled ? "cancelled" : batch.result.failed > 0 ? "partial" : "success"}>
+        <p className="install-note">{batchResultNote(batch.result)}</p>
+        {batch.result.failedPlans.length > 0 && (
+          <p className="muted note-line">
+            失败项可以重试：会重新生成计划并再确认一次，不会直接复用旧计划。
+          </p>
+        )}
+        <div className="install-actions">
+          {batch.result.failedPlans.length > 0 && (
+            <button className="btn" data-batch-retry onClick={() => onRetryFailed(batch.result)}>
+              重试失败项（{batch.result.failedPlans.length}）
+            </button>
+          )}
+          <button className="btn" onClick={onClose}>返回清单</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (batch.status === "error") {
+    return (
+      <div className="batch-panel" data-batch-panel="error">
+        <p className="error-text">{batch.message}</p>
+        <div className="install-actions">
+          <button className="btn" onClick={onClose}>关闭</button>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
 }
 
 type OutdatedState =
