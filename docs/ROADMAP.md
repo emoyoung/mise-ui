@@ -100,7 +100,7 @@ Status: M0 已签收；M1 完成（CI 全绿）；设计系统 D-01~D-03 完成�
 | M4-02 | mise 安装引导 | Not started | Windows WinGet 一键安装；命令/权限/UAC 说明；可取消 |
 | M4-03 | 按方式更新 | Not started | 自更新可用才显示；否则包管理器命令；更新后复检 |
 | M4-04 | shell 集成诊断 | Not started | activate/shims/未激活可解释；不静默改 profile |
-| M4-05 | 操作历史与诊断导出 | Not started | 本机记录；导出前提示；可清理 |
+| M4-05 | 操作历史与诊断导出 | Not started | 本机记录（SQLite，ADR-0026）；导出前提示；可清理 |
 
 **M4 退出条件**：在 WinGet 安装的 mise 上不出现无效 `self-update`；能通过 WinGet 完成一次更新并复检。
 
@@ -110,8 +110,8 @@ Status: M0 已签收；M1 完成（CI 全绿）；设计系统 D-01~D-03 完成�
 | --- | --- | --- | --- |
 | M5-01 | 项目扫描（只读） | Done（2026-12-08；四态 + 来源优先级 + 复制命令，ADR-0025） | 识别 `mise.toml`/`.tool-versions`；显示差异；不写 |
 | M5-02 | macOS/Linux 构建 | Not started | CI 构建；基础检测/工具清单可用 |
-| M5-03 | 签名与自动更新 | Not started | Windows 签名、Tauri 更新验签、回滚流程 |
-| M5-04 | Beta 包与文档 | Not started | 安装包、已知问题、贡献指南、发布说明 |
+| M5-03 | 签名与自动更新 | Not started | 自签名跑通「签名→发布→验签→回滚」；同步申请 SignPath（ADR-0026） |
+| M5-04 | Beta 包与文档 | Not started | NSIS 安装包、已知问题、贡献指南、发布说明、英文 README/CONTRIBUTING（ADR-0026） |
 | M5-05 | v0.1.0 发布 | Not started | 发布清单全绿；真机 smoke test |
 
 ## 当前顺序

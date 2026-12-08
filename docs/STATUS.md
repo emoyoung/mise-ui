@@ -494,7 +494,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 - **本轮（并行开发）未验证项**，不要把下列当成已完成：① BOM / 非 UTF-8 的项目配置（非 UTF-8 会报 Io 错误卡片，BOM 可能让首行 `[tools]` 识别失败）；② 浅色主题未逐屏核对，只有深色截图与断言；③ WinGet / Scoop / Homebrew 的真实机器只有单测，本机是独立安装；④ 复制命令的「真人手点」未验，只用 CDP 可信点击；⑤ `check-desktop` 尚未覆盖「组合加入清单」的点击（会改草稿并破坏 `--keep-basket` 流程，留到 M3-04）。
 - **M4-01 的能力上限**：mise 2026.12.4 的 `doctor --json` 没有安装方式字段，证据实际只有「路径特征 + `self_update_available`」；刻意不查 `winget list` / `scoop list` / `brew list`，所以装在非常规目录的包管理器安装会判「不确定」。要提升需在 M4-03 加包管理器可用性探测并解决结果过期问题。
-- **本机 git 传输不稳定（2026-12-08）**：`git` 经本地代理访问 GitHub 时频繁报 `schannel: server closed abruptly (missing close_notify)` 与 `CONNECT tunnel failed, response 502`，`gh api` 正常。不要用关闭 TLS 校验的方式绕过；换网络或修代理后直接 `git push` 即可，提交历史已完整。
+- **本机 git 传输需显式代理（2026-12-08）**：默认环境代理会让 git 报 `schannel: server closed abruptly`。用 `git -c http.proxy=http://127.0.0.1:7897` 即可推送（已实测，PR #12~#15 由此建立）。`gh` 用默认代理正常。不要用关闭 TLS 校验的方式绕过。
 - **真机 CDP 验收的固定坑（2026-12-08 已在本次闭环）**：`additionalBrowserArgs` 只写 `--remote-debugging-port` 时，WebView2 起不来 renderer——窗口在、dev server 200，但 `/json/list` 只有 `url: ""` 的 page 目标，`Runtime.evaluate` 超时，`check-desktop` 报「没有可用的页面目标」。必须加 `--no-sandbox --disable-gpu`。这条此前被误判为「覆盖 identifier/devUrl 导致」，实际两者都能覆盖。配方与端口分配见 `docs/notes/PARALLEL-WORK.md`。
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
 - 清单项的版本/发行版只能在工具详情里挑选后加入；清单抽屉内不能改已有项的版本/发行版（需移除重加）。
@@ -651,7 +651,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ```text
 Last verified: 2026-12-08 — 集成态（integration/m3-m4-m5）cargo test 110 单测 + 10 夹具；pnpm test:ui 75 pass；tsc/build、check-design、check-docs ok；check-desktop --port 9328 ok（10 图，含推荐组合页断言）
 Next: M3-03 组合详情选择（默认全选可逐项取消、组合内可改版本/发行版），随后 M3-04 合并去重
-Blocked by: **本机 git 传输被代理阻断**（`git ls-remote` → `schannel: server closed abruptly` 或 `CONNECT tunnel failed, response 502`，多次重试均失败；`gh` 的 API 可通，故不是认证问题）。分支与提交已就绪，push/PR 需换可用网络后执行。另有：裸机复测需要一台只装 mise 的 Windows
+Blocked by: 无（网络已通：`git -c http.proxy=http://127.0.0.1:7897` 可推送，PR #12~#15 已建）。仍缺：裸机复测需要一台只装 mise 的 Windows；M4-02 需要一台可 WinGet 安装的机器
 Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/notes/PARALLEL-WORK.md（若继续多树并行）, docs/DECISIONS.md（ADR-0025 项目四态 / ADR-0024 组合是数据 / ADR-0022 安装方式证据 / ADR-0021 前端分层）, docs/design/DESIGN-SYSTEM.md
 ```
 

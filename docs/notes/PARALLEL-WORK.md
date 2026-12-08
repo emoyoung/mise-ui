@@ -118,6 +118,17 @@ node tools/check-desktop.mjs --port <该树 CDP 端口>
 `mise install` 共用一个数据目录。写入类验证（M2-04/M2-05 安装、M4-03 更新）必须排队执行，
 并在 `docs/notes/<branch>.md` 记录 `config.toml` 的 sha256 前后值，证明没有留下副作用。
 
+## 推送与代理
+
+本机 git 直连 GitHub 会被本地代理截断（`schannel: server closed abruptly` / `CONNECT 502`），
+可用代理端口是 **7897**：
+
+```bash
+git -c http.proxy=http://127.0.0.1:7897 push -u origin <branch>
+```
+
+`gh` 走 Go 的 TLS 栈，用默认环境代理即可。**不要**用关闭 TLS 校验的方式绕过网络问题。
+
 ## 文档单写者
 
 `docs/STATUS.md`、`CHANGELOG.md`、`ROADMAP.md`、`docs/design/styleguide.html` 每任务都要改，
