@@ -13,6 +13,7 @@ import type {
   ProjectRequest,
   ProjectScan,
   RegistryTool,
+  ShellIntegrationReport,
   ToolInstall
 } from "./api.ts";
 import {
@@ -77,6 +78,15 @@ import {
   removeItem,
   scopeNote,
   setItemScope,
+  SHELL_EVIDENCE_KIND_LABEL,
+  SHELL_MODE_LABEL,
+  SHELL_MODE_PILL,
+  SHELL_MODE_TONE,
+  shellEvidenceSummary,
+  shellFamily,
+  shellModeNote,
+  shellRepairGuide,
+  shellRepairNote,
   shellSummary,
   warningHeadline
 } from "./viewModel.ts";
@@ -1105,4 +1115,116 @@ test("project copy hint pins the project root and the project-level scope", () =
   assert.match(PROJECT_COPY_NOTE, /复制不等于执行/);
   assert.match(PROJECT_COPY_NOTE, /项目级写入/);
   assert.doesNotMatch(PROJECT_COPY_NOTE, /全局默认/);
+});
+
+// ---------------------------------------------------------------------------
+// shell 集成诊断（M4-04）
+// ---------------------------------------------------------------------------
+
+const shellShimsOnly: ShellIntegrationReport = {
+  shell: null,
+  mode: "shimsOnly",
+  evidence: [
+    { kind: "activated", detail: "activated = false：doctor 没有检测到 mise 的 shell 钩子" },
+    { kind: "shimsOnPath", detail: "shims_on_path = true：doctor 认为 shims 目录在 PATH 里" },
+    { kind: "shimsPath", detail: "doctor 的 paths 第 1 项就是 shims 目录：C:\\mise\\shims" },
+    { kind: "shellName", detail: "doctor 报告的 shell 名是 (unknown)，按「未识别」处理" }
+  ]
+};
+
+test("shell mode labels cover all four states with distinct pills and tones", () => {
+  const modes = ["activated", "shimsOnly", "neither", "unknown"] as const;
+  assert.equal(new Set(modes.map((mode) => SHELL_MODE_LABEL[mode])).size, 4);
+  assert.equal(new Set(modes.map((mode) => SHELL_MODE_PILL[mode])).size, 4);
+  assert.equal(SHELL_MODE_TONE.activated, "green");
+  assert.equal(SHELL_MODE_TONE.neither, "amber");
+  // `unknown` 保持中性：它表达「信息不足」，不是错误。
+  assert.equal(SHELL_MODE_TONE.unknown, "out");
+});
+
+test("shellModeNote says what each mode means instead of only naming it", () => {
+  assert.match(shellModeNote("activated", "pwsh"), /pwsh/);
+  assert.match(shellModeNote("activated", "pwsh"), /钩子已生效/);
+
+  assert.match(shellModeNote("shimsOnly", null), /没有检测到 activate 钩子/);
+  assert.match(shellModeNote("shimsOnly", null), /shims/);
+
+  assert.match(shellModeNote("neither", "bash"), /可能找不到/);
+  assert.doesNotMatch(shellModeNote("neither", "bash"), /已生效/);
+
+  const unknown = shellModeNote("unknown", null);
+  assert.match(unknown, /不判定状态/);
+  assert.match(unknown, /activated/);
+});
+
+test("shell evidence kinds have their own labels so sources stay distinguishable", () => {
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.activated, "activate 状态");
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.shimsOnPath, "shims 字段");
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.shimsPath, "paths 对照");
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.shellName, "shell 名");
+});
+
+test("shellEvidenceSummary counts evidence kinds and repeats the conclusion", () => {
+  const summary = shellEvidenceSummary(shellShimsOnly);
+  assert.match(summary, /共 4 条证据/);
+  assert.match(summary, /activate 状态 1/);
+  assert.match(summary, /paths 对照 1/);
+  assert.match(summary, /结论为Shims 模式/);
+
+  const unknown = shellEvidenceSummary({
+    shell: null,
+    mode: "unknown",
+    evidence: [{ kind: "activated", detail: "doctor 没有报告 activated 字段" }]
+  });
+  assert.match(unknown, /不判定 shell 集成状态/);
+  assert.doesNotMatch(unknown, /结论为/);
+
+  assert.match(
+    shellEvidenceSummary({ shell: null, mode: "unknown", evidence: [] }),
+    /没有拿到任何证据/
+  );
+});
+
+test("shellFamily prefers the reported shell and only falls back to the platform", () => {
+  assert.equal(shellFamily("pwsh", "linux"), "pwsh");
+  assert.equal(shellFamily("PowerShell", "windows"), "pwsh");
+  assert.equal(shellFamily("zsh", null), "zsh");
+  assert.equal(shellFamily("bash", null), "bash");
+  assert.equal(shellFamily("fish", null), "fish");
+
+  // shell 未识别时才看平台；两者都不知道就返回 null，不编一个。
+  assert.equal(shellFamily(null, "windows-x64"), "pwsh");
+  assert.equal(shellFamily(null, "darwin-aarch64"), "zsh");
+  assert.equal(shellFamily(null, "linux-x64"), "bash");
+  assert.equal(shellFamily(null, null), null);
+  assert.equal(shellFamily("(unknown)", null), null);
+});
+
+test("shell repair guide gives text commands per shell and never executes them", () => {
+  const windowsShell = shellRepairGuide("pwsh", "windows");
+  assert.equal(windowsShell.length, 1);
+  assert.match(windowsShell[0].profile, /Microsoft\.PowerShell_profile\.ps1/);
+  assert.match(windowsShell[0].command, /mise activate pwsh/);
+
+  const bash = shellRepairGuide("bash", "linux");
+  assert.equal(bash.length, 1);
+  assert.match(bash[0].profile, /\.bashrc/);
+  assert.match(bash[0].command, /mise activate bash/);
+
+  const zsh = shellRepairGuide(null, "darwin");
+  assert.match(zsh[0].profile, /\.zshrc/);
+
+  // 都识别不出时给出全部常见 shell，让用户自己对号入座。
+  const all = shellRepairGuide(null, null);
+  assert.equal(all.length, 4);
+  assert.equal(new Set(all.map((step) => step.profile)).size, 4);
+});
+
+test("shell repair note always states the app does not touch profiles", () => {
+  assert.match(shellRepairNote("activated"), /无需修改 shell profile/);
+  for (const mode of ["shimsOnly", "neither", "unknown"] as const) {
+    const note = shellRepairNote(mode);
+    assert.match(note, /不会修改你的 shell profile/);
+    assert.match(note, /不会执行/);
+  }
 });

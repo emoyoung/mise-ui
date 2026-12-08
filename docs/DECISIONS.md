@@ -773,3 +773,49 @@ M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项�
 **Evidence**
 2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
 
+---
+
+## ADR-0027 — shell 集成诊断只解释不修：四态 + 证据链，绝不写 profile
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M4-04 的验收是「`activate` / `shims` / 未激活可解释；不静默改 profile」。落地前有三件事没有答案：
+
+1. **`MiseInfo` 的两个布尔不够用**：`activated` / `shims_on_path` 在 `parse::info` 里缺省为 `false`，把「doctor 没报告这个字段」伪装成「观察到未激活」，于是 `Neither`（真的找不到命令）与 `Unknown`（信息不足）无法区分。
+2. **ShimsOnly 与 Neither 的后果不同**：shims 在 PATH 时 mise 装的工具通常能用（由 shims 转发）；两者都没有时命令直接找不到。原界面只显示「Shims 模式 / 未激活」，没解释这意味着什么。
+3. **写 profile 的边界**：`mise activate` 的输出要落到 `.bashrc` / `.zshrc` / `config.fish` / `Microsoft.PowerShell_profile.ps1`，位置随 shell 与平台变化，写错会污染用户环境，且仓库硬约束禁止静默修改用户配置。
+
+同时确认：`doctor --json` 的 `paths` 是完整 PATH 快照，`dirs.shims` 给出 shims 目录，两者可以互相核对，不需要起额外进程（ADR-0022 的「不查包管理器」同理）。
+
+**Decision**
+1. 新增 `crates/mise-core/src/shell_integration.rs`：`ShellFacts { shell_name, activated: Option<bool>, shims_on_path: Option<bool>, shims_dir, paths }` → `ShellIntegrationReport { shell, mode, evidence }`。纯函数 `detect` 可完全离线单测，`detect_from_doctor` 只读 doctor JSON；`activated` / `shims_on_path` **缺失必须是 `None`**，不用 `false` 冒充观察值。
+2. **四态判定顺序固定**：`activated = true` → `Activated`；`false` + shims 在 PATH → `ShimsOnly`；`false` + shims 不在 PATH → `Neither`；其余（`activated` 缺失、shims 状态无法确定、两者矛盾）→ `Unknown`。
+3. **证据四类**（`ShellEvidenceKind`）：`Activated` / `ShimsOnPath` / `ShimsPath` / `ShellName`。不复用 `install_method::Evidence`：那套 `kind`（`path` / `doctor` / `selfUpdate`）是安装方式语义，硬套会让 `activated` 落进 `doctor`，界面无法按来源分组。结构仍是「来源 + 观察值」（ADR-0022 的写法）。
+4. **`shims_on_path` 与 `paths` 互相核对**：字段与 PATH 快照矛盾时给 `Unknown` 并写明冲突；字段缺失但 `paths` 命中 shims 目录时按「在 PATH」处理（观察到的证据优先于缺失字段）。冲突只影响依赖 shims 的结论——`Activated` 由 `activated` 独立支撑，不因 shims 矛盾降级。
+5. **只解释不修**：不调用 `mise activate`，不写任何 profile，不提供「帮我改」按钮。手动修复说明是纯文本（目标 profile + 追加命令），由用户自己确认后执行；文案放 `viewModel.ts`（ADR-0017 的文案分层）。
+6. 命令层新增 `detect_shell_integration`（读一次 `mise doctor --json`，只读、不联网），不改 `MiseInfo` 契约：结论会随重新检测变化，独立命令让界面只刷这一块。
+7. 界面在诊断页用 `details` 折叠证据与修复说明，复用 `card` / `kv` / `pill` / `mono` / `notes` / `warning-details` / `actions`，**未新增 CSS**。
+
+**Consequences**
+- 「没观察到」不再显示成「未激活」；`Unknown` 会比 M1 多，这是刻意的——缺字段时不猜。
+- 进诊断页多一个 doctor 进程（与 M4-01 同级，本机约 0.4s）；不缓存，避免改完 profile 还看旧结论。
+- 应用不验证 profile 是否改对，只能「重新读取状态」；这符合「不静默改配置」的边界，代价是多一步手工。
+- **`doctor.activated` 反映的是运行 mise 的那个进程环境**：本机经 pnpm（mise 的 shim）启动应用时，环境里带 `__MISE_DIFF`，doctor 报 `activated = true`；直接运行同一个 exe 则报 `false`（`shims_on_path` 两种情况下都是 `true`）。两种观察都真实，所以界面写明「结论来自 mise doctor 对本应用进程环境的观察，你自己的终端可能不同」；判断用户终端是否激活仍需用户自己核对。
+- `ShellMode` 与证据都是可序列化的字符串枚举，M4-05 的操作历史可直接记录。
+
+**Alternatives**
+- 复用 `install_method::Evidence` / `EvidenceKind`：语义不合，界面无法分组；拒绝。
+- 只用 `MiseInfo.activated`，`false` 就说「未激活」：区分不了 `ShimsOnly` 与 `Neither`，而后者才是真的坏；拒绝。
+- 提供「一键写入 profile」：违反硬约束（静默改用户配置），且无法确认 shell、无法回滚；拒绝。
+- 用 `where node` / `mise which` 验证命令能否解析：会起额外进程，且只反映当前进程的 PATH；本次不做。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 125 单测（新增 15 项 `shell_integration`：activated 优先、shims-only、两者都无、shell 字段缺失、`(unknown)`、activated 字段缺失、shims 字段缺失、字段缺失但 paths 命中、Windows 反斜杠/大小写/尾斜杠、字段与 paths 矛盾、矛盾不影响 activated、四类证据齐全、枚举文案、doctor JSON 形状、空 paths）+ 10 夹具；`pnpm test:ui` → 82 项全绿（新增 7 项 shell 文案）；`pnpm --filter @mise-ui/desktop build`、`cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`、`node tools/check-design.mjs`、`node tools/check-docs.mjs` 通过。
+
+真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m4shell`，vite 1432 / CDP 9326，深色）用两种启动方式覆盖了两态：
+- 经 `pnpm exec tauri dev`（pnpm 是 mise 的 shim，环境里带 `__MISE_DIFF`）→ doctor `activated = true`、`shims_on_path = true`、shell `(unknown)` → `activated`；`check-desktop` ok（10 图）；一次性脚本断言证据块默认折叠、展开后 4 条（activate / shims 字段 / paths 第 42 项 / shell 名）、修复段为「已生效，无需修改 shell profile」且 0 条命令、0 个可点击入口。
+- 直接运行同一份 `target\debug\mise-ui.exe`（bash 环境无 `__MISE_DIFF`）→ `activated = false`、`shims_on_path = true` → `shimsOnly`；`check-desktop` ok（9 图）；脚本断言 4 条证据、修复段给出 `Microsoft.PowerShell_profile.ps1` 的 `mise activate pwsh` 文本、0 个可点击入口。
+两次 `E:\workspace\Env\Mise\config\config.toml` 的 sha256 前后一致（`dae38f13…7dcce`），全程只读。
+

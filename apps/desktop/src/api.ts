@@ -133,6 +133,36 @@ export interface InstallMethodReport {
   evidence: InstallEvidence[];
 }
 
+/**
+ * shell 集成模式（M4-04）：四态，`unknown` 是独立出口。
+ *
+ * - `activated`：shell 钩子生效（`doctor.activated = true`）；
+ * - `shimsOnly`：未激活，靠 shims 目录在 PATH 上工作；
+ * - `neither`：两者都没有，mise 装的工具命令可能找不到；
+ * - `unknown`：字段缺失或与 `paths` 矛盾，核心层不猜。
+ */
+export type ShellMode = "activated" | "shimsOnly" | "neither" | "unknown";
+
+/** shell 证据来源：activate 状态 / shims 字段 / paths 对照 / shell 名。 */
+export type ShellEvidenceKind = "activated" | "shimsOnPath" | "shimsPath" | "shellName";
+
+export interface ShellEvidence {
+  kind: ShellEvidenceKind;
+  detail: string;
+}
+
+/**
+ * shell 集成诊断结果（只读）。
+ *
+ * 与 `MiseInfo` 的 `activated` / `shimsOnPath`（缺省 `false`）不同，这里区分
+ * 「观察到 false」与「字段缺失」，缺失时不判定模式。**不写任何 shell profile**。
+ */
+export interface ShellIntegrationReport {
+  shell: string | null;
+  mode: ShellMode;
+  evidence: ShellEvidence[];
+}
+
 export interface OutdatedTool {
   name: string;
   requested: string | null;
@@ -385,6 +415,16 @@ export async function detectMise(): Promise<MiseInfo> {
  */
 export async function detectInstallMethod(): Promise<InstallMethodReport> {
   return invoke<InstallMethodReport>("detect_install_method");
+}
+
+/**
+ * shell 集成诊断（只读）：模式 + 证据链。
+ *
+ * 只读一次 `mise doctor --json`，不调用 `mise activate`、不写 profile、不联网；
+ * 只在诊断页挂载时调用，失败由页面提供重试。
+ */
+export async function detectShellIntegration(): Promise<ShellIntegrationReport> {
+  return invoke<ShellIntegrationReport>("detect_shell_integration");
 }
 
 export async function listTools(): Promise<ToolInstall[]> {
