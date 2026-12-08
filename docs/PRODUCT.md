@@ -34,6 +34,7 @@ mise 本身很强，但对不熟悉它的人有三个门槛：
 5. **可审阅。** 执行前列出工具、版本、发行版、范围、需要下载/复用/升级的数量；危险操作展示命令。
 6. **Windows 优先。** 先做 Windows 垂直切片；macOS/Linux 后补，但架构不写死。
 7. **本地优先。** 无遥测、无账号、无云端依赖；操作历史只存本机。
+8. **把发行版讲清楚。** 同一工具有多个实现时，界面要说明「共有几个发行版、分别是什么」并把差异交给用户选；不把发行版当成需要隐藏的技术细节。用户能装上 mise 就已经跨过入门门槛，认识「JDK 不止一个、Python 有 PyPy」本身就是产品价值。
 
 ## 概念与术语
 
@@ -41,7 +42,7 @@ mise 本身很强，但对不熟悉它的人有三个门槛：
 | --- | --- | --- |
 | Tool | mise registry 中的工具，如 `node`、`java`、`python` | 不把版本当工具 |
 | Version | 具体版本或版本范围，如 `24.21.0`、`24` | 显示解析后的具体版本 |
-| Edition | 同一工具的实现/发行版，如 `temurin`、`openjdk`、`cpython`、`pypy` | 映射到 mise 的 tool spec/backend |
+| Edition | 同一工具的实现/发行版，如 `temurin`、`openjdk`、`cpython`、`pypy` | mise 无此字段，由版本前缀解析（ADR-0016）；多个发行版时才要求用户选择 |
 | Installed | 本机已下载的版本 | 不等于“当前激活” |
 | Active | 当前 shell/配置解析到的版本 | 由 mise 配置决定 |
 | Basket item | `tool + version + edition + source + scope` | 安装清单的基本行 |
