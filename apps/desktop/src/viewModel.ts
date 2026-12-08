@@ -1,5 +1,13 @@
 // 只读页面里与渲染无关的纯逻辑，单独放这里以便用 node:test 直接跑（无需 DOM）。
-import type { Basket, BasketItem, InstallMethod, Scope, ToolInstall, ToolVersion } from "./api";
+import type {
+  Basket,
+  BasketItem,
+  InstallMethod,
+  RemoteVersion,
+  Scope,
+  ToolInstall,
+  ToolVersion
+} from "./api";
 
 export const METHOD_LABEL: Record<InstallMethod, string> = {
   winget: "WinGet",
@@ -174,5 +182,70 @@ export function basketSummary(basket: Basket): string {
   const global = basket.items.filter((item) => item.scope === "global").length;
   const installOnly = basket.items.length - global;
   return `${basket.items.length} 个工具 · ${global} 个写入全局配置 · ${installOnly} 个仅安装`;
+}
+
+// ---------------------------------------------------------------------------
+// 发行版（edition）
+//
+// mise 的 `ls-remote --json` 没有发行版字段，edition 由 Rust 侧从版本前缀解析（ADR-0016）。
+// 这里只做分组与文案：**是否需要下拉框由「真实存在几个发行版」决定**，不维护工具白名单。
+// 因此 node 这类单发行版工具不会出现下拉框，python / jdk 这类会自动出现。
+// ---------------------------------------------------------------------------
+
+export interface EditionGroup {
+  /** `null` = 版本字符串没有发行版前缀，按该工具的默认发行版理解。 */
+  edition: string | null;
+  label: string;
+  versions: RemoteVersion[];
+}
+
+export const DEFAULT_EDITION_LABEL = "默认发行版";
+
+export function editionLabel(edition: string | null): string {
+  return trimmed(edition) ?? DEFAULT_EDITION_LABEL;
+}
+
+/** 版本号按数值比较并倒序：`10.0.0` 排在 `9.1.0` 之前。 */
+function compareVersionDesc(a: string, b: string): number {
+  return b.localeCompare(a, undefined, { numeric: true });
+}
+
+/** 按发行版分组，组内版本从新到旧；默认发行版排在最后，避免抢在最前面误导用户。 */
+export function editionGroups(versions: RemoteVersion[]): EditionGroup[] {
+  const buckets = new Map<string, RemoteVersion[]>();
+  for (const version of versions) {
+    const edition = trimmed(version.edition);
+    const key = edition ?? "";
+    const bucket = buckets.get(key) ?? [];
+    bucket.push({ ...version, edition });
+    buckets.set(key, bucket);
+  }
+
+  return [...buckets.entries()]
+    .map(([key, bucket]) => {
+      const edition = key === "" ? null : key;
+      return {
+        edition,
+        label: editionLabel(edition),
+        versions: [...bucket].sort((a, b) => compareVersionDesc(a.version, b.version))
+      };
+    })
+    .sort((a, b) => {
+      if (a.edition === null) return 1;
+      if (b.edition === null) return -1;
+      return a.edition.localeCompare(b.edition);
+    });
+}
+
+/** 出现多个发行版才需要让用户明确选择；只有一个时按默认处理，不打扰。 */
+export function needsEditionChoice(groups: EditionGroup[]): boolean {
+  return groups.length > 1;
+}
+
+/** 把发行版差异讲清楚：这是产品要传达的信息，不是要隐藏的技术细节（ADR-0016）。 */
+export function editionSummary(groups: EditionGroup[]): string {
+  if (groups.length === 0) return "尚未加载可安装版本";
+  if (groups.length === 1) return `该工具只有 1 个发行版：${groups[0].label}`;
+  return `该工具有 ${groups.length} 个发行版：${groups.map((group) => group.label).join("、")}`;
 }
 

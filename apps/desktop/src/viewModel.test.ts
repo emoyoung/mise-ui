@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { Basket, BasketItem, ToolInstall } from "./api.ts";
 import {
+  DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
   METHOD_LABEL,
   SCOPES,
@@ -11,11 +12,14 @@ import {
   basketKey,
   basketSummary,
   clearBasket,
+  editionGroups,
+  editionSummary,
   filterTools,
   findItem,
   flattenTools,
   itemSpec,
   methodNote,
+  needsEditionChoice,
   removeItem,
   scopeNote,
   setItemScope,
@@ -218,4 +222,69 @@ test("basketSummary reports the scope split so config writes stay visible", () =
   basket = addItem(basket, item("bun", "1.4.5", { scope: "installOnly" }));
 
   assert.equal(basketSummary(basket), "2 个工具 · 1 个写入全局配置 · 1 个仅安装");
+});
+
+// ---------------------------------------------------------------------------
+// 发行版分组（ADR-0016）
+// ---------------------------------------------------------------------------
+
+test("editionGroups treats versions without a prefix as the default edition", () => {
+  const groups = editionGroups([
+    { version: "24.21.0", edition: null, createdAt: null },
+    { version: "22.14.0", edition: "  ", createdAt: null }
+  ]);
+
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].edition, null);
+  assert.equal(groups[0].label, DEFAULT_EDITION_LABEL);
+  assert.deepEqual(
+    groups[0].versions.map((entry) => entry.version),
+    ["24.21.0", "22.14.0"]
+  );
+  // 只有一个发行版时不打扰用户，不出下拉框。
+  assert.equal(needsEditionChoice(groups), false);
+});
+
+test("editionGroups sorts editions by name and keeps the default edition last", () => {
+  const groups = editionGroups([
+    { version: "3.12.0", edition: "cpython", createdAt: null },
+    { version: "24.1.0", edition: "graalpy", createdAt: null },
+    { version: "3.10.14", edition: "pypy3.10", createdAt: null },
+    { version: "3.14.0", edition: null, createdAt: null }
+  ]);
+
+  assert.deepEqual(
+    groups.map((group) => group.edition),
+    ["cpython", "graalpy", "pypy3.10", null]
+  );
+  assert.equal(needsEditionChoice(groups), true);
+});
+
+test("editionGroups compares versions numerically so 10 ranks above 9", () => {
+  const groups = editionGroups([
+    { version: "9.1.0", edition: "temurin", createdAt: null },
+    { version: "10.0.0", edition: "temurin", createdAt: null }
+  ]);
+
+  assert.deepEqual(
+    groups[0].versions.map((entry) => entry.version),
+    ["10.0.0", "9.1.0"]
+  );
+});
+
+test("editionSummary states how many editions exist instead of hiding it", () => {
+  assert.equal(editionSummary([]), "尚未加载可安装版本");
+  assert.equal(
+    editionSummary(editionGroups([{ version: "24.21.0", edition: null, createdAt: null }])),
+    "该工具只有 1 个发行版：默认发行版"
+  );
+  assert.equal(
+    editionSummary(
+      editionGroups([
+        { version: "3.12.0", edition: "cpython", createdAt: null },
+        { version: "3.10.14", edition: "pypy3.10", createdAt: null }
+      ])
+    ),
+    "该工具有 2 个发行版：cpython、pypy3.10"
+  );
 });

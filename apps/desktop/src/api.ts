@@ -39,6 +39,16 @@ export interface ToolInstall {
   versions: ToolVersion[];
 }
 
+/**
+ * 可安装版本。`edition` 不是 mise 的字段，由 Rust 侧从版本字符串前缀解析（ADR-0016）；
+ * `null` 表示没有发行版前缀，按工具默认发行版理解。
+ */
+export interface RemoteVersion {
+  version: string;
+  edition: string | null;
+  createdAt: string | null;
+}
+
 export interface OutdatedTool {
   name: string;
   requested: string | null;
@@ -96,6 +106,14 @@ export async function listTools(): Promise<ToolInstall[]> {
  */
 export async function checkOutdated(): Promise<OutdatedTool[]> {
   return invoke<OutdatedTool[]>("check_outdated");
+}
+
+/**
+ * 按需读取可安装版本（`mise ls-remote --json <tool>`）。
+ * 会访问远端且没有缓存，只能由用户在工具详情里显式触发（ADR-0016）。
+ */
+export async function listRemoteVersions(tool: string): Promise<RemoteVersion[]> {
+  return invoke<RemoteVersion[]>("list_remote_versions", { tool });
 }
 
 /** 读取清单草稿；文件不存在返回空清单，损坏则抛出 `BasketFailure` 且不改文件。 */

@@ -67,6 +67,10 @@ pub struct ToolInstall {
 #[serde(rename_all = "camelCase")]
 pub struct RemoteVersion {
     pub version: String,
+    /// 从版本字符串前缀解析出的发行版（ADR-0016）。mise 的 JSON 没有这个字段，
+    /// `None` 表示该版本没有发行版前缀，按工具的默认发行版理解。
+    #[serde(default)]
+    pub edition: Option<String>,
     pub created_at: Option<String>,
 }
 
