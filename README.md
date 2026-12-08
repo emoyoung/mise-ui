@@ -1,7 +1,9 @@
 # mise-ui
 
+[![CI](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml)
+
 > **Unofficial, Windows-first desktop GUI for [mise](https://mise.jdx.dev).**
-> Status: early design prototype (M0). It is not a working installer yet.
+> Status: M1 read-only slice — detects mise, lists installed tools and shows diagnostics. It does not install or modify anything yet.
 
 mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把「检测 mise、管理工具、挑选版本、统一安装」变成可审阅的图形流程。
 

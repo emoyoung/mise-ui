@@ -1,7 +1,7 @@
 # 路线图
 
 Last updated: 2026-12-08
-Status: M0 已签收（2026-12-08）；M1 收尾，M2 准备中
+Status: M0 已签收（2026-12-08）；M1 完成（CI 全绿）；M2 起步
 
 ## 原则
 
@@ -35,14 +35,16 @@ Status: M0 已签收（2026-12-08）；M1 收尾，M2 准备中
 
 | ID | 任务 | 状态 | 验收 |
 | --- | --- | --- | --- |
-| M1-01 | Tauri 2 + React/TS 脚手架 | In progress（本地已启动；CI 待实跑） | `pnpm tauri dev` 启动；CI 构建通过 |
+| M1-01 | Tauri 2 + React/TS 脚手架 | Done（2026-12-08 Windows CI 通过） | `pnpm tauri dev` 启动；CI 构建通过 |
 | M1-02 | mise 定位与能力探测 | Done | 找到/找不到 mise 都有确定状态；`MISE_UI_MISE_BIN` 仅调试 |
 | M1-03 | JSON 契约与夹具 | Done | `doctor/ls/ls-remote/registry` 类型与夹具；未知字段不崩溃 |
 | M1-04 | 只读概览/工具页 | Done | 显示版本、安装路径、来源、激活状态；无写操作 |
 | M1-05 | 诊断/更新检查 | Done | 安装方式、`self_update_available`、shell 状态可见；不执行更新 |
-| M1-06 | 测试与 CI | In progress（Rust/前端逻辑测试已补；Windows 作业未实跑） | Rust 单测 + 前端测试 + Windows 构建；文档检查 |
+| M1-06 | 测试与 CI | Done（四作业全绿） | Rust 单测 + 前端测试 + Windows 构建；文档检查 |
 
 **M1 退出条件**：在真实 Windows 机器上打开应用，能正确说清“mise 在哪、什么版本、怎么装的、装了哪些工具”。
+
+结果：**2026-12-08 已满足**，本地实测 + GitHub CI 四作业全绿；证据见 [STATUS.md](STATUS.md#verification)。
 
 ## M2 — 安装清单与单工具安装
 
@@ -99,10 +101,9 @@ Status: M0 已签收（2026-12-08）；M1 收尾，M2 准备中
 
 ## 当前顺序
 
-1. M1-06 CI 实跑（桌面壳 + 前端测试）
-2. M2-01 清单命令层与最小 UI（重启恢复验证）
-3. M2-02 版本/发行版选择
-4. M2-03/M2-04 预检与单个工具安装
+1. M2-01 清单命令层与最小 UI（重启恢复验证）
+2. M2-02 版本/发行版选择
+3. M2-03/M2-04 预检与单个工具安装
 
 **不要提前做**：预设详情动效、跨平台打包、自动更新、项目写入。它们依赖 M1/M2 的契约。
 

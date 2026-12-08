@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M1 — Windows 只读垂直切片（M0 已于 2026-12-08 签收）
-Overall: M0 100%（签收）；M1 约 80%（三只读页跑通；剩 Windows CI 实跑）；M2 约 15%（清单模型）
+Current milestone: M2 — 安装清单与单工具安装（M1 已于 2026-12-08 完成）
+Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 15%（清单核心，待命令层与 UI）
 
 ## Current state
 
@@ -17,14 +17,15 @@ Overall: M0 100%（签收）；M1 约 80%（三只读页跑通；剩 Windows CI 
 - 前端逻辑测试：`pnpm test:ui` 7 项全绿（安装方式文案、shell 摘要、告警截断、工具扁平化、过滤）。
 - 清单核心（M2-01 部分）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
+- GitHub CI 四作业全绿：rust core、web build（含 `pnpm test:ui`）、docs/prototype、desktop shell（windows）。
 - 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程；**M0 已签收，页面结构冻结**。
 
 **不能做什么**
 
 - 不能安装/升级任何工具，不能写配置；M1 只读。
-- 当前沙箱只能访问 `api.github.com`，`github.com` 被代理拦截；首次 `git push` 需在本地终端执行（remote 已配置）。
+- 当前沙箱只有经本地 7897 代理才能访问 `github.com`；直接 `git push` 会被拦截，需显式指定代理。
 - 无前端组件级测试（DOM 环境）；UI 回归依赖 CDP 脚本与纯逻辑单测。
-- Windows CI 作业已写入 `ci.yml`，但尚未在 GitHub 上实跑。
+- CI 中的 GitHub Actions 仍有 Node 20 弃用告警（仅告警，不影响通过）；需要时统一升级 action 版本。
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
 - 项目页仍为原型，不解析真实项目。
 
@@ -53,8 +54,8 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **阶段 A（M1 收尾）**：配置 remote、建分支 + PR，确认 `desktop (windows)` 与 `pnpm test:ui` 在 CI 绿灯；据此关闭 M1-01/M1-06。
-2. **阶段 B（M2-01 收尾）**：`load_basket` / `save_basket` 命令、工具页「加入清单」、清单抽屉显示范围；验证重启后草稿恢复。
+1. **阶段 B（M2-01 收尾）**：`load_basket` / `save_basket` 命令、工具页「加入清单」、清单抽屉显示范围；验证重启后草稿恢复。
+2. 首个功能改动走分支 + PR（`feat/m2-basket-ui`），确认 CI 在 PR 上通过。
 3. **阶段 C（M2-02）**：`ls-remote` 按需加载，版本/发行版选择。
 4. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围）。
 5. CSP 收紧（`tauri.conf.json` 当前为 `null`），在引入任何外部资源前完成。
@@ -107,6 +108,18 @@ docs/design/src/{index.html,overlays.html,js/data.js} 与 prototype.html
 → 扫描已跟踪文本文件：本机用户名目录、E 盘工作区路径、令牌前缀均 0 命中
 ```
 
+GitHub CI（run `47972607921`，2026-12-08）：
+
+```text
+rust core               ✓ 17s   （cargo fmt --check + 33 项测试）
+web build               ✓ 18s   （tsc + vite + pnpm test:ui 7 项）
+docs / prototype        ✓ 15s   （构建 + 链接检查 + 产物与源码一致）
+desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
+```
+
+首次推送（run `47972082407`）时 `rust core` 失败：`finds_binary_through_pathext`
+只创建 `mise.cmd`，在 Linux 上找不到裸文件名；已改为跨平台写法（提交 `65a69eb`）。
+
 关键修复证据（修复前失败、修复后通过）：
 
 ```text
@@ -149,12 +162,12 @@ docs/design/src/{index.html,overlays.html,js/data.js} 与 prototype.html
 | M0-04 | 开源流程文档 | Done |
 | M0-05 | 截图与评审 | Done（2026-12-08 产品负责人确认） |
 | M0-06 | M0 签收 | Done（2026-12-08，见上文签收记录） |
-| M1-01 | Tauri/React 脚手架 | In progress（本地已启动并渲染；缺 CI 实跑证据） |
+| M1-01 | Tauri/React 脚手架 | Done（Windows CI 通过，2026-12-08） |
 | M1-02 | mise 定位与能力探测 | Done |
 | M1-03 | JSON 契约与夹具 | Done |
 | M1-04 | 只读概览/工具页 | Done |
 | M1-05 | 诊断/更新检查 | Done |
-| M1-06 | 测试与 CI | In progress（Rust 测试 + 前端逻辑测试完成；Windows 作业未实跑） |
+| M1-06 | 测试与 CI | Done（四作业全绿，2026-12-08） |
 | M2-01 | 清单数据模型与持久化 | In progress（模型与草稿读写完成；待命令层与 UI） |
 | M2-02 | 工具详情/版本/发行版 | Not started |
 | M2-03 | 预检分类 | Not started |
@@ -183,6 +196,7 @@ docs/design/src/{index.html,overlays.html,js/data.js} 与 prototype.html
 
 ## Session log
 
+- **2026-12-08** — 仓库上线：创建 `emoyoung/mise-ui`（公开），经本地 7897 代理推送；CI 首跑暴露 Linux 下路径测试的平台假设，修复后四作业全绿，M1 关闭；README 增加 CI 徽章与 M1 状态说明。
 - **2026-12-08** — 创建公开仓库 `emoyoung/mise-ui` 并配置 remote；沙箱仅放行 `api.github.com`，`git push` 需在本地终端执行。公开前完成脱敏扫描（用户名路径、工作区路径、令牌前缀 0 命中）。
 - **2026-12-08** — 公开前脱敏：原型数据中的本机路径改为通用占位并重建，16 张截图重新生成；真实应用截图含本机安装路径与用户名相关 PATH，改为本地生成并加入 `.gitignore`，不入库。
 - **2026-12-08** — M0 签收：产品负责人确认六条产品方向与页面结构冻结；同时决定仓库公开、产品名沿用 `mise-ui`、项目页只读并可复制命令（ADR-0013）；写入签收记录与下一阶段计划（阶段 A–G）。
@@ -200,7 +214,7 @@ docs/design/src/{index.html,overlays.html,js/data.js} 与 prototype.html
 
 ```text
 Last verified: cargo test 33 pass (24 unit + 9 fixture) + live 3 pass; pnpm test:ui 7 pass; pnpm build pass; docs check ok (14); tauri dev renders 3 pages; check-desktop ok (2026-12-08)
-Next: phase A — run `git push -u origin main` in a local terminal, then confirm the two CI jobs; phase B load_basket/save_basket + basket UI
-Blocked by: first push needs a terminal with access to github.com (sandbox proxy only allows api.github.com)
+Next: phase B — load_basket/save_basket commands + basket drawer, shipped via feat/m2-basket-ui branch and PR
+Blocked by: none technical; branch protection and signing budget pending owner decision
 Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0013)
 ```
