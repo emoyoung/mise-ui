@@ -51,6 +51,31 @@ pub(crate) fn resolve_binary_from(
     find_on_path(path_value.as_deref(), pathext.as_deref(), "mise").ok_or(Error::MiseNotFound)
 }
 
+/// 在**当前进程**的 PATH 里找任意程序（`winget` / `scoop` / `brew` / `mise`）。
+///
+/// 只读、不执行：M4-03 的「包管理器可用性探测」必须先确认命令存在，再决定给不给。
+pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
+    find_on_path(
+        env::var_os("PATH").as_deref(),
+        env::var_os("PATHEXT").as_deref(),
+        name,
+    )
+}
+
+/// 指定 PATH 的探测：单测用，不碰真实环境。
+pub(crate) fn find_program_in(
+    path_value: Option<&OsStr>,
+    pathext: Option<&OsStr>,
+    name: &str,
+) -> Option<PathBuf> {
+    find_on_path(path_value, pathext, name)
+}
+
+/// `MISE_UI_MISE_BIN` 是否生效（仅调试）。生效时检测不看 PATH，界面必须避免误导。
+pub(crate) fn override_active() -> bool {
+    env::var_os(BINARY_OVERRIDE_ENV).is_some_and(|value| !value.is_empty())
+}
+
 fn find_on_path(
     path_value: Option<&OsStr>,
     pathext: Option<&OsStr>,

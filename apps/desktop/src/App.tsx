@@ -34,6 +34,7 @@ import {
   applyBatchEvent,
   batchStarted,
   basketKey,
+  platformFamily,
   removeItem,
   setItemScope,
   type BatchDone,
@@ -50,6 +51,7 @@ import {
   type View
 } from "./appTypes";
 import { BrowserCard, ErrorCard, LoadingCard, MissingCard } from "./components/StateCards";
+import { LifecycleGuide } from "./features/lifecycle/LifecycleGuide";
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PresetsPage } from "./pages/PresetsPage";
@@ -446,7 +448,17 @@ export default function App() {
 
           {state.status === "loading" && <LoadingCard />}
           {state.status === "browser" && <BrowserCard />}
-          {state.status === "missing" && <MissingCard message={state.message} />}
+          {/* 安装引导只在检测不到 mise 时出现；已装 mise 时不得出现安装入口（ADR-0020）。 */}
+          {state.status === "missing" && (
+            <>
+              <MissingCard message={state.message} />
+              <LifecycleGuide
+                action="install"
+                platform={platformFamily(navigator.userAgent)}
+                onRedetect={() => void load()}
+              />
+            </>
+          )}
           {state.status === "error" && (
             <ErrorCard message={state.message} onRetry={() => void load()} />
           )}
@@ -475,7 +487,13 @@ export default function App() {
               onOpenBasket={() => setBasketOpen(true)}
             />
           )}
-          {state.status === "ready" && view === "diagnostics" && <DiagnosticsPage state={state} />}
+          {state.status === "ready" && view === "diagnostics" && (
+            <DiagnosticsPage
+              state={state}
+              platform={platformFamily(navigator.userAgent)}
+              onRedetect={() => void load()}
+            />
+          )}
           {state.status === "ready" && view === "project" && (
             <ProjectPage state={state} onScan={scanProjectPath} />
           )}

@@ -90,8 +90,8 @@ export const VIEW_META: Record<View, { label: string; title: string; lead: strin
   diagnostics: {
     label: "诊断",
     title: "诊断与环境",
-    lead: "安装方式、shell 集成与配置来源都只做解释；不修改 profile，不执行更新。",
-    badge: "只读"
+    lead: "安装方式、shell 集成与配置来源都只做解释；更新 mise 会先出计划、确认后才执行，不写 shell profile。",
+    badge: "只读 + 按需执行"
   },
   project: {
     label: "项目",

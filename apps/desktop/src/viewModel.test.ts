@@ -7,6 +7,8 @@ import type {
   BatchPlan,
   InstallMethodReport,
   InstallPlan,
+  LifecycleOutcome,
+  LifecyclePlan,
   PreflightItem,
   PreflightReport,
   ProjectDiff,
@@ -65,6 +67,12 @@ import {
   flattenTools,
   installGuidance,
   itemSpec,
+  lifecycleAvailabilityNote,
+  lifecycleDebugNote,
+  lifecycleHasCommand,
+  lifecycleHeadline,
+  lifecycleOutcomeNote,
+  lifecycleScopeNote,
   methodNote,
   needsEditionChoice,
   onboardingBasketNote,
@@ -1306,4 +1314,129 @@ test("history export result and clear confirmation are stated in full", () => {
   assert.match(text, /history-export\.md/);
   assert.equal(historyClearLabel(false), "清空历史");
   assert.match(historyClearLabel(true), /确认清空/);
+});
+
+// mise 自身的安装与更新（M4-02 / M4-03）
+// ---------------------------------------------------------------------------
+
+function lifecyclePlanOf(overrides: Partial<LifecyclePlan> = {}): LifecyclePlan {
+  return {
+    action: "update",
+    strategy: "selfUpdate",
+    program: "mise",
+    programPath: "/home/dev/.local/bin/mise",
+    args: ["self-update"],
+    display: "mise self-update",
+    available: true,
+    blockedReason: null,
+    effects: ["只更新 mise 自身；已安装的工具版本不变", "不改 mise 的配置文件 config.toml"],
+    elevation: "none",
+    elevationNote: "不需要管理员权限",
+    modifiesPath: false,
+    rollback: "回滚：用原安装方式重新装回旧版本。",
+    risks: ["网络不可达（GitHub / 包管理器源）时更新会失败"],
+    docUrl: "https://mise.jdx.dev/",
+    manualNote: null,
+    currentVersion: "2026.12.4 windows-x64",
+    debugOverride: false,
+    ...overrides
+  };
+}
+
+function lifecycleOutcomeOf(overrides: Partial<LifecycleOutcome> = {}): LifecycleOutcome {
+  return {
+    status: "succeeded",
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+    durationMs: 12_300,
+    detected: true,
+    versionBefore: "2026.12.4 windows-x64",
+    versionAfter: "2026.12.5 windows-x64",
+    ...overrides
+  };
+}
+
+test("lifecycle headline names the strategy and never hides a manual fallback", () => {
+  assert.match(lifecycleHeadline(lifecyclePlanOf()), /更新 mise/);
+  assert.match(lifecycleHeadline(lifecyclePlanOf()), /mise self-update/);
+  assert.match(
+    lifecycleHeadline(lifecyclePlanOf({ action: "install", strategy: "winget" })),
+    /安装 mise · 通过 WinGet/
+  );
+  assert.match(
+    lifecycleHeadline(lifecyclePlanOf({ strategy: "manual" })),
+    /只能手动处理/
+  );
+});
+
+test("availability note shows the probed path or explains why nothing runs", () => {
+  assert.match(lifecycleAvailabilityNote(lifecyclePlanOf()), /已在 PATH 找到 mise/);
+  const blocked = lifecyclePlanOf({
+    strategy: "manual",
+    available: false,
+    display: "",
+    blockedReason: "PATH 里没有 winget，因此不给出跑不通的命令"
+  });
+  assert.match(lifecycleAvailabilityNote(blocked), /不提供执行入口/);
+  assert.match(lifecycleAvailabilityNote(blocked), /跑不通/);
+});
+
+test("scope note separates elevation from the PATH side effect", () => {
+  assert.match(lifecycleScopeNote(lifecyclePlanOf()), /不需要提权/);
+  assert.match(lifecycleScopeNote(lifecyclePlanOf()), /不改 PATH/);
+  const install = lifecyclePlanOf({
+    action: "install",
+    strategy: "winget",
+    elevation: "maybe",
+    modifiesPath: true
+  });
+  assert.match(lifecycleScopeNote(install), /可能提权/);
+  assert.match(lifecycleScopeNote(install), /加入用户 PATH/);
+});
+
+test("manual plans without a command expose no copy affordance", () => {
+  assert.equal(lifecycleHasCommand(lifecyclePlanOf()), true);
+  assert.equal(lifecycleHasCommand(lifecyclePlanOf({ strategy: "manual", display: "" })), false);
+});
+
+test("install outcome admits mise is still missing instead of claiming success", () => {
+  const text = lifecycleOutcomeNote(
+    "install",
+    lifecycleOutcomeOf({ detected: false, versionBefore: null, versionAfter: null })
+  );
+  assert.match(text, /仍检测不到 mise/);
+  assert.match(text, /重启应用或新开终端/);
+  assert.doesNotMatch(text, /安装成功/);
+});
+
+test("update outcome reports the version change, or says nothing changed", () => {
+  assert.match(lifecycleOutcomeNote("update", lifecycleOutcomeOf()), /2026\.12\.4 windows-x64 → 2026\.12\.5/);
+
+  const unchanged = lifecycleOutcomeNote(
+    "update",
+    lifecycleOutcomeOf({ versionAfter: "2026.12.4 windows-x64" })
+  );
+  assert.match(unchanged, /版本未变化/);
+
+  const lost = lifecycleOutcomeNote("update", lifecycleOutcomeOf({ detected: false }));
+  assert.match(lost, /更新后检测不到 mise/);
+});
+
+test("cancelled lifecycle runs are reported as cancelled, not failed", () => {
+  const text = lifecycleOutcomeNote(
+    "update",
+    lifecycleOutcomeOf({ status: "cancelled", exitCode: null, detected: true })
+  );
+  assert.match(text, /已取消/);
+  assert.doesNotMatch(text, /失败/);
+  assert.match(text, /退出码未报告/);
+});
+
+test("debug override is called out so a missing mise is not read as a failed install", () => {
+  assert.equal(lifecycleDebugNote(lifecyclePlanOf()), null);
+  assert.match(
+    lifecycleDebugNote(lifecyclePlanOf({ debugOverride: true })) ?? "",
+    /MISE_UI_MISE_BIN/
+  );
 });

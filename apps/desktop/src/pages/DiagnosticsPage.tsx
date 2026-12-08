@@ -15,6 +15,7 @@ import {
   type OutdatedTool,
   type ShellIntegrationReport
 } from "../api";
+import { LifecycleGuide } from "../features/lifecycle/LifecycleGuide";
 import type { ReadyState } from "../appTypes";
 import {
   EVIDENCE_KIND_LABEL,
@@ -80,7 +81,15 @@ type HistoryState =
 /** 诊断页只显示最近 20 条；更早的记录留在库里，由导出查看。 */
 const HISTORY_LIMIT = 20;
 
-export function DiagnosticsPage({ state }: { state: ReadyState }) {
+export function DiagnosticsPage({
+  state,
+  platform,
+  onRedetect
+}: {
+  state: ReadyState;
+  platform: string;
+  onRedetect: () => void;
+}) {
   const { info } = state;
   const [outdated, setOutdated] = useState<OutdatedState>({ status: "idle" });
   const [method, setMethod] = useState<MethodState>({ status: "loading" });
@@ -221,6 +230,9 @@ export function DiagnosticsPage({ state }: { state: ReadyState }) {
           </>
         )}
       </section>
+
+      {/* 按方式更新（M4-03）：入口在这里，但探测与执行都只在你点击后发生。 */}
+      <LifecycleGuide action="update" platform={platform} onRedetect={onRedetect} />
 
       <section className="card" data-shell-mode={shell.status === "ready" ? shellMode : "loading"}>
         <div className="card-head">

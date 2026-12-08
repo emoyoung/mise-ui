@@ -31,11 +31,10 @@ export function MissingCard({ message }: { message: string }) {
         <span className="pill amber">需要安装</span>
       </div>
       <p className="muted">{message}</p>
-      <p>Windows 推荐使用 WinGet。确认后会调用系统包管理器；当前阶段不自动执行。</p>
-      <div className="command">
-        <code>winget install --id jdx.mise -e</code>
-      </div>
-      <p className="muted">M4 会把这条命令接入一键安装，并在执行前展示权限与影响范围。</p>
+      <p>
+        Windows 推荐用 WinGet 安装；下面的计划会写清命令、PATH 影响、权限与失败原因，确认后才执行。
+        不想让应用执行，也可以按官方文档自己装，装好回来点「重新检测」。
+      </p>
     </section>
   );
 }

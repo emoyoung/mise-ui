@@ -653,6 +653,31 @@ const handlers: Record<string, MockHandler> = {
     const path = typeof args.path === "string" ? args.path : "";
     return delay(projectScan(path), 260);
   },
+  // 安装/更新（M4-02 / M4-03）：预览只演示界面状态机，不执行任何命令。
+  // 示例固定为「可用」，另有一个 `available=false` 的手动分支可在这里改。
+  plan_mise_install: () => delay(lifecyclePlan("install", true), 160),
+  plan_mise_update: () => delay(lifecyclePlan("update", true), 160),
+  execute_lifecycle: (args) => {
+    const action = args.action === "update" ? "update" : "install";
+    const plan = lifecyclePlan(action, true);
+    return delay(
+      {
+        plan,
+        outcome: {
+          status: "succeeded",
+          exitCode: 0,
+          stdout: `${plan.display} — preview: 这是模拟输出，没有安装或更新任何东西`,
+          stderr: "",
+          durationMs: 1_800,
+          detected: true,
+          versionBefore: action === "update" ? info.version : null,
+          versionAfter: info.version
+        }
+      },
+      1_600
+    );
+  },
+  cancel_lifecycle: () => delay(false),
   "plugin:event|listen": (args) => {
     eventListeners.set(String(args.event ?? ""), Number(args.handler ?? 0));
     return delay(0);
@@ -692,6 +717,35 @@ const handlers: Record<string, MockHandler> = {
     );
   }
 };
+
+/** 安装/更新计划的示例（M4-02 / M4-03）：结构与 `crates/mise-core/src/lifecycle.rs` 一致。 */
+function lifecyclePlan(action: "install" | "update", available: boolean) {
+  const command = action === "install" ? "winget install --id jdx.mise -e" : "mise self-update";
+  const program = action === "install" ? "winget" : "mise";
+  return {
+    action,
+    strategy: available ? (action === "install" ? "winget" : "selfUpdate") : "manual",
+    program: available ? program : null,
+    programPath: available ? `C:\\Users\\dev\\AppData\\Local\\Microsoft\\WindowsApps\\${program}.exe` : null,
+    args: available ? (action === "install" ? ["install", "--id", "jdx.mise", "-e"] : ["self-update"]) : [],
+    display: available ? command : "",
+    available,
+    blockedReason: available ? null : "示例数据：PATH 里没有 winget，因此不给出跑不通的命令",
+    effects:
+      action === "install"
+        ? ["安装 mise 本身；不会安装任何开发工具", "WinGet 会把 mise 的链接目录加入当前用户 PATH（新开的终端才生效）", "不改 mise 的配置文件 config.toml"]
+        : ["只更新 mise 自身；已安装的工具版本不变", "不改 mise 的配置文件 config.toml"],
+    elevation: available && action === "install" ? "maybe" : "none",
+    elevationNote: "示例数据：WinGet 通常不需要管理员，安装器需要提权时会弹 UAC。",
+    modifiesPath: action === "install" && available,
+    rollback: "示例数据：用原安装方式重新装回旧版本；已装的工具版本不受影响。",
+    risks: ["示例数据：网络不可达时下载会中断", "示例数据：安装后当前进程 PATH 不会自动刷新"],
+    docUrl: "https://mise.jdx.dev/getting-started.html",
+    manualNote: available ? null : "示例数据：先安装「应用安装程序」，或按官方文档手动安装。",
+    currentVersion: action === "update" ? info.version : null,
+    debugOverride: false
+  };
+}
 
 /** 与 Tauri 的 `invoke` 同签名；命令名与 Rust 命令层一一对应。 */
 async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
