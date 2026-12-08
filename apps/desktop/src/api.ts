@@ -301,6 +301,74 @@ export type BatchEvent =
     }
   | { kind: "failed"; message: string };
 
+/**
+ * 项目扫描（M5-01）：`mise.toml` / `.tool-versions` 的来源文件。
+ * 核心层只读这两个文件，不写、不调用 mise 子命令（ADR-0007 / ADR-0023）。
+ */
+export type ProjectSourceKind = "miseToml" | "toolVersions";
+
+/** `unknown` = 原值不是可读的版本字符串（数组、布尔、无 version 的内联表等），必须如实展示。 */
+export type ProjectRequestState = "known" | "unknown";
+
+export interface ProjectRequest {
+  tool: string;
+  version: string | null;
+  raw: string;
+  source: ProjectSourceKind;
+  state: ProjectRequestState;
+  note: string | null;
+}
+
+export interface ProjectFile {
+  path: string;
+  kind: ProjectSourceKind;
+}
+
+/**
+ * 「项目请求 vs 当前激活」四态：已满足 / 有差异 / 未安装 / 不确定。
+ * `unknown` 承载离线无法判断的情况（别名、发行版对不上、值不可解析），不并进其它三态。
+ */
+export type ProjectDiffState = "satisfied" | "mismatch" | "missing" | "unknown";
+
+export type ProjectDiffReason =
+  | "activeVersionMatches"
+  | "otherVersionActive"
+  | "notActivated"
+  | "notInstalled"
+  | "notDownloaded"
+  | "editionDiffers"
+  | "unsupportedValue"
+  | "versionAlias";
+
+export interface ProjectDiff {
+  tool: string;
+  requestedVersion: string | null;
+  requestRaw: string;
+  source: ProjectSourceKind;
+  activeVersion: string | null;
+  installedVersions: string[];
+  state: ProjectDiffState;
+  reason: ProjectDiffReason;
+  /** 供复制的建议命令（`mise use <tool>@<version>`）；不执行，版本不可解析时为 null。 */
+  command: string | null;
+}
+
+export interface ProjectSummary {
+  total: number;
+  satisfied: number;
+  mismatch: number;
+  missing: number;
+  unknown: number;
+}
+
+export interface ProjectScan {
+  root: string;
+  files: ProjectFile[];
+  requests: ProjectRequest[];
+  diffs: ProjectDiff[];
+  summary: ProjectSummary;
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -413,6 +481,14 @@ export async function startBatch(items: BasketItem[], confirmed: boolean): Promi
 /** 取消当前批次：核心层会终止整棵进程树，剩余项标为未执行。 */
 export async function cancelBatch(): Promise<boolean> {
   return invoke<boolean>("cancel_batch");
+}
+
+/**
+ * 项目扫描（只读）：从给定目录向上找项目根，解析 `mise.toml` / `.tool-versions`，
+ * 与传入的 `mise ls` 快照对照。命令不调用 mise、不写文件；找不到配置时返回 null。
+ */
+export async function scanProject(path: string, tools: ToolInstall[]): Promise<ProjectScan | null> {
+  return invoke<ProjectScan | null>("scan_project", { path, tools });
 }
 
 export function errorText(error: unknown): string {

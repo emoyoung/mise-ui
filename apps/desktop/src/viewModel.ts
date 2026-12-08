@@ -17,6 +17,11 @@ import type {
   PresetCategory,
   PresetIssue,
   PresetIssueKind,
+  ProjectDiff,
+  ProjectDiffState,
+  ProjectRequest,
+  ProjectScan,
+  ProjectSourceKind,
   RegistryTool,
   RemoteVersion,
   Scope,
@@ -757,3 +762,103 @@ export function presetAddedNote(preset: Preset, added: number, skipped: number):
 }
 
 
+
+// ---------------------------------------------------------------------------
+// 项目扫描（M5-01）
+//
+// 识别与差异判定都在 Rust（`crates/mise-core/src/project.rs`，ADR-0007 / ADR-0023）。
+// 这里只负责：四态用词、逐项说明、汇总文案，以及「复制不等于执行」的边界说明。
+// **界面不写项目配置、不执行任何 mise 命令**。
+// ---------------------------------------------------------------------------
+
+export const PROJECT_SOURCE_LABEL: Record<ProjectSourceKind, string> = {
+  miseToml: "mise.toml",
+  toolVersions: ".tool-versions"
+};
+
+/** 四态徽标：已满足 / 有差异 / 未安装 / 不确定（`unknown` 是独立出口，不并进其它三态）。 */
+export const PROJECT_STATE_LABEL: Record<ProjectDiffState, string> = {
+  satisfied: "已满足",
+  mismatch: "有差异",
+  missing: "未安装",
+  unknown: "不确定"
+};
+
+/**
+ * 语气：已满足是成功色；差异与未安装提示要动作；`unknown` 保持中性——
+ * 它表达「我们不知道」，不应看起来像错误（红色留给错误与阻塞态）。
+ */
+export const PROJECT_STATE_TONE: Record<ProjectDiffState, string> = {
+  satisfied: "green",
+  mismatch: "amber",
+  missing: "accent",
+  unknown: "out"
+};
+
+/** 复制区域的固定说明（ADR-0013）：复制不等于执行，且影响范围是项目级。 */
+export const PROJECT_COPY_NOTE =
+  "复制不等于执行：这些命令要在项目根目录手动运行；它们是项目级写入（改项目自己的 mise.toml），不会动全局配置。";
+
+/** 命令必须说清在哪执行，否则用户会在错误的目录里写错配置。 */
+export function projectRootHint(root: string): string {
+  return `建议命令需在项目根目录执行：${root}`;
+}
+
+function installedList(versions: string[], limit = 3): string {
+  if (versions.length === 0) return "无";
+  const shown = versions.slice(0, limit).join("、");
+  return versions.length > limit ? `${shown} 等` : shown;
+}
+
+/**
+ * 逐项说明：把「为什么是这个结论」讲清楚，而不是只给一个颜色。
+ * 事实来自 Rust 的 `reason` + `activeVersion` / `installedVersions`，这里不重新判定。
+ */
+export function projectDiffNote(diff: ProjectDiff): string {
+  const wanted = diff.requestedVersion ?? "（不可解析）";
+  const active = diff.activeVersion;
+
+  switch (diff.reason) {
+    case "activeVersionMatches":
+      return `当前激活的 ${active ?? wanted} 就是项目要求的版本，无需处理。`;
+    case "otherVersionActive":
+      return `项目要求 ${wanted}，当前激活的是 ${active ?? "另一个版本"}；需要时可在项目根目录切换。`;
+    case "notActivated":
+      return `本机已装 ${installedList(diff.installedVersions)}，但没有激活；在项目根目录执行一次 mise use 后才会生效。`;
+    case "notInstalled":
+      return `本机还没有 ${diff.tool}；项目要求 ${wanted}。`;
+    case "notDownloaded":
+      return `配置里写过 ${wanted}，但没有下载到本机；先安装再谈是否生效。`;
+    case "editionDiffers":
+      return `同版本已有其它发行版（已装 ${installedList(diff.installedVersions)}）；请求没写发行版或发行版不同，无法确认是否满足。`;
+    case "unsupportedValue":
+      return `配置值无法解析成版本字符串，这里不猜：${diff.requestRaw}`;
+    case "versionAlias":
+      return `版本是别名（${wanted}），离线无法判断本机是否已满足；请以 mise 的实际解析结果为准。`;
+  }
+}
+
+/** 需要复制命令的项：有可执行建议的不含已满足项，避免用户做无意义操作。 */
+export function projectActionable(diffs: ProjectDiff[]): ProjectDiff[] {
+  return diffs.filter((diff) => diff.state !== "satisfied" && Boolean(diff.command));
+}
+
+/** 整页汇总：数量与四态分布；有差异 / 未安装才是要处理的项。 */
+export function projectSummaryText(scan: ProjectScan): string {
+  const { total, satisfied, mismatch, missing, unknown } = scan.summary;
+  if (total === 0) return "配置里没有读到任何工具请求（可能没有 [tools] 段，或 .tool-versions 为空）。";
+
+  const counts: string[] = [];
+  if (satisfied > 0) counts.push(`已满足 ${satisfied}`);
+  if (mismatch > 0) counts.push(`有差异 ${mismatch}`);
+  if (missing > 0) counts.push(`未安装 ${missing}`);
+  if (unknown > 0) counts.push(`不确定 ${unknown}`);
+
+  return `共 ${total} 项 · ${counts.join(" · ")}；需要处理 ${mismatch + missing} 项。`;
+}
+
+/** 请求列表的展示值：能解析就显示版本，不能解析就显示原因与原值。 */
+export function projectRequestLabel(request: ProjectRequest): string {
+  if (request.state === "unknown") return request.note ?? "无法解析";
+  return request.version ?? "未指定版本";
+}

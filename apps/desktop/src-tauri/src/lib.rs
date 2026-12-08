@@ -282,6 +282,20 @@ fn cancel_batch(batch: State<'_, BatchRunner>) -> Result<bool, String> {
     }
 }
 
+/// 项目扫描（M5-01）：从界面传入的目录向上找项目根，解析 `mise.toml` / `.tool-versions`，
+/// 再与传入的 `mise ls` 快照对照出「已满足 / 有差异 / 缺失 / 不确定」。
+///
+/// **严格只读**：只读这两个配置文件，不调用任何 mise 子命令、不联网、不写任何文件；
+/// 路径由界面给出（命令层不猜目录），快照与预检同样由前端传入（ADR-0017 / ADR-0023）。
+/// 找不到配置时返回 `None`，由界面说明「这个目录不是项目根」。
+#[tauri::command]
+fn scan_project(
+    path: String,
+    tools: Vec<mise_core::ToolInstall>,
+) -> Result<Option<mise_core::ProjectScan>, String> {
+    mise_core::project::scan(Path::new(&path), &tools).map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -303,7 +317,8 @@ pub fn run() {
             plan_batch,
             start_batch,
             cancel_batch,
-            detect_install_method
+            detect_install_method,
+            scan_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

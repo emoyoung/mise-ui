@@ -16,6 +16,7 @@ import {
   planInstall,
   preflightBasket,
   saveBasket,
+  scanProject,
   startBatch,
   type Basket,
   type BasketItem,
@@ -51,6 +52,7 @@ import { BrowserCard, ErrorCard, LoadingCard, MissingCard } from "./components/S
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PresetsPage } from "./pages/PresetsPage";
+import { ProjectPage } from "./pages/ProjectPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { BasketDrawer } from "./features/basket/BasketDrawer";
 import { OnboardingOverlay } from "./features/onboarding/OnboardingOverlay";
@@ -371,6 +373,18 @@ export default function App() {
     [basket, commitBasket]
   );
 
+  /**
+   * 项目扫描（只读）：路径由项目页的输入框给出，快照用当前 `mise ls`。
+   * 核心层只读配置文件，不调用任何 mise 子命令、不写文件（ADR-0013 / ADR-0023）。
+   */
+  const scanProjectPath = useCallback(
+    (path: string) => {
+      if (state.status !== "ready") return Promise.resolve(null);
+      return scanProject(path, state.tools);
+    },
+    [state]
+  );
+
   const meta = VIEW_META[view];
   const basketCount = basket.status === "ready" ? basket.basket.items.length : null;
   const basketLabel =
@@ -393,7 +407,7 @@ export default function App() {
         </div>
         <div className="nav-label">工作台</div>
         <nav className="nav">
-          {(["overview", "tools", "presets", "diagnostics"] as const).map((item) => (
+          {(["overview", "tools", "presets", "project", "diagnostics"] as const).map((item) => (
             <button
               key={item}
               className={`nav-item${view === item ? " active" : ""}`}
@@ -403,7 +417,6 @@ export default function App() {
               {item === "tools" && state.status === "ready" ? ` · ${state.tools.length}` : ""}
             </button>
           ))}
-          <button className="nav-item" disabled>项目 · M5</button>
         </nav>
         <div className="sidebar-foot">
           <div className="readonly-pill">M2 · 清单与批量安装</div>
@@ -471,6 +484,9 @@ export default function App() {
             />
           )}
           {state.status === "ready" && view === "diagnostics" && <DiagnosticsPage state={state} />}
+          {state.status === "ready" && view === "project" && (
+            <ProjectPage state={state} onScan={scanProjectPath} />
+          )}
         </div>
       </main>
 

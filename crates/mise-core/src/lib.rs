@@ -19,6 +19,7 @@ pub mod install;
 pub mod install_method;
 pub mod preflight;
 pub mod presets;
+pub mod project;
 pub mod stream;
 pub mod ui_state;
 
@@ -39,6 +40,10 @@ pub use preflight::{
 };
 pub use presets::{
     Preset, PresetCatalog, PresetCategory, PresetIssue, PresetIssueKind, PresetItem,
+};
+pub use project::{
+    ProjectConfig, ProjectDiff, ProjectDiffReason, ProjectDiffState, ProjectFile, ProjectRequest,
+    ProjectRequestState, ProjectScan, ProjectSourceKind, ProjectSummary,
 };
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;
