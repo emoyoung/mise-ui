@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M1 — Windows 只读垂直切片（In progress；M0 评审未签收）
-Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩 Windows CI 实跑与前端测试）
+Current milestone: M1 — Windows 只读垂直切片（M0 已于 2026-12-08 签收）
+Overall: M0 100%（签收）；M1 约 80%（三只读页跑通；剩 Windows CI 实跑）；M2 约 15%（清单模型）
 
 ## Current state
 
@@ -17,7 +17,7 @@ Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩
 - 前端逻辑测试：`pnpm test:ui` 7 项全绿（安装方式文案、shell 摘要、告警截断、工具扁平化、过滤）。
 - 清单核心（M2-01 部分）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
-- 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程。
+- 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程；**M0 已签收，页面结构冻结**。
 
 **不能做什么**
 
@@ -27,13 +27,36 @@ Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
 - 项目页仍为原型，不解析真实项目。
 
+## M0 签收记录
+
+```text
+Date: 2026-12-08
+Confirmed by: 产品负责人（仓库所有者）
+Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真实数据截图、CDP 验收记录
+```
+
+确认范围：
+
+1. **工具优先**：单工具安装先于推荐组合。
+2. **预设非套餐**：只带入清单，不直接安装、不要求整组。
+3. **统一清单**：逐项可改版本、发行版、范围（全局 / 仅安装）。
+4. **首启不强制**：可跳过挑选、可只装一个。
+5. **更新按安装方式分派**：WinGet 安装不展示无效的 `self-update`。
+6. **项目页 v0.1 只读**，允许复制建议命令（ADR-0013）。
+
+同时决定：仓库**公开**；产品名与仓库名继续使用 `mise-ui`（公开发布前查商标）。
+
+冻结：页面结构与导航（概览 / 工具 / 推荐组合 / 项目 / 设置 / 首启 / 托盘）。新增大块页面需先写 ADR。
+
+签收时仍未决：Windows 包格式、代码签名预算、图标品牌资产、组件级前端测试。
+
 ## Next actions
 
-1. **M2-01** 接入命令层与最小 UI：`load_basket` / `save_basket`（应用数据目录）、工具页「加入清单」、清单抽屉显示范围；验证重启后草稿恢复。
-2. **M1-06** 推送后确认 `desktop (windows)` 作业与 `pnpm test:ui` 在 CI 上通过；据此关闭 M1-01/M1-06。
-3. **M0-05/M0-06** 产品负责人评审原型并签收 M0（可与 M1 并行）。
-4. **M2-02** 版本/发行版选择（`ls-remote` 按需加载）。
-5. 收紧 `tauri.conf.json` 的 CSP（当前 `null`），在引入任何外部资源前完成。
+1. **阶段 A（M1 收尾）**：配置 remote、建分支 + PR，确认 `desktop (windows)` 与 `pnpm test:ui` 在 CI 绿灯；据此关闭 M1-01/M1-06。
+2. **阶段 B（M2-01 收尾）**：`load_basket` / `save_basket` 命令、工具页「加入清单」、清单抽屉显示范围；验证重启后草稿恢复。
+3. **阶段 C（M2-02）**：`ls-remote` 按需加载，版本/发行版选择。
+4. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围）。
+5. CSP 收紧（`tauri.conf.json` 当前为 `null`），在引入任何外部资源前完成。
 
 ## Verification
 
@@ -98,14 +121,13 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 
 | 问题 | 推荐 | 需要谁决定 |
 | --- | --- | --- |
-| 产品/仓库名是否用 `mise-ui` | 先查重/商标；内部暂用 | 产品负责人 |
 | Windows 包格式 | 先 NSIS，企业需求出现再 MSI | 维护者 |
-| 代码签名证书 | 公开 beta 前购买 | 维护者/预算 |
-| 清单草稿持久化 | 先本地 JSON | 架构 |
-| 项目页 v0.1 是否支持复制命令 | 只读 + 复制命令，不写入 | 产品 |
+| 代码签名证书 | 公开 beta 前购买；先评估 Azure Trusted Signing 等按月方案 | 维护者/预算 |
 | 图标资产来源 | 当前为 `>_` 占位；Beta 前替换品牌资产 | 产品/设计 |
-| 前端测试框架 | 纯逻辑用 Node 内置 `node:test`；需要 DOM 时再评估 Vitest | 架构 |
+| 组件级前端测试 | 需要 DOM 时再评估 Vitest + Testing Library | 架构 |
 | 英文文档时机 | MVP 前补 README/CONTRIBUTING 摘要 | 维护者 |
+
+已关闭：产品/仓库名（沿用 `mise-ui`）、仓库可见性（公开）、清单草稿持久化（本地 JSON，ADR-0012）、项目页复制命令（ADR-0013）。
 
 ## Task snapshot
 
@@ -115,8 +137,8 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 | M0-02 | 信息架构与流程 | Done |
 | M0-03 | 可交互原型 | Done |
 | M0-04 | 开源流程文档 | Done |
-| M0-05 | 截图与评审 | In progress（截图已完成，等产品确认流程） |
-| M0-06 | M0 签收 | Not started |
+| M0-05 | 截图与评审 | Done（2026-12-08 产品负责人确认） |
+| M0-06 | M0 签收 | Done（2026-12-08，见上文签收记录） |
 | M1-01 | Tauri/React 脚手架 | In progress（本地已启动并渲染；缺 CI 实跑证据） |
 | M1-02 | mise 定位与能力探测 | Done |
 | M1-03 | JSON 契约与夹具 | Done |
@@ -151,6 +173,7 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 
 ## Session log
 
+- **2026-12-08** — M0 签收：产品负责人确认六条产品方向与页面结构冻结；同时决定仓库公开、产品名沿用 `mise-ui`、项目页只读并可复制命令（ADR-0013）；写入签收记录与下一阶段计划（阶段 A–G）。
 - **2026-12-08** — M2-01 核心：`Basket`/`BasketItem`/`Scope` 与草稿读写（判重键 tool+version+edition、来源合并、原子写入、损坏报错、读取归一），新增 11 项测试使核心 33 项全绿；写入 ADR-0012。
 - **2026-12-08** — M1-06 前端逻辑测试：抽出 `viewModel.ts`（安装方式文案、shell 摘要、告警截断、工具扁平化/过滤），用 Node 内置 `node:test` + `--experimental-strip-types` 跑 7 项测试，CI web 作业加入 `pnpm test:ui`；重构后重跑 CDP 三页回归通过。
 - **2026-12-08** — 按类型拆分 5 个提交：契约修复、只读页、图标、验收脚本与 CI、状态文档。
@@ -165,7 +188,7 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 
 ```text
 Last verified: cargo test 33 pass (24 unit + 9 fixture) + live 3 pass; pnpm test:ui 7 pass; pnpm build pass; docs check ok (14); tauri dev renders 3 pages; check-desktop ok (2026-12-08)
-Next: wire load_basket/save_basket + minimal basket UI (M2-01), then confirm CI jobs (M1-06)
-Blocked by: none technical; M0-06 owner review; CI evidence pending
-Read first: docs/STATUS.md, docs/ROADMAP.md, docs/DECISIONS.md (ADR-0004/0005/0010/0011/0012)
+Next: phase A — configure remote, branch + PR, get desktop (windows) and test:ui green in CI; then phase B load_basket/save_basket + basket UI
+Blocked by: none technical; CI evidence awaits a GitHub remote
+Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0013)
 ```
