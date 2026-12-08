@@ -56,6 +56,22 @@ pub enum PreflightReason {
     VersionUnspecified,
 }
 
+impl PreflightReason {
+    /// 稳定短码，用于日志与错误信息；与 JSON 序列化名一致，改名时两处一起改。
+    pub fn code(&self) -> &'static str {
+        match self {
+            PreflightReason::AlreadyInstalled => "alreadyInstalled",
+            PreflightReason::ToolNotInstalled => "toolNotInstalled",
+            PreflightReason::PresentButNotDownloaded => "presentButNotDownloaded",
+            PreflightReason::OtherVersionInstalled => "otherVersionInstalled",
+            PreflightReason::VersionRegression => "versionRegression",
+            PreflightReason::EditionDiffers => "editionDiffers",
+            PreflightReason::EditionUnknown => "editionUnknown",
+            PreflightReason::VersionUnspecified => "versionUnspecified",
+        }
+    }
+}
+
 /// 单个清单项的预检结果。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -321,7 +337,7 @@ fn sort_versions_desc(versions: &mut [&ToolVersion]) {
 
 /// 命令预览：范围决定是 `mise use --global` 还是 `mise install`。
 fn command_for(item: &BasketItem) -> String {
-    let spec = spec_for(item);
+    let spec = spec(item);
     match item.scope {
         Scope::Global => format!("mise use --global {spec}"),
         Scope::InstallOnly => format!("mise install {spec}"),
@@ -329,7 +345,9 @@ fn command_for(item: &BasketItem) -> String {
 }
 
 /// `tool@version`；发行版缺失于版本字符串时补上前缀（mise 的版本号本就带发行版前缀）。
-fn spec_for(item: &BasketItem) -> String {
+///
+/// 对外开放，供安装层拼参数复用——预检预览与真正执行的规格必须只有一处事实。
+pub fn spec(item: &BasketItem) -> String {
     let tool = item.tool.trim();
     let version = trimmed(item.version.as_deref()).unwrap_or("latest");
     match trimmed(item.edition.as_deref()) {

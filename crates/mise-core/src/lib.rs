@@ -14,6 +14,7 @@ mod raw;
 
 pub mod basket;
 pub mod edition;
+pub mod install;
 pub mod preflight;
 
 use std::fmt;
@@ -21,6 +22,7 @@ use std::fmt;
 use serde_json::Value;
 
 pub use basket::{Basket, BasketItem, Scope};
+pub use install::{InstallOutcome, InstallPlan, InstallResult, InstallStatus};
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
@@ -153,4 +155,24 @@ fn parse_json<T: serde::de::DeserializeOwned>(text: &str, context: &str) -> Resu
         context: context.to_string(),
         message: error.to_string(),
     })
+}
+
+/// 生成安装计划：读一次 doctor + `ls` 快照，算出命令、范围、目标配置文件与预检结论。
+///
+/// **不执行任何写入**，只用于把计划展示给用户（M2-04 / ADR-0018）。
+pub fn plan_install(item: BasketItem) -> Result<InstallPlan, Error> {
+    let info = detect_mise()?;
+    let tools = list_tools()?;
+    Ok(install::plan(&item, &tools, &info))
+}
+
+/// 执行单个清单项。执行前**重新**读 `mise ls` 快照并重算预检，不沿用界面上的旧结论。
+///
+/// `confirmed = false` 时，「需确认」的项会在核心层被拒绝（不能只靠界面禁用按钮）。
+pub fn install_item(item: BasketItem, confirmed: bool) -> Result<InstallResult, Error> {
+    let info = detect_mise()?;
+    let tools = list_tools()?;
+    let plan = install::plan(&item, &tools, &info);
+    let outcome = install::execute(&plan, confirmed)?;
+    Ok(InstallResult { plan, outcome })
 }
