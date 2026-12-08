@@ -420,6 +420,39 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     }
     case "check_outdated":
       return delay(outdatedList, 900);
+    // 示例组合：与内置数据同构，但只保留两项，便于在预览里看筛选与「已在清单」两种状态。
+    case "list_presets":
+      return delay(
+        {
+          catalog: {
+            schemaVersion: 1,
+            presets: [
+              {
+                id: "web-frontend",
+                name: "前端 Web",
+                category: "web",
+                summary: "示例数据：node 与 pnpm 的常规搭配。",
+                items: [
+                  { tool: "node", version: "24.21.0", edition: null },
+                  { tool: "pnpm", version: "12.27.0", edition: null }
+                ]
+              },
+              {
+                id: "java-backend",
+                name: "Java 后端",
+                category: "java",
+                summary: "示例数据：JDK 用 temurin 发行版。",
+                items: [
+                  { tool: "java", version: "21.0.1", edition: "temurin" },
+                  { tool: "maven", version: "3.9.16", edition: null }
+                ]
+              }
+            ]
+          },
+          issues: []
+        },
+        140
+      );
     case "load_basket":
       return delay({ path: BASKET_PATH, basket });
     case "save_basket":

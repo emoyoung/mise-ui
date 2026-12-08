@@ -643,6 +643,44 @@ async function main() {
     }
   }
 
+  // 推荐组合（M3-02）：列表、分类过滤、模板措辞。
+  // 这里只读不改：点击「加入清单」会改动草稿，破坏脚本后面的 --keep-basket 语义，
+  // 加入流程由 M3-04 的整组合并断言承接。
+  check(await clickNav("推荐组合"), "未找到「推荐组合」导航项");
+  await waitFor("!!document.querySelector('[data-presets-page=\"ready\"]')", "推荐组合页");
+  const presetCount = await evaluate("document.querySelectorAll('[data-preset-card]').length");
+  check(presetCount >= 4, `内置组合应有至少 4 个，实际 ${presetCount}`);
+
+  const presetsText = await evaluate("document.querySelector('.content').innerText");
+  check(/结构校验/.test(presetsText), "推荐组合页未说明校验边界");
+  check(/不会自动安装|不要求装完/.test(presetsText), "推荐组合页未说明组合不等于安装");
+
+  const clickFilter = (key) => evaluate(`
+    (() => {
+      const button = document.querySelector('[data-preset-filter="${key}"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()
+  `);
+
+  check(await clickFilter("java"), "未找到 Java 分类按钮");
+  await waitFor(
+    "document.querySelectorAll('[data-preset-card]').length === 1",
+    "按 Java 过滤后的组合列表"
+  );
+  const javaCard = await evaluate(
+    "document.querySelector('[data-preset-card]')?.getAttribute('data-preset-card') ?? ''"
+  );
+  check(javaCard === "java-backend", `Java 过滤后命中的是 ${javaCard}`);
+
+  check(await clickFilter("all"), "未找到「全部」分类按钮");
+  await waitFor(
+    `document.querySelectorAll('[data-preset-card]').length === ${presetCount}`,
+    "切回全部后的组合列表"
+  );
+  shots.push(await screenshot("app-presets.png"));
+
   // 诊断页
   check(await clickNav("诊断"), "未找到「诊断」导航项");
   await waitFor("document.body.innerText.includes('诊断与环境')", "诊断页");

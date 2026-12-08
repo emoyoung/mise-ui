@@ -50,6 +50,7 @@ import {
 import { BrowserCard, ErrorCard, LoadingCard, MissingCard } from "./components/StateCards";
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PresetsPage } from "./pages/PresetsPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { BasketDrawer } from "./features/basket/BasketDrawer";
 import { OnboardingOverlay } from "./features/onboarding/OnboardingOverlay";
@@ -392,7 +393,7 @@ export default function App() {
         </div>
         <div className="nav-label">工作台</div>
         <nav className="nav">
-          {(["overview", "tools", "diagnostics"] as const).map((item) => (
+          {(["overview", "tools", "presets", "diagnostics"] as const).map((item) => (
             <button
               key={item}
               className={`nav-item${view === item ? " active" : ""}`}
@@ -402,7 +403,6 @@ export default function App() {
               {item === "tools" && state.status === "ready" ? ` · ${state.tools.length}` : ""}
             </button>
           ))}
-          <button className="nav-item" disabled>推荐组合 · M3</button>
           <button className="nav-item" disabled>项目 · M5</button>
         </nav>
         <div className="sidebar-foot">
@@ -455,6 +455,15 @@ export default function App() {
           {state.status === "ready" && view === "tools" && (
             <ToolsPage
               state={state}
+              basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
+              basketWritable={basket.status === "ready"}
+              onAdd={addToBasket}
+              onOpenBasket={() => setBasketOpen(true)}
+            />
+          )}
+          {/* 推荐组合是内置数据，不依赖 mise 检测结果，所以不挂在 ready 分支下。 */}
+          {view === "presets" && (
+            <PresetsPage
               basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
               basketWritable={basket.status === "ready"}
               onAdd={addToBasket}

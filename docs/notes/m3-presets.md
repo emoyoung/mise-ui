@@ -7,6 +7,21 @@ Last updated: 2026-12-08
 
 ## 已完成
 
+**M3-02 分类与组合列表（Done）**
+
+- `pages/PresetsPage.tsx`：分段控件（`.seg`，复用已有组件类，零新增 CSS）按
+  `全部/Web/Java/Python/Rust` 过滤；每个组合一张卡片，内部用 `.tools-table` 列出
+  工具/版本/发行版与「加入清单」；空态有独立卡片；数据问题用 `.warning` + `.notes` 展示。
+- 注册点改动（只追加）：`appTypes.ts` 的 `View` 与 `VIEW_META`、`App.tsx` 的 nav 数组与页面分支。
+  侧栏原来的 `推荐组合 · M3` 占位按钮已变成可点导航。
+- 推荐组合是内置数据，**不依赖 mise 检测结果**，因此页面不挂在 `state.status === "ready"`
+  分支下（检测失败时仍可浏览组合）。
+- 逐项「加入清单」复用 M2 的单品路径（`addToBasket`），来源记为 `preset:<id>`；
+  整组加入与合并去重仍属 M3-04，页面没有任何「全部安装」入口。
+- `preview/mock.ts` 补 `list_presets`，`pnpm preview:ui` 可以看到该页（示例数据）。
+- `tools/check-desktop.mjs` 新增断言：导航可达、内置组合 ≥4、校验边界与
+  「不等于安装」措辞、Java 过滤后只剩 `java-backend`、切回全部恢复计数。
+
 **M3-01 组合数据模型与校验（Done）**
 
 - `crates/mise-core/src/presets.json`：5 个组合（web-frontend / web-runtime / java-backend /

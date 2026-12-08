@@ -7,7 +7,7 @@ import type {
   ToolInstall
 } from "./api";
 
-export type View = "overview" | "tools" | "diagnostics";
+export type View = "overview" | "tools" | "presets" | "diagnostics";
 
 /**
  * 首启引导的状态。`null` = 不显示（已完成引导或仍在读取）。
@@ -70,6 +70,12 @@ export const VIEW_META: Record<View, { label: string; title: string; lead: strin
     title: "已安装工具",
     lead: "来自 mise ls --json 的真实清单。「加入清单」只把选择写进本机草稿，不执行安装。",
     badge: "只读 mise"
+  },
+  presets: {
+    label: "推荐组合",
+    title: "推荐组合",
+    lead: "按分类浏览可编辑的组合模板；逐项挑选后进同一份清单，不会自动安装，也不要求装完。",
+    badge: "内置数据"
   },
   diagnostics: {
     label: "诊断",
