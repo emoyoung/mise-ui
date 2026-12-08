@@ -52,3 +52,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Test mise-core
         run: cargo test --manifest-path crates/mise-core/Cargo.toml
+
+  desktop:
+    name: desktop shell (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.7.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build frontend
+        run: pnpm build
+      - name: Check Tauri shell
+        run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
