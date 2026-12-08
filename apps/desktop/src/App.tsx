@@ -102,7 +102,7 @@ const VIEW_META: Record<View, { label: string; title: string; lead: string; badg
   overview: {
     label: "概览",
     title: "本机 mise",
-    lead: "只读检测：先确认 mise 在哪、什么版本、怎么装的；安装能力在 M2-04 接入。",
+    lead: "先确认 mise 在哪、什么版本、怎么装的；单项安装可在安装清单里先看计划再执行，批量与日志属 M2-05。",
     badge: "只读"
   },
   tools: {
@@ -344,8 +344,8 @@ export default function App() {
           <button className="nav-item" disabled>项目 · M5</button>
         </nav>
         <div className="sidebar-foot">
-          <div className="readonly-pill">M2 · 清单草稿</div>
-          <p>不安装、不升级、不写 mise 配置；清单只保存你的选择。</p>
+          <div className="readonly-pill">M2 · 单项安装</div>
+          <p>写入配置前一定先展示计划；批量安装、升级与日志尚未接入。</p>
         </div>
       </aside>
 
@@ -353,7 +353,7 @@ export default function App() {
         <header className="topbar">
           <div className="crumb">工作台 <span>/</span> {meta.label}</div>
           <div className="topbar-actions">
-            <span className="phase">M2 清单草稿</span>
+            <span className="phase">M2 单项安装</span>
             <button className="btn" data-basket-open onClick={() => setBasketOpen(true)}>
               {basketLabel}
             </button>
@@ -931,7 +931,7 @@ function ToolDetailDrawer({
         </div>
 
         <div className="drawer-foot">
-          <span className="muted">加入清单只记录选择，不执行安装；清单里的复用 / 新装 / 升级由预检算出，执行属于 M2-04。</span>
+          <span className="muted">加入清单只记录选择；清单里的复用 / 新装 / 升级由预检算出，安装要再点一次并确认计划。</span>
         </div>
       </aside>
     </div>
@@ -1114,7 +1114,7 @@ function BasketDrawer({
                 );
               })}
               <p className="muted note-line">
-                预检依据应用启动或上次「重新检测」时的 mise ls 快照，只计算不执行；安装执行属于 M2-04。
+                预检依据应用启动或上次「重新检测」时的 mise ls 快照，只计算不执行；安装需要单独确认计划。
               </p>
             </div>
           )}
