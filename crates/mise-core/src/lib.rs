@@ -15,6 +15,7 @@ mod raw;
 pub mod basket;
 pub mod batch;
 pub mod edition;
+pub mod history;
 pub mod install;
 pub mod install_method;
 pub mod preflight;
@@ -30,6 +31,7 @@ use serde_json::Value;
 
 pub use basket::{Basket, BasketItem, Scope};
 pub use batch::{BatchEvent, BatchItemResult, BatchPlan, BatchResult};
+pub use history::{History, HistoryEvent};
 pub use install::{InstallOutcome, InstallPlan, InstallResult, InstallStatus};
 pub use install_method::{Evidence, EvidenceKind, InstallMethodKind, InstallMethodReport};
 pub use model::{
@@ -84,6 +86,12 @@ pub enum Error {
         command: String,
         timeout_ms: u64,
     },
+    /// 操作历史库（SQLite）打不开、版本不符或表结构损坏。
+    /// 出现该错误时**不删库、不重建**（ADR-0012 / ADR-0030），界面显示「历史不可用」。
+    History {
+        context: String,
+        message: String,
+    },
 }
 
 impl fmt::Display for Error {
@@ -121,6 +129,7 @@ impl fmt::Display for Error {
             } => {
                 write!(formatter, "timed out after {timeout_ms}ms: {command}")
             }
+            Error::History { context, message } => write!(formatter, "{context}: {message}"),
         }
     }
 }

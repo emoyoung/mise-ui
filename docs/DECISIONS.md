@@ -650,6 +650,48 @@ M1 的 `parse::install_method_from` 只有两段判断：路径里出现 `winget
 
 ---
 
+## ADR-0023 — 项目扫描只读且保守：两个文件、一个优先级、四态差异
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项目请求 vs 当前激活」。ADR-0007 已把项目页限定为只读，ADR-0013 允许复制建议命令，但落地前有四件具体的事没有答案：
+
+1. **从哪个目录开始**：用户在界面里可能输入项目根，也可能输入它的子目录；不向上找就得让用户自己认路，向上找又可能一路扫到盘根。
+2. **两个文件谁是事实**：同一目录下 `mise.toml` 与 `.tool-versions` 可以同时存在且写不同的版本，界面必须只呈现一个结论。
+3. **配置里的值不都是字符串**：`node = "24"` 最常见，但也有 `python = ["3.12", "3.13"]`、`ruby = 3`、`java = { version = "17", postinstall = "..." }`。用正则硬抠会把「读不懂」误报成「没有要求」。
+4. **离线无法判断的情况太多**：`latest` / `lts` 这类别名、`java = "17"` 而本机激活的是 `temurin-17`（发行版前缀）——把它们塞进「已满足 / 有差异 / 未安装」中的任何一个都是在撒谎。
+
+**Decision**
+- **向上查找有上限**：从界面传入的目录（若是文件则取其父目录）向上查找第一个含 `mise.toml` 或 `.tool-versions` 的目录，最多 16 层，找到即停。找不到就返回 `None`，界面说明「没找到」，**不猜项目根**。
+- **优先级：`mise.toml` 优先于 `.tool-versions`**（与 mise 自身的配置优先级一致）。两个文件都列出的工具以 `mise.toml` 为准，`.tool-versions` 只补充未出现的工具；来源文件与优先级都写在界面上。
+- **不引入 TOML 依赖**：只解析 `[tools]` 段里的 `工具 = "版本"`，以及内联表里的 `version = "..."`。其余形式（数组、整数、布尔、没有 `version` 的内联表、点号分段键、`.tool-versions` 一行多版本）**保留原值并标 `unknown` + 原因**，不丢弃、不执行、不求值。宁可说「读不懂」，也不假装读懂了。
+- **四态差异**：`satisfied`（请求的版本就是当前激活的版本）/ `mismatch`（已装但未激活，或激活的是别的版本）/ `missing`（本机没有该工具，或只有配置记录未下载）/ `unknown`（离线无法判断：别名、发行版对不上、值不可解析）。每条差异都带 `reason` 短码与已装版本列表，中文文案在前端。
+- **版本满足判定是「数字段前缀 + 发行版相等」**：`24` 满足 `24.21.0`，`2` 不满足 `24.21.0`（按数字段比较，不做字符串前缀）。同数字核心但发行版不同 → `unknown`，绝不判为已满足（沿用 ADR-0017 的保守规则）。
+- **快照由命令层传入**：`scan_project(path, tools)` 与 `preflight_basket(basket, tools)` 同构，核心层只读这两个配置文件，不调用任何 mise 子命令、不联网、不写文件。结论只对传入的 `mise ls` 快照成立，界面写明「刷新请先重新检测」。
+- **命令只可复制**：`mise use <tool>@<version>` 由核心层生成，界面只提供「复制命令」，并固定说明「复制不等于执行 / 需在项目根目录执行 / 这是项目级写入，不改全局配置」（ADR-0013）。已满足与不可解析的项不出现命令。
+- **路径由用户输入**：v0.1 不引入 `@tauri-apps/plugin-dialog`，保持零新依赖；系统目录选择器留到有需要时再评估。
+
+**Consequences**
+- 两个文件冲突时用户看到的是一个明确结论，而不是两份互相矛盾的列表；代价是想看 `.tool-versions` 里被覆盖的值只能自己打开文件。
+- `unknown` 会成为常态（`latest`、无发行版的 `java`、数组形式的多版本）：这是刻意的诚实，界面必须解释原因，否则会被当成 bug。
+- 手写解析器只覆盖最常见的写法；遇到新写法时是「标 unknown」而不是「解析错误」，升级成本低，但需要补测试而不是放宽规则。
+- 判定依赖传入快照；用户刚在终端装过工具时需要先「重新检测」，这条写在页面上。
+- 零写入意味着这一页不需要新的权限模型，也不需要备份或确认流程。
+
+**Alternatives**
+- 引入 `toml` crate 做完整解析：能读懂更多写法，但仍旧要自己决定「多版本 / 别名 / 发行版」的语义，收益不抵依赖成本；拒绝（也是本次「零新依赖」的一部分）。
+- 只认 `mise.toml`、忽略 `.tool-versions`：老项目会显示「没有配置」，等于告诉用户没有要求；拒绝。
+- 两个文件都列、让用户自己判断：界面出现两套事实，与「看清差异」的目的相反；拒绝。
+- 别名与无发行版请求按字符串相等处理：会把 `latest` 说成「未安装」、把 `17` 说成「已满足」，都是错误结论；拒绝。
+- 核心层自己去跑 `mise ls`：把「只读扫描」变成「每次扫描都调命令」，且界面已有快照；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
+
+---
+
 ## ADR-0024 — 推荐组合是数据 + 校验，不是页面里的数组
 
 **Date:** 2026-12-08
@@ -756,6 +798,50 @@ M4-05、M5-03、M5-04 之前一直卡在四个未定项上（ADR 末尾「待决
 
 ---
 
+## ADR-0027 — shell 集成诊断只解释不修：四态 + 证据链，绝不写 profile
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M4-04 的验收是「`activate` / `shims` / 未激活可解释；不静默改 profile」。落地前有三件事没有答案：
+
+1. **`MiseInfo` 的两个布尔不够用**：`activated` / `shims_on_path` 在 `parse::info` 里缺省为 `false`，把「doctor 没报告这个字段」伪装成「观察到未激活」，于是 `Neither`（真的找不到命令）与 `Unknown`（信息不足）无法区分。
+2. **ShimsOnly 与 Neither 的后果不同**：shims 在 PATH 时 mise 装的工具通常能用（由 shims 转发）；两者都没有时命令直接找不到。原界面只显示「Shims 模式 / 未激活」，没解释这意味着什么。
+3. **写 profile 的边界**：`mise activate` 的输出要落到 `.bashrc` / `.zshrc` / `config.fish` / `Microsoft.PowerShell_profile.ps1`，位置随 shell 与平台变化，写错会污染用户环境，且仓库硬约束禁止静默修改用户配置。
+
+同时确认：`doctor --json` 的 `paths` 是完整 PATH 快照，`dirs.shims` 给出 shims 目录，两者可以互相核对，不需要起额外进程（ADR-0022 的「不查包管理器」同理）。
+
+**Decision**
+1. 新增 `crates/mise-core/src/shell_integration.rs`：`ShellFacts { shell_name, activated: Option<bool>, shims_on_path: Option<bool>, shims_dir, paths }` → `ShellIntegrationReport { shell, mode, evidence }`。纯函数 `detect` 可完全离线单测，`detect_from_doctor` 只读 doctor JSON；`activated` / `shims_on_path` **缺失必须是 `None`**，不用 `false` 冒充观察值。
+2. **四态判定顺序固定**：`activated = true` → `Activated`；`false` + shims 在 PATH → `ShimsOnly`；`false` + shims 不在 PATH → `Neither`；其余（`activated` 缺失、shims 状态无法确定、两者矛盾）→ `Unknown`。
+3. **证据四类**（`ShellEvidenceKind`）：`Activated` / `ShimsOnPath` / `ShimsPath` / `ShellName`。不复用 `install_method::Evidence`：那套 `kind`（`path` / `doctor` / `selfUpdate`）是安装方式语义，硬套会让 `activated` 落进 `doctor`，界面无法按来源分组。结构仍是「来源 + 观察值」（ADR-0022 的写法）。
+4. **`shims_on_path` 与 `paths` 互相核对**：字段与 PATH 快照矛盾时给 `Unknown` 并写明冲突；字段缺失但 `paths` 命中 shims 目录时按「在 PATH」处理（观察到的证据优先于缺失字段）。冲突只影响依赖 shims 的结论——`Activated` 由 `activated` 独立支撑，不因 shims 矛盾降级。
+5. **只解释不修**：不调用 `mise activate`，不写任何 profile，不提供「帮我改」按钮。手动修复说明是纯文本（目标 profile + 追加命令），由用户自己确认后执行；文案放 `viewModel.ts`（ADR-0017 的文案分层）。
+6. 命令层新增 `detect_shell_integration`（读一次 `mise doctor --json`，只读、不联网），不改 `MiseInfo` 契约：结论会随重新检测变化，独立命令让界面只刷这一块。
+7. 界面在诊断页用 `details` 折叠证据与修复说明，复用 `card` / `kv` / `pill` / `mono` / `notes` / `warning-details` / `actions`，**未新增 CSS**。
+
+**Consequences**
+- 「没观察到」不再显示成「未激活」；`Unknown` 会比 M1 多，这是刻意的——缺字段时不猜。
+- 进诊断页多一个 doctor 进程（与 M4-01 同级，本机约 0.4s）；不缓存，避免改完 profile 还看旧结论。
+- 应用不验证 profile 是否改对，只能「重新读取状态」；这符合「不静默改配置」的边界，代价是多一步手工。
+- **`doctor.activated` 反映的是运行 mise 的那个进程环境**：本机经 pnpm（mise 的 shim）启动应用时，环境里带 `__MISE_DIFF`，doctor 报 `activated = true`；直接运行同一个 exe 则报 `false`（`shims_on_path` 两种情况下都是 `true`）。两种观察都真实，所以界面写明「结论来自 mise doctor 对本应用进程环境的观察，你自己的终端可能不同」；判断用户终端是否激活仍需用户自己核对。
+- `ShellMode` 与证据都是可序列化的字符串枚举，M4-05 的操作历史可直接记录。
+
+**Alternatives**
+- 复用 `install_method::Evidence` / `EvidenceKind`：语义不合，界面无法分组；拒绝。
+- 只用 `MiseInfo.activated`，`false` 就说「未激活」：区分不了 `ShimsOnly` 与 `Neither`，而后者才是真的坏；拒绝。
+- 提供「一键写入 profile」：违反硬约束（静默改用户配置），且无法确认 shell、无法回滚；拒绝。
+- 用 `where node` / `mise which` 验证命令能否解析：会起额外进程，且只反映当前进程的 PATH；本次不做。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 125 单测（新增 15 项 `shell_integration`：activated 优先、shims-only、两者都无、shell 字段缺失、`(unknown)`、activated 字段缺失、shims 字段缺失、字段缺失但 paths 命中、Windows 反斜杠/大小写/尾斜杠、字段与 paths 矛盾、矛盾不影响 activated、四类证据齐全、枚举文案、doctor JSON 形状、空 paths）+ 10 夹具；`pnpm test:ui` → 82 项全绿（新增 7 项 shell 文案）；`pnpm --filter @mise-ui/desktop build`、`cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`、`node tools/check-design.mjs`、`node tools/check-docs.mjs` 通过。
+
+真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m4shell`，vite 1432 / CDP 9326，深色）用两种启动方式覆盖了两态：
+- 经 `pnpm exec tauri dev`（pnpm 是 mise 的 shim，环境里带 `__MISE_DIFF`）→ doctor `activated = true`、`shims_on_path = true`、shell `(unknown)` → `activated`；`check-desktop` ok（10 图）；一次性脚本断言证据块默认折叠、展开后 4 条（activate / shims 字段 / paths 第 42 项 / shell 名）、修复段为「已生效，无需修改 shell profile」且 0 条命令、0 个可点击入口。
+- 直接运行同一份 `target\debug\mise-ui.exe`（bash 环境无 `__MISE_DIFF`）→ `activated = false`、`shims_on_path = true` → `shimsOnly`；`check-desktop` ok（9 图）；脚本断言 4 条证据、修复段给出 `Microsoft.PowerShell_profile.ps1` 的 `mise activate pwsh` 文本、0 个可点击入口。
+两次 `E:\workspace\Env\Mise\config\config.toml` 的 sha256 前后一致（`dae38f13…7dcce`），全程只读。
+
 ## ADR-0028 — 桌面壳硬化：CSP 最小可用策略、原生焦点陷阱、窄窗口断点
 
 **Date:** 2026-12-08
@@ -833,101 +919,61 @@ default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-
 - 窄窗口下把侧栏收成图标条：需要新增图标资产与 tooltip，超出本次范围；先收窄，图标化留给托盘/导航改版。
 
 **Evidence**
+
+## ADR-0030 — 操作历史：SQLite 单库、损坏不重建、导出 Markdown
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+ADR-0026 已决定操作历史用 SQLite（`rusqlite` + `bundled`），但没有定表结构、损坏语义、时间格式，以及「导出」到底导出什么。M4-05 落地时这四项必须写死，否则「历史」会变成第二个无法解释的存储：损坏后静默重建、导出 sqlite 文件给用户、时间格式各写一套。
+
+**Decision**
+1. **位置与所有权**：库文件 `<app_data_dir>/history.sqlite3`，与 `basket.json` / `ui-state.json` 同级；路径由命令层从 Tauri `app_data_dir()` 取得后传给核心层，核心层不猜目录。
+2. **表结构（schema_version = 1）**：
+   ```sql
+   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE events (
+     id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL,
+     tool TEXT, version TEXT, edition TEXT, scope TEXT,
+     outcome TEXT, exit_code INTEGER, message TEXT
+   );
+   ```
+   `meta.schema_version` 记录版本。版本不符或表结构读不出来时**直接报错**；迁移入口留空但存在版本判断，将来升版必须显式写迁移，不允许「顺手 `CREATE TABLE IF NOT EXISTS` 一把」。
+3. **写什么、谁写**：只记录**应用自己发起**的动作，不读取/导入 mise 的其它使用，不联网、不上报。写入点在命令层（`apps/desktop/src-tauri/src/lib.rs`）而不是核心层，避免核心层依赖 Tauri 事件：
+   - `install_item` 返回后写一条 `kind = install`；
+   - 批量执行中每个 `install://batch` 的 `finished` 事件写一条 `kind = batch`。
+   `outcome` 与 `InstallStatus` 同值（`succeeded` / `failed` / `cancelled`），取消不记为失败（ADR-0019）；失败时 `message` 只留一行原因（stderr 首条非空行，最多 300 字符），成功与取消留空。历史写入失败**不影响**安装结果。
+4. **损坏语义（沿用 ADR-0012）**：打开时先做**只读探查**（`PRAGMA schema_version`），再做建表；非 sqlite 文件在第一步就失败，因此不会被 `CREATE TABLE` 改写。任何打不开、版本不符、缺表缺列都返回 `Error::History` 并保留原文件；界面显示「历史不可用」与原因，停用清空/导出，**不提供「重置数据库」按钮**。
+5. **时间**：不引入 `chrono` / `time`，用 `std::time::SystemTime` + 自写的 `civil_from_days` 生成 `YYYY-MM-DDTHH:MM:SSZ`。取舍是「只格式化、不解析、不转换时区」：历史只需要一种稳定格式，界面统一标注 UTC；将来若需要本地时区或区间查询再换库，届时写 ADR 并迁移 `at` 之外不改表。
+6. **导出 Markdown，不导出 sqlite 文件**：
+   - 用户能直接读、能贴进 issue，不需要 sqlite 客户端；
+   - sqlite 文件是二进制，且删除过的行可能残留在空闲页里，导出「当前记录」的人可读文本更符合「我要提交复现信息」的用途；
+   - 导出固定落在 `<app_data_dir>/history-export.md`，不弹系统对话框、不引入 dialog 插件；
+   - 内容含本机工具名与版本，界面在导出前固定提示「会包含本机工具名与路径，请自行检查」。
+7. **界面只显示最近 20 条**，总条数单独展示；更早的记录通过导出查看。没有自动清理/保留期，清空是用户显式动作且需二次确认。
+
+**Consequences**
+- 新增依赖（`rusqlite` bundled）意味着构建机需要 C 编译器，已在 `README.md` / `CONTRIBUTING.md` 写明；CI 的 windows runner 自带 MSVC。
+- 历史是「摘要」不是「日志」：只有一行失败原因，没有完整输出；完整输出仍以当次界面与批量日志为准。
+- 库损坏时用户只能备份后自行删除再重启生成，界面不代劳；这是与清单草稿一致的可解释性取舍。
+- 早于 M4-03 的更新动作不会出现在历史里（当前只有两个写入点）；M4-03 落地时补第三个写入点。
+- 导出文件与数据库都在应用数据目录，测试/卸载脚本需要一并清理（`dev.miseui.app.*` 目录）。
+
+**Alternatives**
+- 导出 sqlite 文件（或附带 `.sqlite3`）：用户打不开、含空闲页残留、体积大；拒绝。
+- 损坏时删库重建：一次坏文件就丢掉全部历史，且掩盖 bug；拒绝（ADR-0012 已为草稿否过同一选项）。
+- 引入 `chrono`：只需要一种固定格式，多一个依赖与一次缓存失效；拒绝。
+- 在核心层直接推 Tauri 事件/写库：会让核心依赖宿主框架，测试也得起 Tauri；拒绝。
+- 记录 mise 的全部使用（读 shell history / 日志）：超出「应用自己发起的动作」，且涉及隐私与解析成本；拒绝。
+
+**Evidence**
+
 ## 待决（尚未接受）
 
 | 议题 | 选项 | 推荐 |
 | --- | --- | --- |
 | 产品/仓库名 | `mise-ui` / 其他 | 先查 GitHub 与商标，再定；代码内部暂用 `mise-ui` |
-| Windows 安装包 | MSI / NSIS | MSI 适合企业，NSIS 更轻；M5 前用真机验证 |
-| 代码签名 | 购买证书 / 暂不签名 | 公开 beta 前购买，避免 SmartScreen 阻断；预算需确认 |
-| 清单草稿持久化 | 不持久 / 本地 JSON / SQLite | 先本地 JSON；操作历史再考虑 SQLite |
-| 英文文档 | 暂缓 / 同步 | MVP 前补英文 README 与 CONTRIBUTING 摘要 |
+| 更新通道分级 | 只 stable / stable+beta 双通道 | v0.1.1 前定；双通道要两套 endpoint 与两套 latest.json |
 
----
-
-## ADR-0023 — 项目扫描只读且保守：两个文件、一个优先级、四态差异
-
-**Date:** 2026-12-08
-**Status:** Accepted
-
-**Context**
-M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项目请求 vs 当前激活」。ADR-0007 已把项目页限定为只读，ADR-0013 允许复制建议命令，但落地前有四件具体的事没有答案：
-
-1. **从哪个目录开始**：用户在界面里可能输入项目根，也可能输入它的子目录；不向上找就得让用户自己认路，向上找又可能一路扫到盘根。
-2. **两个文件谁是事实**：同一目录下 `mise.toml` 与 `.tool-versions` 可以同时存在且写不同的版本，界面必须只呈现一个结论。
-3. **配置里的值不都是字符串**：`node = "24"` 最常见，但也有 `python = ["3.12", "3.13"]`、`ruby = 3`、`java = { version = "17", postinstall = "..." }`。用正则硬抠会把「读不懂」误报成「没有要求」。
-4. **离线无法判断的情况太多**：`latest` / `lts` 这类别名、`java = "17"` 而本机激活的是 `temurin-17`（发行版前缀）——把它们塞进「已满足 / 有差异 / 未安装」中的任何一个都是在撒谎。
-
-**Decision**
-- **向上查找有上限**：从界面传入的目录（若是文件则取其父目录）向上查找第一个含 `mise.toml` 或 `.tool-versions` 的目录，最多 16 层，找到即停。找不到就返回 `None`，界面说明「没找到」，**不猜项目根**。
-- **优先级：`mise.toml` 优先于 `.tool-versions`**（与 mise 自身的配置优先级一致）。两个文件都列出的工具以 `mise.toml` 为准，`.tool-versions` 只补充未出现的工具；来源文件与优先级都写在界面上。
-- **不引入 TOML 依赖**：只解析 `[tools]` 段里的 `工具 = "版本"`，以及内联表里的 `version = "..."`。其余形式（数组、整数、布尔、没有 `version` 的内联表、点号分段键、`.tool-versions` 一行多版本）**保留原值并标 `unknown` + 原因**，不丢弃、不执行、不求值。宁可说「读不懂」，也不假装读懂了。
-- **四态差异**：`satisfied`（请求的版本就是当前激活的版本）/ `mismatch`（已装但未激活，或激活的是别的版本）/ `missing`（本机没有该工具，或只有配置记录未下载）/ `unknown`（离线无法判断：别名、发行版对不上、值不可解析）。每条差异都带 `reason` 短码与已装版本列表，中文文案在前端。
-- **版本满足判定是「数字段前缀 + 发行版相等」**：`24` 满足 `24.21.0`，`2` 不满足 `24.21.0`（按数字段比较，不做字符串前缀）。同数字核心但发行版不同 → `unknown`，绝不判为已满足（沿用 ADR-0017 的保守规则）。
-- **快照由命令层传入**：`scan_project(path, tools)` 与 `preflight_basket(basket, tools)` 同构，核心层只读这两个配置文件，不调用任何 mise 子命令、不联网、不写文件。结论只对传入的 `mise ls` 快照成立，界面写明「刷新请先重新检测」。
-- **命令只可复制**：`mise use <tool>@<version>` 由核心层生成，界面只提供「复制命令」，并固定说明「复制不等于执行 / 需在项目根目录执行 / 这是项目级写入，不改全局配置」（ADR-0013）。已满足与不可解析的项不出现命令。
-- **路径由用户输入**：v0.1 不引入 `@tauri-apps/plugin-dialog`，保持零新依赖；系统目录选择器留到有需要时再评估。
-
-**Consequences**
-- 两个文件冲突时用户看到的是一个明确结论，而不是两份互相矛盾的列表；代价是想看 `.tool-versions` 里被覆盖的值只能自己打开文件。
-- `unknown` 会成为常态（`latest`、无发行版的 `java`、数组形式的多版本）：这是刻意的诚实，界面必须解释原因，否则会被当成 bug。
-- 手写解析器只覆盖最常见的写法；遇到新写法时是「标 unknown」而不是「解析错误」，升级成本低，但需要补测试而不是放宽规则。
-- 判定依赖传入快照；用户刚在终端装过工具时需要先「重新检测」，这条写在页面上。
-- 零写入意味着这一页不需要新的权限模型，也不需要备份或确认流程。
-
-**Alternatives**
-- 引入 `toml` crate 做完整解析：能读懂更多写法，但仍旧要自己决定「多版本 / 别名 / 发行版」的语义，收益不抵依赖成本；拒绝（也是本次「零新依赖」的一部分）。
-- 只认 `mise.toml`、忽略 `.tool-versions`：老项目会显示「没有配置」，等于告诉用户没有要求；拒绝。
-- 两个文件都列、让用户自己判断：界面出现两套事实，与「看清差异」的目的相反；拒绝。
-- 别名与无发行版请求按字符串相等处理：会把 `latest` 说成「未安装」、把 `17` 说成「已满足」，都是错误结论；拒绝。
-- 核心层自己去跑 `mise ls`：把「只读扫描」变成「每次扫描都调命令」，且界面已有快照；拒绝。
-
-**Evidence**
-2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
-
----
-
-## ADR-0027 — shell 集成诊断只解释不修：四态 + 证据链，绝不写 profile
-
-**Date:** 2026-12-08
-**Status:** Accepted
-
-**Context**
-M4-04 的验收是「`activate` / `shims` / 未激活可解释；不静默改 profile」。落地前有三件事没有答案：
-
-1. **`MiseInfo` 的两个布尔不够用**：`activated` / `shims_on_path` 在 `parse::info` 里缺省为 `false`，把「doctor 没报告这个字段」伪装成「观察到未激活」，于是 `Neither`（真的找不到命令）与 `Unknown`（信息不足）无法区分。
-2. **ShimsOnly 与 Neither 的后果不同**：shims 在 PATH 时 mise 装的工具通常能用（由 shims 转发）；两者都没有时命令直接找不到。原界面只显示「Shims 模式 / 未激活」，没解释这意味着什么。
-3. **写 profile 的边界**：`mise activate` 的输出要落到 `.bashrc` / `.zshrc` / `config.fish` / `Microsoft.PowerShell_profile.ps1`，位置随 shell 与平台变化，写错会污染用户环境，且仓库硬约束禁止静默修改用户配置。
-
-同时确认：`doctor --json` 的 `paths` 是完整 PATH 快照，`dirs.shims` 给出 shims 目录，两者可以互相核对，不需要起额外进程（ADR-0022 的「不查包管理器」同理）。
-
-**Decision**
-1. 新增 `crates/mise-core/src/shell_integration.rs`：`ShellFacts { shell_name, activated: Option<bool>, shims_on_path: Option<bool>, shims_dir, paths }` → `ShellIntegrationReport { shell, mode, evidence }`。纯函数 `detect` 可完全离线单测，`detect_from_doctor` 只读 doctor JSON；`activated` / `shims_on_path` **缺失必须是 `None`**，不用 `false` 冒充观察值。
-2. **四态判定顺序固定**：`activated = true` → `Activated`；`false` + shims 在 PATH → `ShimsOnly`；`false` + shims 不在 PATH → `Neither`；其余（`activated` 缺失、shims 状态无法确定、两者矛盾）→ `Unknown`。
-3. **证据四类**（`ShellEvidenceKind`）：`Activated` / `ShimsOnPath` / `ShimsPath` / `ShellName`。不复用 `install_method::Evidence`：那套 `kind`（`path` / `doctor` / `selfUpdate`）是安装方式语义，硬套会让 `activated` 落进 `doctor`，界面无法按来源分组。结构仍是「来源 + 观察值」（ADR-0022 的写法）。
-4. **`shims_on_path` 与 `paths` 互相核对**：字段与 PATH 快照矛盾时给 `Unknown` 并写明冲突；字段缺失但 `paths` 命中 shims 目录时按「在 PATH」处理（观察到的证据优先于缺失字段）。冲突只影响依赖 shims 的结论——`Activated` 由 `activated` 独立支撑，不因 shims 矛盾降级。
-5. **只解释不修**：不调用 `mise activate`，不写任何 profile，不提供「帮我改」按钮。手动修复说明是纯文本（目标 profile + 追加命令），由用户自己确认后执行；文案放 `viewModel.ts`（ADR-0017 的文案分层）。
-6. 命令层新增 `detect_shell_integration`（读一次 `mise doctor --json`，只读、不联网），不改 `MiseInfo` 契约：结论会随重新检测变化，独立命令让界面只刷这一块。
-7. 界面在诊断页用 `details` 折叠证据与修复说明，复用 `card` / `kv` / `pill` / `mono` / `notes` / `warning-details` / `actions`，**未新增 CSS**。
-
-**Consequences**
-- 「没观察到」不再显示成「未激活」；`Unknown` 会比 M1 多，这是刻意的——缺字段时不猜。
-- 进诊断页多一个 doctor 进程（与 M4-01 同级，本机约 0.4s）；不缓存，避免改完 profile 还看旧结论。
-- 应用不验证 profile 是否改对，只能「重新读取状态」；这符合「不静默改配置」的边界，代价是多一步手工。
-- **`doctor.activated` 反映的是运行 mise 的那个进程环境**：本机经 pnpm（mise 的 shim）启动应用时，环境里带 `__MISE_DIFF`，doctor 报 `activated = true`；直接运行同一个 exe 则报 `false`（`shims_on_path` 两种情况下都是 `true`）。两种观察都真实，所以界面写明「结论来自 mise doctor 对本应用进程环境的观察，你自己的终端可能不同」；判断用户终端是否激活仍需用户自己核对。
-- `ShellMode` 与证据都是可序列化的字符串枚举，M4-05 的操作历史可直接记录。
-
-**Alternatives**
-- 复用 `install_method::Evidence` / `EvidenceKind`：语义不合，界面无法分组；拒绝。
-- 只用 `MiseInfo.activated`，`false` 就说「未激活」：区分不了 `ShimsOnly` 与 `Neither`，而后者才是真的坏；拒绝。
-- 提供「一键写入 profile」：违反硬约束（静默改用户配置），且无法确认 shell、无法回滚；拒绝。
-- 用 `where node` / `mise which` 验证命令能否解析：会起额外进程，且只反映当前进程的 PATH；本次不做。
-
-**Evidence**
-2026-12-08：`cargo test -p mise-core` → 125 单测（新增 15 项 `shell_integration`：activated 优先、shims-only、两者都无、shell 字段缺失、`(unknown)`、activated 字段缺失、shims 字段缺失、字段缺失但 paths 命中、Windows 反斜杠/大小写/尾斜杠、字段与 paths 矛盾、矛盾不影响 activated、四类证据齐全、枚举文案、doctor JSON 形状、空 paths）+ 10 夹具；`pnpm test:ui` → 82 项全绿（新增 7 项 shell 文案）；`pnpm --filter @mise-ui/desktop build`、`cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`、`node tools/check-design.mjs`、`node tools/check-docs.mjs` 通过。
-
-真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m4shell`，vite 1432 / CDP 9326，深色）用两种启动方式覆盖了两态：
-- 经 `pnpm exec tauri dev`（pnpm 是 mise 的 shim，环境里带 `__MISE_DIFF`）→ doctor `activated = true`、`shims_on_path = true`、shell `(unknown)` → `activated`；`check-desktop` ok（10 图）；一次性脚本断言证据块默认折叠、展开后 4 条（activate / shims 字段 / paths 第 42 项 / shell 名）、修复段为「已生效，无需修改 shell profile」且 0 条命令、0 个可点击入口。
-- 直接运行同一份 `target\debug\mise-ui.exe`（bash 环境无 `__MISE_DIFF`）→ `activated = false`、`shims_on_path = true` → `shimsOnly`；`check-desktop` ok（9 图）；脚本断言 4 条证据、修复段给出 `Microsoft.PowerShell_profile.ps1` 的 `mise activate pwsh` 文本、0 个可点击入口。
-两次 `E:\workspace\Env\Mise\config\config.toml` 的 sha256 前后一致（`dae38f13…7dcce`），全程只读。
-
+包格式、代码签名方案、操作历史存储、英文文档时机已在 **ADR-0026** 决定，不再挂在这里。

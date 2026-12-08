@@ -219,6 +219,46 @@ export interface BasketFailure {
 }
 
 /**
+ * 一条操作历史（M4-05）：本应用自己发起的安装动作，存应用数据目录的 `history.sqlite3`。
+ *
+ * `at` 是 RFC3339 UTC；未指定版本/发行版时如实为 `null`，不补 latest。
+ * `outcome` 与 `InstallStatus` 同值：取消不是失败（ADR-0019）。
+ */
+export interface HistoryEvent {
+  at: string;
+  /** `install`（单项）或 `batch`（批量中的一项）。 */
+  kind: string;
+  tool: string | null;
+  version: string | null;
+  edition: string | null;
+  scope: Scope | null;
+  outcome: InstallStatus | null;
+  exitCode: number | null;
+  /** 失败时保留的一行原因；成功与取消为空。 */
+  message: string | null;
+}
+
+/** 最近若干条 + 总条数 + 库文件路径。 */
+export interface HistoryView {
+  path: string;
+  total: number;
+  events: HistoryEvent[];
+}
+
+/** 导出结果：Markdown 落点与条数（不导出数据库文件本身）。 */
+export interface HistoryExport {
+  path: string;
+  count: number;
+}
+
+/** 历史不可用的结构化错误；`kind = corrupt` 时库已损坏且**未被改写**。 */
+export interface HistoryFailure {
+  path: string;
+  kind: "corrupt" | "io" | "path" | "error";
+  message: string;
+}
+
+/**
  * 预检结论。`verify` = 离线无法给出确定答案（发行版对不上、目标版本回退、未指定版本），
  * 必须由用户确认，不能塞进 `new`/`upgrade` 里假装确定（ADR-0017）。
  */
@@ -531,6 +571,26 @@ export async function scanProject(path: string, tools: ToolInstall[]): Promise<P
   return invoke<ProjectScan | null>("scan_project", { path, tools });
 }
 
+/**
+ * 操作历史（M4-05）：最近 `limit` 条 + 总条数 + 库路径。
+ *
+ * 只读本机 SQLite；库损坏时抛出 `HistoryFailure`，且原文件未被改写（ADR-0012）。
+ * 记录写入由命令层负责（单项安装返回后、批量每项 `finished`），这里只读。
+ */
+export async function listHistory(limit = 20): Promise<HistoryView> {
+  return invoke<HistoryView>("list_history", { limit });
+}
+
+/** 清空操作历史（界面负责二次确认）；只删记录，不删库文件。 */
+export async function clearHistory(): Promise<HistoryView> {
+  return invoke<HistoryView>("clear_history");
+}
+
+/** 导出为 Markdown，固定落在应用数据目录并返回路径；不弹系统对话框。 */
+export async function exportHistory(): Promise<HistoryExport> {
+  return invoke<HistoryExport>("export_history");
+}
+
 export function errorText(error: unknown): string {
   if (typeof error === "string") return error;
   if (error instanceof Error) return error.message;
@@ -545,6 +605,18 @@ export function basketFailure(error: unknown): BasketFailure | null {
   return {
     path: typeof candidate.path === "string" ? candidate.path : "",
     kind: candidate.kind as BasketFailure["kind"],
+    message: candidate.message
+  };
+}
+
+/** 命令层返回的历史错误；无法识别时返回 null。 */
+export function historyFailure(error: unknown): HistoryFailure | null {
+  if (typeof error !== "object" || error === null) return null;
+  const candidate = error as Partial<HistoryFailure>;
+  if (typeof candidate.message !== "string" || typeof candidate.kind !== "string") return null;
+  return {
+    path: typeof candidate.path === "string" ? candidate.path : "",
+    kind: candidate.kind as HistoryFailure["kind"],
     message: candidate.message
   };
 }
