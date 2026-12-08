@@ -66,13 +66,37 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **合并 PR #2**：`feat/m2-basket-ui` 已开 PR（https://github.com/emoyoung/mise-ui/pull/2），CI 四作业全绿（run `47980906790`：rust core 16s、web build 14s、docs/prototype 10s、desktop shell 3m7s）；待合并方式确认后 squash 合并并同步 `main`。
-2. **阶段 D（M2-03）**：预检分类 reuse / new / upgrade，发行版未知时不得误判 reuse（ADR-0002/0007）。
-3. **阶段 D（M2-04）**：单个工具安装与全局写入；安装前展示范围与目标配置文件路径，写入前后各展示一次。
-4. **阶段 E（M2-05）**：流式日志与取消，并给 `list_remote_versions` 补超时/取消（当前无缓存、无超时）。
+1. **合并 PR #3（CI 提速）**：https://github.com/emoyoung/mise-ui/pull/3 ，四作业全绿，改动仅 `.github/workflows/ci.yml` 与 `CONTRIBUTING.md`；合并后 `main` 的 CI 会快约 20%。
+2. **M2-03 预检分类**：reuse / new / upgrade 正确，发行版未知不误判 reuse；先做**只读预检**（只计算并展示，不执行任何 mise 命令），写入仍留 M2-04 单独评审。
+3. **M2-04 单个工具安装与全局写入**：安装前展示范围与目标配置文件路径，写入前后各展示一次。
+4. **M2-05 流式日志与取消**，并给 `list_remote_versions` 补超时/取消。
 5. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
 
 ## Verification
+
+2026-12-08 CI 提速（PR #3，缓存 / 取消 / 超时 / action 升级）验证：
+
+```text
+改前基线（main，run 47982007730）
+docs / prototype   7s
+web build         13s
+rust core         31s      cargo test 13s
+desktop          130s      cargo check 95s   ← 墙钟天花板
+
+改后第一次运行（缓存未建立，run 47988797993）
+docs 10s / web 32s / rust core 26s / desktop 167s
+→ cargo check 93s，另加缓存保存 20s；首次必然不快，属预期
+
+改后第二次运行（缓存命中，run 47989228374，四项全绿）
+docs / prototype   5s
+web build         27s
+rust core         10s      cargo test 2s（13s → 2s）
+desktop          105s      cargo check 25s（95s → 25s），缓存恢复 17s
+→ 墙钟 130s → 105s（−19%）；cargo check −74%
+
+观察：pnpm/action-setup@v6 在 Windows 上 19–27s，而 v4 历史上是 9–10s；
+两次同版本运行分别为 19s 与 27s，暂判为下载 pnpm 的网络波动，未做进一步优化。
+```
 
 2026-12-08 M2-02（工具详情 / 版本 / 发行版）验证：
 
@@ -264,6 +288,9 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - 清单项的版本/发行版只能在工具详情里挑选后加入；清单抽屉内不能改已有项的版本/发行版（需移除重加）。
 - 工具详情的可安装版本只显示每个发行版最新 40 条，且只能按发行版切换、不能二次搜索；大工具（java 4142 条）需要 M2-03 之后补搜索或分页。
 - **发行版没有独立字段**：`mise ls-remote --json` 只返回 `version` + `created_at`，发行版编码在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`、`temurin-21.0.1`）；`registry` 中也没有 `jdk` 这类别名（实测报 `jdk not found in mise tool registry`）。规则已由 ADR-0016 定为前缀解析（不维护白名单），并锁定测试；**工具详情界面仍待接入**。
+- CI 的 Windows 作业仍是墙钟上限（缓存命中后 105s，其中 `cargo check` 25s、缓存恢复 17s、`pnpm/action-setup` 19–27s）。改动依赖会让缓存失效并回到 ~167s。
+- 文档类改动仍会触发整轮 CI（含 Windows 105s）：因为这些作业是 `main` 的必需检查，用 `paths-ignore` 跳过会让 PR 卡在"等待检查"。这是刻意取舍。
+- `pnpm/action-setup@v6` 在 Windows 上比 v4 慢约 10–17s，暂判为网络波动；若要优化需试验 corepack 方案（会与 `setup-node` 的 pnpm 缓存顺序冲突，收益不确定）。
 - `list_remote_versions` 无缓存、无超时、无取消：每次展开都重新请求远端（java 实测 4142 条、约 2–5 秒），不阻塞界面但无法中途取消；超时/取消属 M2-05。
 - 发行版解析是启发式的：多段发行版按「遇到版本段才停」累积，若某个工具出现「全字母版本号」（如 `nightly`）会被判为无发行版；新增契约时需补测试而非改规则。
 - 抽屉的全局范围说明展示 `doctor.dirs.config` 目录，未展示具体配置文件名；安装前的目标文件与当前值展示属于 M2-04。
@@ -343,6 +370,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Session log
 
 - **2026-12-08** — 设计系统落地（D-01~D-03）：新增 `apps/desktop/src/ui/`（tokens/base/components）替换原 280 行单文件样式；正文 9–11px 提升到 13/14px、12px 为下限；颜色改为 OKLCH 语义令牌并支持明暗双主题（跟随系统）；新增 `docs/design/DESIGN-SYSTEM.md`、`styleguide.html`（由产品 CSS 构建）与 `tools/check-design.mjs`（进 CI 与 `pnpm check`）；写 ADR-0015；原型视觉冻结、不回写。
+- **2026-12-08** — CI 提速（PR #3，仅工作流与 CONTRIBUTING）：给两个 Rust 作业加 `Swatinem/rust-cache`、PR 连续推送取消旧运行、各作业加 `timeout-minutes`、action 升到 Node 24 版本（checkout/setup-node v7、pnpm/action-setup v6）、Rust 命令加 `--locked`。实测 `cargo check` 95s→25s、`cargo test` 13s→2s，墙钟 130s→105s；首次运行因建缓存为 167s。顺带发现 `pnpm/action-setup@v6` 在 Windows 上比 v4 慢 10–17s（判为网络波动，记录为已知缺口）。公开仓库的 Actions 免费，Windows 2× 只影响私有仓库额度。
+- **2026-12-08** — PR #2 合并：`gh pr merge 2 --squash --delete-branch` → `main` 于 `bb9d7d1`，PR 状态 MERGED，远端分支已删除（`git remote prune` 清掉 2 个失效引用），`main` 上的 CI（run `47982007730`）四作业全绿。
 - **2026-12-08** — PR #2 建立：`gh` 已装但不在 PATH（`E:\workspace\Program Files\GitHub CLI\gh.exe`）；首建后 GitHub 报 `CONFLICTING` 且 `pull_request` 工作流不触发，根因是 `origin/main` 与本分支基底 `7d13e78` 同内容不同 SHA（PR #1 rebase 痕迹），merge base 落在两者之前导致同一段文档被两边"各自新增"。以 `git merge origin/main` + 保留超集侧的 `STATUS.md` 解决（未强推），`mergeStateStatus` 转 `CLEAN`，四项检查随后全绿。
 - **2026-12-08** — M2-02 完成：工具详情抽屉（点击工具名打开）显示已安装版本并带发行版标签；「加载可安装版本」按需调用 `list_remote_versions`，加载前不访问远端；多发行版时出下拉并说明「该工具有 N 个发行版」（只列前 6 + 总数），选定后才列出该发行版版本（限 40 条 + 总数），失败给原因与重试；`ToolVersion` 同样补派生 `edition`，加入清单的判重与展示都带发行版。实测 java 53 发行版 / 4142 版本；`check-desktop.mjs` 扩展详情流程、单元格横向溢出与失败回传断言（6 张截图，控制台 0 错误）。
 - **2026-12-08** — M2-02 命令层：暴露 `list_remote_versions`（按需、只读、失败原样回传）；实测 `ls-remote --json` 只有 `version`/`created_at`，发行版编码在前缀且 `jdk` 不在 registry，故界面开工前需先定前缀解析规则与判重键（已入 Open decisions）；`cargo fmt --check` 与 `cargo check` 通过。
@@ -365,9 +394,42 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Handoff
 
+### 新窗口接手清单（按顺序做，10 分钟能进入状态）
+
+1. 读 [AGENTS.md](../AGENTS.md) → 本文件 → [ROADMAP.md](ROADMAP.md) → [DECISIONS.md](DECISIONS.md)（重点 ADR-0012/0014/0015/0016）。
+2. 确认环境可跑：`pnpm install` → `pnpm test:core`（37 项）→ `pnpm test:ui`（20 项）→ `pnpm build`。
+3. 想动 UI 前先读 [design/README.md](design/README.md) 与 `DESIGN-SYSTEM.md`：**新增视觉必须走「先令牌、再组件、再页面」**，否则 `check-design.mjs` 会拦颜色字面量与 <12px 字号。
+4. 直接在 `main` 上开发会被拒绝（分支保护 + `enforce_admins`）：**先建分支 → 提交 → 开 PR → 四作业绿 → squash 合并**。
+
+### 本机特殊事项（踩过的坑，别重踩）
+
+- **`gh` 已装但不在 PATH**：`E:\workspace\Program Files\GitHub CLI\gh.exe`，用绝对路径调用；已登录 `emoyoung`（`repo`/`workflow`）。
+- **`git push` 需要代理**：`git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 push`；不加会超时。
+- **真机验证必须用 `--config` 传调试参数**：`pnpm tauri dev --config "E:/workspace/Code/github/mise-ui/.mise-ui/tauri.cdp.conf.json"`（含 `--remote-debugging-port=9223 --no-sandbox --disable-gpu`），然后 `node tools/check-desktop.mjs`。直接用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 会导致 WebView2 创建失败（0x80004005）。这些参数**不得提交**。
+- **不要两个会话同时改同一工作区**：本次并发导致 `docs/PRODUCT.md` 的两处改动漏在对方提交之外，靠 `git status` 事后才发现。开工前先 `git status` 确认工作区干净、无人并行。
+- **表格/长文本**：`table-layout: fixed` 下长 mono 文本会压列，已用 `td { overflow-wrap: anywhere }` + 按钮 `white-space: normal` 修掉，并由 `check-desktop` 的"单元格横向溢出 0"断言守住。
+- **改依赖要带 `Cargo.lock`**：CI 用 `--locked`，lock 与 `Cargo.toml` 不一致会直接失败。
+
+### 下一步的起点（M2-03）
+
+- 目标：给清单里的每一项算出 `reuse` / `new` / `upgrade`，**只计算与展示，不执行任何 mise 命令**。
+- 数据现成：`mise ls --json`（已装版本 + `install_path`）与清单项（`tool + version + edition + scope`）都已在手；`ToolVersion.edition` 已派生（ADR-0016）。
+- 关键判定：同 `tool + version + edition` 且 `install_path` 非空 → `reuse`；有同工具旧版本 → `upgrade`；其余 → `new`。**发行版未知时不得判为 reuse**（`docs/ARCHITECTURE.md` 已写明这条约束）。
+- 建议落点：`crates/mise-core/src/`（纯函数 + 夹具测试），`viewModel.ts` 只做展示映射，界面在清单抽屉逐项显示徽标；不要在 M2-03 里混入安装执行。
+- 验收要写进 STATUS 的 Verification，并扩展 `check-desktop.mjs` 断言（现有脚本已能覆盖清单与工具详情）。
+
 ```text
-Last verified: node tools/check-design.mjs ok（36 成对令牌 / 0 颜色字面量 / 字号下限 12px）；pnpm check ok（docs 15 文件 + design + prototype + build）；pnpm test:ui 20 pass；cargo fmt/check 通过（含 list_remote_versions）；cargo test 37 pass（28 单测 + 9 夹具）；check-desktop ok——含工具详情、发行版下拉与失败回传（2026-12-08）
-Next: M2-03 预检分类 — reuse / new / upgrade 正确，发行版未知不误判 reuse
-Blocked by: 无（发行版规则已定并实现，ADR-0016）；PR 尚未在网页开启（分支已推送）
-Read first: docs/STATUS.md, docs/DECISIONS.md（ADR-0016 发行版 / ADR-0012、0014 清单 / ADR-0015 设计系统）, docs/ARCHITECTURE.md（契约节流式、清单草稿）, docs/design/DESIGN-SYSTEM.md（视觉规则）
+Last verified: 2026-12-08 — cargo test 37 pass（28 单测 + 9 夹具）；pnpm test:ui 20 pass；pnpm build 通过；check-docs / check-prototype / check-design 全 ok；真机 check-desktop ok（工具详情 + 发行版下拉 + 失败回传 + 单元格溢出 0）；PR #2 已合并（main = bb9d7d1，main 上 CI 四作业全绿）；PR #3 CI 提速已推送、四作业绿（待合并）
+Next: 合并 PR #3，然后 M2-03 预检分类（只读预检，不执行安装）
+Blocked by: 无
+Read first: docs/STATUS.md（本节 + Verification）, docs/DECISIONS.md（ADR-0016 发行版 / ADR-0012、0014 清单 / ADR-0015 设计系统）, docs/ARCHITECTURE.md（契约一节 + 清单草稿）, docs/design/DESIGN-SYSTEM.md
 ```
+
+### 结构与边界速查
+
+- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿（原子写入、损坏报错）。**对 mise 只读。**
+- `apps/desktop/src-tauri/src/lib.rs` — 命令层：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `load_basket` / `save_basket`。
+- `apps/desktop/src/` — `App.tsx`（页面 + 清单抽屉 + 工具详情）、`viewModel.ts`（纯逻辑，可被 node:test 直接跑）、`api.ts`（命令类型与调用）。
+- `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。
+- `tools/` — `check-docs` / `check-design` / `check-prototype` / `check-desktop`（CDP 真机验收）。
+- `docs/` — STATUS 放当前事实、ROADMAP 放计划、DECISIONS 放理由、CHANGELOG 放用户可见变化。**不要把同一句话抄三份。**
