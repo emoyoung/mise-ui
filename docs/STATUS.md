@@ -96,6 +96,13 @@ desktop          105s      cargo check 25s（95s → 25s），缓存恢复 17s
 
 观察：pnpm/action-setup@v6 在 Windows 上 19–27s，而 v4 历史上是 9–10s；
 两次同版本运行分别为 19s 与 27s，暂判为下载 pnpm 的网络波动，未做进一步优化。
+
+合并到 main 后的首次运行（run 47989964826）
+→ desktop 164s：缓存步骤仅 2s（未命中）、保存花 24s、cargo check 88s
+→ 原因：GitHub Actions 缓存按 ref 隔离，PR 的缓存作用域是 `refs/pull/N/merge`，
+   `main` 不能复用，必须自建一次（`gh api .../actions/caches` 可见 main 与 pull/3
+   各持一份 278MB 的 rust-desktop 缓存）
+→ 预期 main 的下一次运行回落到约 105s，需一次后续合并确认
 ```
 
 2026-12-08 M2-02（工具详情 / 版本 / 发行版）验证：
@@ -289,6 +296,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - 工具详情的可安装版本只显示每个发行版最新 40 条，且只能按发行版切换、不能二次搜索；大工具（java 4142 条）需要 M2-03 之后补搜索或分页。
 - **发行版没有独立字段**：`mise ls-remote --json` 只返回 `version` + `created_at`，发行版编码在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`、`temurin-21.0.1`）；`registry` 中也没有 `jdk` 这类别名（实测报 `jdk not found in mise tool registry`）。规则已由 ADR-0016 定为前缀解析（不维护白名单），并锁定测试；**工具详情界面仍待接入**。
 - CI 的 Windows 作业仍是墙钟上限（缓存命中后 105s，其中 `cargo check` 25s、缓存恢复 17s、`pnpm/action-setup` 19–27s）。改动依赖会让缓存失效并回到 ~167s。
+- **缓存按 ref 隔离**：PR 上建立的缓存作用域是 `refs/pull/N/merge`，合并后 `main` 不能复用，会先重建一次（实测 164s）再恢复常态。这不是缺陷，是 GitHub 的缓存模型；排查"合并后变慢"时先看 `Cache cargo registry and target` 步骤是否只有 2s（未命中）。
 - 文档类改动仍会触发整轮 CI（含 Windows 105s）：因为这些作业是 `main` 的必需检查，用 `paths-ignore` 跳过会让 PR 卡在"等待检查"。这是刻意取舍。
 - `pnpm/action-setup@v6` 在 Windows 上比 v4 慢约 10–17s，暂判为网络波动；若要优化需试验 corepack 方案（会与 `setup-node` 的 pnpm 缓存顺序冲突，收益不确定）。
 - `list_remote_versions` 无缓存、无超时、无取消：每次展开都重新请求远端（java 实测 4142 条、约 2–5 秒），不阻塞界面但无法中途取消；超时/取消属 M2-05。
