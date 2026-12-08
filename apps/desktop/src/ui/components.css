@@ -84,6 +84,16 @@
   opacity: 0.4;
 }
 
+/* 通用操作行：语义中性，用于「卡片底部一组按钮」（如错误边界）。
+   具体业务行（清单项、计划面板）仍用各自的类，避免把专用类当通用类复用。 */
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 .icon-btn {
   display: inline-grid;
   place-items: center;
