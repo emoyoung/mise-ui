@@ -213,21 +213,33 @@ UI 点击安装
 
 ## 预检与状态分类
 
-输入：`mise ls --json` 快照 + 清单项。
+输入：`mise ls --json` 快照 + 清单项。**只计算与展示，不执行任何 mise 命令**（ADR-0017）。
 
 ```text
-已安装版本集合 contains desired.version
+同工具 + 同版本字符串 + 同发行版 + 有 install_path
   → reuse
-否则 tool 已安装任意版本且 desired 是更高/不同版本
-  → upgrade
-否则
+同版本字符串存在但没有 install_path（配置里请求过、未下载）
   → new
+该工具在本机没有任何已下载版本
+  → new
+同核心版本但发行版不符或缺失（含清单项没有发行版信息）
+  → verify（绝不判为 reuse）
+目标版本低于已装最高版本
+  → verify（版本回退需确认）
+未指定版本（交给 mise 解析 latest）且有已装版本
+  → verify
+其余「已有旧版本、目标不同」
+  → upgrade
 ```
 
-发行版/后端不确定时：
+实现与契约：
 
-- 若无法把 `edition` 映射到已安装的 tool spec，**不得标为 reuse**；
-- 标为 `new` 或 `verify`，并在预检说明“需要确认发行版”。
+- `crates/mise-core/src/preflight.rs`：`classify(&Basket, &[ToolInstall]) -> PreflightReport`，纯函数、无 IO；
+- `PreflightKind = reuse | new | upgrade | verify`，`PreflightReason` 携带原因码（`alreadyInstalled` / `toolNotInstalled` / `presentButNotDownloaded` / `otherVersionInstalled` / `versionRegression` / `editionDiffers` / `editionUnknown` / `versionUnspecified`），中文文案在前端组；
+- 每个结果带 `installedVersions`（同工具已下载版本，新到旧）、`relatedVersion`（与判定直接相关的版本）与 `command`（`mise use --global <spec>` / `mise install <spec>`，仅预览）；
+- 版本比较只看数字核心（`edition::version_part` + 前导 `数字(.数字)*`，裁尾零）；无法解析时按「不同版本」处理，不排序。
+- Tauri 命令 `preflight_basket(basket, tools)`：快照由前端传入，命令不调用 mise、不联网、不写文件；快照过期由用户的「重新检测」刷新。
+- 执行前必须重新预检：`command` 只是预览文本，M2-04 不得直接把它当执行计划。
 
 安装后重新执行 `ls --json` 刷新，不靠命令输出猜测最终状态。
 
@@ -263,7 +275,7 @@ mise-core::basket  判重键、归一、原子写入（tmp + rename）、损坏�
 - 读取时机：只在应用加载时读取；外部修改需重新读取或重启。
 - 前端不得直接读写文件；草稿路径不作为参数暴露给前端，避免任意路径写入。
 
-当前阶段边界：清单保存 `tool + version + edition + scope + sources`，并且版本/发行版选择已接入（M2-02：工具详情按需调用 `list_remote_versions`，多发行版时要求显式选择，选中项连同 edition 写入清单）；预检（M2-03）与安装（M2-04）尚未接入，界面上的「统一安装」仍为禁用占位。
+当前阶段边界：清单保存 `tool + version + edition + scope + sources`，版本/发行版选择已接入（M2-02：工具详情按需调用 `list_remote_versions`，多发行版时要求显式选择，选中项连同 edition 写入清单）；预检已接入（M2-03：只读快照、四态分类，见上一节）；安装执行（M2-04）尚未接入，界面上的「统一安装」仍为禁用占位。
 
 ## 安全模型
 
