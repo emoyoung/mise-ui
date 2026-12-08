@@ -77,6 +77,11 @@ import {
   methodNote,
   needsEditionChoice,
   onboardingBasketNote,
+  ONBOARDING_PRESET_INTRO,
+  ONBOARDING_PRESET_UNAVAILABLE,
+  onboardingPresetNote,
+  onboardingPresets,
+  presetBringInLabel,
   PRESETS_UNVERIFIED_NOTE,
   PRESET_CATEGORY_LABEL,
   PRESET_CATEGORY_ORDER,
@@ -958,6 +963,51 @@ test("校验边界必须说成「结构校验」，不能说成已验证可用",
   assert.match(PRESETS_UNVERIFIED_NOTE, /结构校验/);
   assert.match(PRESETS_UNVERIFIED_NOTE, /预检/);
   assert.doesNotMatch(PRESETS_UNVERIFIED_NOTE, /已确认|均可用|保证/);
+});
+
+// ---- 首启快速带入组合（M3-05） ----
+
+test("首启最多列三个组合，且保持数据顺序不重排", () => {
+  const five = [...presetSamples, presetSamples[0], presetSamples[1]];
+  const shown = onboardingPresets(five);
+  assert.equal(shown.length, 3);
+  assert.deepEqual(
+    shown.map((preset) => preset.id),
+    ["web-frontend", "java-backend", "gis"],
+    "顺序必须是数据顺序，首启不做「热门」重排"
+  );
+  assert.equal(onboardingPresets(presetSamples, 1).length, 1, "上限可显式收窄");
+  assert.deepEqual(onboardingPresets([]), []);
+});
+
+test("组合按钮文案写明带入几项，不写成安装", () => {
+  const label = presetBringInLabel(presetSamples[0]);
+  assert.equal(label, "带入「前端 Web」（2 项）");
+  assert.doesNotMatch(label, /安装|推荐|必须|完成度/);
+});
+
+test("首启组合入口必须说明「组合只是起点」与「还要自己确认安装」", () => {
+  assert.match(ONBOARDING_PRESET_INTRO, /或者从推荐组合开始/);
+  assert.match(ONBOARDING_PRESET_INTRO, /组合只是起点/);
+  assert.match(ONBOARDING_PRESET_INTRO, /确认安装/);
+  assert.doesNotMatch(ONBOARDING_PRESET_INTRO, /建议安装|必须|一键装好|完成度/);
+});
+
+test("组合读不出来时只留一句说明，不阻塞首启", () => {
+  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /推荐组合暂时读不出来/);
+  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /不影响挑单个工具/);
+});
+
+test("首启完成页说明带入了哪一组、几项，并要求自己确认安装", () => {
+  const note = onboardingPresetNote("前端 Web", 2, 0);
+  assert.match(note, /「前端 Web」/);
+  assert.match(note, /带入 2 项/);
+  assert.match(note, /还要你在安装清单里确认安装/);
+  assert.doesNotMatch(note, /已安装|安装完成|必须/);
+
+  assert.match(onboardingPresetNote("前端 Web", 1, 1), /另有 1 项已在清单里跳过/);
+  assert.match(onboardingPresetNote("前端 Web", 0, 2), /都已在清单里/);
+  assert.match(onboardingPresetNote("前端 Web", 0, 0), /没有可加入的项/);
 });
 
 // ---------------------------------------------------------------------------

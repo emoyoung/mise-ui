@@ -1,9 +1,11 @@
-import { useMemo, useRef } from "react";
-import type { Basket, BasketItem } from "../../api";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { Basket, BasketItem, Preset } from "../../api";
 import type { LoadState, OnboardingStep } from "../../appTypes";
 import {
   METHOD_LABEL,
+  findItem,
   onboardingBasketNote,
+  onboardingPresetNote,
   platformFamily
 } from "../../viewModel";
 import { LifecycleGuide } from "../lifecycle/LifecycleGuide";
@@ -19,10 +21,12 @@ const ONBOARDING_STEPS: { key: OnboardingStep; label: string }[] = [
 /**
  * 首次启动引导（M2-06）：检测 → 挑选 → 完成。
  *
- * 三条产品约束写在这里，改动前先读：
+ * 四条产品约束写在这里，改动前先读：
  * 1. **未装 mise 也能走完引导**：检测步骤给出当前平台的命令（只展示与复制，不执行）；
  * 2. **已装 mise 不重复安装**：检测到就直接进入挑选，绝不跑 `winget`/`brew`；
- * 3. **不强制预设**：挑选列表来自 `mise registry`，可以跳过，也可以只挑一个工具。
+ * 3. **不强制预设**：挑选列表来自 `mise registry`，可以跳过，也可以只挑一个工具；
+ * 4. **组合是次要并行入口**（M3-05 / ADR-0031）：挑选步可一键带入内置组合，只写清单、
+ *    不安装、不跳确认；不用组合也能走完首启。
  */
 export function OnboardingOverlay({
   step,
@@ -33,6 +37,7 @@ export function OnboardingOverlay({
   onStep,
   onRetryDetect,
   onAdd,
+  onAddMany,
   onOpenTools,
   onOpenBasket,
   onClose
@@ -45,6 +50,7 @@ export function OnboardingOverlay({
   onStep: (step: OnboardingStep) => void;
   onRetryDetect: () => void;
   onAdd: (item: BasketItem) => void;
+  onAddMany: (items: BasketItem[]) => void;
   onOpenTools: () => void;
   onOpenBasket: () => void;
   onClose: () => void;
@@ -53,6 +59,40 @@ export function OnboardingOverlay({
   // 焦点陷阱 + 背景 inert；换步骤时把焦点放回面板顶部，读屏会重播新标题。
   const panelRef = useRef<HTMLDivElement | null>(null);
   useDialogFocus(panelRef, { onEscape: onClose, resetKey: step });
+  /** 本次引导从组合带入了什么：只在浮层存活期间保留，完成页用它说明带入了几项。 */
+  const [broughtIn, setBroughtIn] = useState<{ name: string; added: number; skipped: number } | null>(
+    null
+  );
+
+
+  /**
+   * 从组合一次性带入清单（M3-05）：复用 M3-04 的批量路径，只归并一次、写盘一次。
+   * 已在清单里的项跳过（判重仍由 `addItems` 兜底），然后把结果交给完成页说明；
+   * **不安装、不打开确认面板**。
+   */
+  const bringInPreset = useCallback(
+    (preset: Preset) => {
+      const fresh = preset.items.filter((item) => !findItem(basket, item));
+      if (fresh.length > 0) {
+        onAddMany(
+          fresh.map((item) => ({
+            tool: item.tool,
+            version: item.version,
+            edition: item.edition,
+            scope: "global" as const,
+            sources: [`preset:${preset.id}`, "onboarding"]
+          }))
+        );
+      }
+      setBroughtIn({
+        name: preset.name,
+        added: fresh.length,
+        skipped: preset.items.length - fresh.length
+      });
+      onStep("done");
+    },
+    [basket, onAddMany, onStep]
+  );
 
   return (
     <div className="overlay onboarding" data-onboarding={step}>
@@ -120,6 +160,9 @@ export function OnboardingOverlay({
                     也可以按官方文档手动安装，装好回来点「重新检测」即可，不必重启应用。
                   </p>
                   <p className="muted note-line">
+                    内置组合不依赖 mise：可以先看、先加入清单，真正安装仍需要本机有 mise。
+                  </p>
+                  <p className="muted note-line">
                     检测结果：<span className="mono">{state.message}</span>
                   </p>
                   <LifecycleGuide action="install" platform={family} onRedetect={onRetryDetect} />
@@ -157,6 +200,7 @@ export function OnboardingOverlay({
               basket={basket}
               basketWritable={basketWritable}
               onAdd={onAdd}
+              onBringInPreset={bringInPreset}
               onNext={() => onStep("done")}
               onClose={onClose}
             />
@@ -166,6 +210,11 @@ export function OnboardingOverlay({
             <>
               <h2 id="onbTitle">引导完成</h2>
               <p className="onb-lead" id="onbLead">{onboardingBasketNote(basket.items.length)}</p>
+              {broughtIn && (
+                <p className="muted note-line" data-onb-preset-added={broughtIn.added}>
+                  {onboardingPresetNote(broughtIn.name, broughtIn.added, broughtIn.skipped)}
+                </p>
+              )}
               <ul className="notes">
                 <li>
                   <span className="mono strong">预检</span>

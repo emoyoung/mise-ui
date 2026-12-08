@@ -953,6 +953,47 @@ export function presetAddedNote(preset: Preset, added: number, skipped: number):
   return `已从「${preset.name}」加入 ${added} 项${tail}；清单不会自动安装。`;
 }
 
+// ---------------------------------------------------------------------------
+// 首启快速带入组合（M3-05）
+//
+// 首启的主动作仍是「挑单个工具」，组合是**并行的次要路径**（ADR-0003 / ADR-0031）：
+// 不经过组合也必须能走完首启，组合也不能自动安装或自动跳确认。
+// ---------------------------------------------------------------------------
+
+/** 首启里最多列几个组合：首启是快速带入，不是组合目录。 */
+export const ONBOARDING_PRESET_LIMIT = 3;
+
+/** 取前 N 个组合；顺序就是数据顺序，不在首启里重排或按「热门」排序。 */
+export function onboardingPresets(
+  presets: Preset[],
+  limit = ONBOARDING_PRESET_LIMIT
+): Preset[] {
+  return presets.slice(0, limit);
+}
+
+/** 组合入口的标题与边界说明：组合只是起点，加入后还要自己确认安装。 */
+export const ONBOARDING_PRESET_INTRO =
+  "或者从推荐组合开始：组合只是起点，加入清单后还要你自己确认安装。";
+
+/** 组合读不出来时的说明：区块隐藏，但不阻塞首启（首启核心是挑单个工具）。 */
+export const ONBOARDING_PRESET_UNAVAILABLE = "推荐组合暂时读不出来；不影响挑单个工具。";
+
+/** 组合按钮文案：写明「带入几项」，避免被读成一键装好。 */
+export function presetBringInLabel(preset: Preset): string {
+  return `带入「${preset.name}」（${preset.items.length} 项）`;
+}
+
+/** 首启完成页：带了哪一组、几项，以及仍然要自己在清单里确认安装。 */
+export function onboardingPresetNote(name: string, added: number, skipped: number): string {
+  if (added === 0) {
+    return skipped > 0
+      ? `「${name}」的 ${skipped} 项都已在清单里，没有重复加入。`
+      : `「${name}」没有可加入的项。`;
+  }
+  const tail = skipped > 0 ? `，另有 ${skipped} 项已在清单里跳过` : "";
+  return `已从「${name}」带入 ${added} 项${tail}；组合只是起点，还要你在安装清单里确认安装。`;
+}
+
 
 
 // ---------------------------------------------------------------------------
