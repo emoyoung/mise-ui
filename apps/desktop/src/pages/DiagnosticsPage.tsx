@@ -40,8 +40,7 @@ import {
   shellEvidenceSummary,
   shellModeNote,
   shellRepairGuide,
-  shellRepairNote,
-  shellSummary
+  shellRepairNote
 } from "../viewModel";
 
 type OutdatedState =
