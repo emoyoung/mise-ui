@@ -253,6 +253,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — 修正分支布局：阶段 B 的 4 个提交此前落在本地 `main` 上（`main` 已开分支保护，无法直接推送）；已 cherry-pick 至 `feat/m2-basket-ui`（基底 `7d13e78`，与 `origin/main` 同树），内容与旧 `main` HEAD 零差异，分支相对远端为 4 ahead / 0 behind（推送为 fast-forward、无需强推）；本地 `main` 已 `reset --hard origin/main`，恢复干净同步。此前 Handoff 的“已在本地提交，尚未推送”与实情不符，本次一并纠正。
 - **2026-12-08** — 阶段 B（M2-01 完成）：新增 `load_basket` / `save_basket` 命令（应用数据目录 + 结构化错误）、工具页「加入清单」（第 7 列）、全局清单抽屉（逐项范围 / 移除 / 草稿路径 / 损坏阻塞）；前端清单逻辑新增 8 项测试（`pnpm test:ui` 15 项全绿）；CDP 实测加入、切范围、刷新与重启恢复、损坏不覆盖；`check-desktop.mjs` 扩展清单断言与 `--keep-basket` / `--expect-item`；写入 ADR-0014。
 - **2026-12-08** — 启用 `main` 分支保护（4 项必需检查 + PR + 禁强推，管理员同样受限），并用一次文档 PR 验证规则生效。
 - **2026-12-08** — 仓库上线：创建 `emoyoung/mise-ui`（公开），经本地 7897 代理推送；CI 首跑暴露 Linux 下路径测试的平台假设，修复后四作业全绿，M1 关闭；README 增加 CI 徽章与 M1 状态说明。
@@ -274,6 +275,6 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ```text
 Last verified: cargo fmt --check 通过；cargo test 33 pass (24 unit + 9 fixture)；pnpm test:ui 15 pass；pnpm build pass；cargo check（src-tauri）pass；docs check ok；check-desktop ok（清单流程 + 重启恢复）；损坏路径一次性验证通过（2026-12-08）
 Next: M2-02 — ls-remote 按需加载 + 版本/发行版选择写入清单项
-Blocked by: 分支 feat/m2-basket-ui 已在本地提交，尚未推送/开 PR（沙箱内 git push 需代理、无 gh CLI），需维护者在本地终端推送并评审
+Blocked by: `feat/m2-basket-ui` 已在本地就绪（4 commits，0 behind / 4 ahead，fast-forward 可推），但沙箱内 `git push` 需经本地 7897 代理且无 `gh` CLI，需维护者在本地终端推送并开 PR 评审；`main` 已 clean 且与 origin 同步
 Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0014), docs/ARCHITECTURE.md (清单草稿一节)
 ```
