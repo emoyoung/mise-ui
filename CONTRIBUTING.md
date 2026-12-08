@@ -79,6 +79,13 @@ pnpm test:live    # cargo test -p mise-core --test live -- --ignored --nocapture
 
 Rust 用 mise 管理，不直接安装 rustup 全局版本；这样与项目的“用 mise 管工具”原则一致。根脚本 `pnpm tauri` 会用 `mise x rust -- ...` 执行 Tauri CLI，把真实 `.cargo/bin` 放进子进程 PATH；否则 Windows 上 Tauri/Node 可能找不到 mise 的 `.cmd` shim。Windows 上如果 `tauri dev` 链接失败，先补 MSVC Build Tools，而不是改回全局 rustup。
 
+### CI 的缓存与取消规则
+
+- 两个 Rust 作业都用 `Swatinem/rust-cache@v2` 缓存 `~/.cargo` 与 `target/`，缓存键分别为 `desktop`、`rust-core`，互相不污染。**改动依赖（`Cargo.toml` / `Cargo.lock`）会让缓存失效**，下一次运行会回到“从零编译”，属正常现象。
+- Rust 命令带 `--locked`：`Cargo.lock` 与 `Cargo.toml` 不一致时 CI 直接失败。改了依赖请本地跑一遍 `pnpm test:core` 并提交更新后的 `Cargo.lock`。
+- 同一 PR 连续推送会**取消上一轮运行**（`concurrency` + `cancel-in-progress`），只保留最新一次；推送到 `main` 时不取消。
+- 各作业有 `timeout-minutes`（文档/前端/Rust 15 分钟，desktop 25 分钟），避免卡死时白占并发。
+
 MSVC 构建工具不在 mise registry 中；需要本机管理员/UAC。安装命令（本机已按此安装，Windows SDK 10.0.26100 同时就绪）：
 
 ```powershell

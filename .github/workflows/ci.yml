@@ -8,13 +8,24 @@ on:
 permissions:
   contents: read
 
+# 同一 PR 连续推送时取消上一轮：Windows 作业是整条流水线的瓶颈，
+# 过时运行的结果没人会看（2026-12-08 实测同一分支连推 3 次，前两轮各约 2 分钟白跑）。
+# 推送到 main 时不取消，避免合入后的验证被下一次推送打断。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   docs-and-prototype:
     name: docs / prototype
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Build prototype and style guide
@@ -31,13 +42,14 @@ jobs:
   web:
     name: web build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.7.0
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -51,33 +63,46 @@ jobs:
   rust-core:
     name: rust core
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      # 没有缓存时每次都要重新编译依赖，fmt + test 合计约 16s。
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-core
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Test mise-core
-        run: cargo test --manifest-path crates/mise-core/Cargo.toml
+        run: cargo test --locked --manifest-path crates/mise-core/Cargo.toml
 
   desktop:
     name: desktop shell (windows)
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 12.7.0
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+      # 整条流水线的瓶颈：src-tauri 的 cargo check 曾在 95–131s，
+      # 且每次都从零编译 tauri / webview2 等依赖。缓存命中后预期 40–60s。
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Build frontend
         run: pnpm build
       - name: Check Tauri shell
-        run: cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
+        run: cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
