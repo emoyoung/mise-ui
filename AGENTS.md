@@ -98,7 +98,16 @@ docs/design/           设计系统与原型
   styleguide.html      组件与令牌的可视参考（由产品 CSS 生成）
   src/                 原型源码（HTML/CSS/JS）
   build.mjs            原型与样式指南构建脚本
+apps/desktop/src/App.tsx  应用外壳：取数、跨页状态、页面切换
+apps/desktop/src/pages/   页面（只接 props，不取数）
+apps/desktop/src/features/ 业务功能组件（onboarding / tools / basket / install）
+apps/desktop/src/components/ 通用展示组件
 apps/desktop/src/ui/   设计令牌与组件层（视觉唯一事实源）
+docs/notes/            工作笔记与并行协议（PARALLEL-WORK.md）
 tools/                 仓库级校验脚本
 .github/               Issue/PR 模板与 CI
 ```
+
+## 多会话并行
+
+需要同时开多个会话/工作树时，先读 [docs/notes/PARALLEL-WORK.md](docs/notes/PARALLEL-WORK.md)：文件归属、共享注册点、端口与 identifier 隔离、写入类验证排队、文档单写者。不要在没有分工的情况下让两个会话改同一工作区（已发生过文档改动丢失）。

@@ -577,12 +577,523 @@ M2-06 的验收是「未装 mise → 引导；已装 → 挑工具；不强制�
 
 ---
 
+## ADR-0021 — 前端按「外壳 / 页面 / 功能」分层，并给渲染加错误边界
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M2 收尾时 `App.tsx` 已到 2094 行：装着 12 个组件（首启浮层、三个页面、清单抽屉、工具详情、单项与批量面板、四个状态卡片）、7 组状态类型和全部跨页副作用，`App()` 函数体约 452 行、31 个 hook 调用。它带来两个具体代价：
+
+1. **改一个功能要读整份文件**：任何一个交互改动都会触碰 300 行以上无关代码，评审无法只看 diff；
+2. **并行开发不可行**：计划中的 M3 组合页、M5 项目页都要在同一文件里加分支，多会话必然互相覆盖（本仓库已因并行改同一工作区丢过一次文档改动）。
+
+同时发现一个独立风险：应用没有错误边界。渲染期异常在桌面壳里表现为白屏，用户看不到原因、也没有恢复入口——这比"文件太长"更接近真实用户损失。
+
+**Decision**
+1. **三层目录**：`pages/`（页面，接收 props，不取数）、`features/`（有业务含义的功能组件，如 `features/basket`、`features/install`）、`components/`（无业务语义的通用组件，如状态卡片）；跨页共享的视图类型与导航元数据放 `appTypes.ts`。
+2. **外壳职责收窄**：`App.tsx` 只做四件事——取数、跨页状态编排、页面切换、抽屉/浮层挂载。页面不再被外壳持有内部状态。
+3. **加错误边界**（`ErrorBoundary.tsx`）：渲染期异常降级为卡片，提供「重新加载」与「复制诊断信息」，异常只写本机控制台，不上报（沿用 ADR-0011 的网络约束）。命令失败仍由各页面自己的错误态处理，不被边界吞掉。
+4. **仍然不引入路由与状态库**：页面是 3–6 个静态视图，`View` 联合 + 分支足够；跨页状态只有一组，拆页后每个页面持有 2–4 个 `useState`，引 zustand/redux 是净增依赖。
+5. **多会话并行的操作约定落到 `docs/notes/PARALLEL-WORK.md`**：工作树、独占文件、共享注册点、端口与 identifier 隔离、写入类验证排队、文档单写者。
+
+**Consequences**
+- 新增页面/功能的落点有明确答案，PR diff 可以只含自己的目录 + 4 处注册点。
+- 外壳仍然 ~520 行（跨页状态编排），没有进一步抽 `useAppState` hook：那是为了好看而加的一层间接，等真的出现第二个消费方再抽。
+- 错误边界只接住渲染期异常；异步命令的错误仍走各页面的错误态，两套机制并存但边界清晰（渲染 vs 数据）。
+- 目录分层是约定不是强制：新增文件放错目录不会被 CI 拦住，靠 review。
+
+**Alternatives**
+- 只拆 `pages/` 不拆 `features/`：`App.tsx` 仍会剩下清单抽屉与安装面板（约 700 行），冲突面只减一半；拒绝。
+- 引入 react-router：为 3 个静态视图引入路由依赖与 URL 语义，桌面壳里没有收益；拒绝。
+- 引入 zustand 统一跨页状态：拆页后剩余状态耦合很低，属于为架构而架构；拒绝。
+- 只加错误边界不做拆分：风险降低但并行度不变，而并行是本次改动的目标之一；拒绝。
+
+**Evidence**
+2026-12-08：`App.tsx` 2094 → 519 行；新增 `pages/{Overview,Tools,Diagnostics}Page.tsx`、`features/{onboarding,tools,basket,install}/`、`components/StateCards.tsx`、`appTypes.ts`、`ErrorBoundary.tsx`；`pnpm --filter @mise-ui/desktop build`（tsc + vite）通过，`pnpm test:ui` 52 项全绿，`node tools/check-design.mjs` → design check ok；`node docs/design/build.mjs` 重新生成样式指南（新增 `.actions` 组件类）。标记、类名与 `data-*` 钩子按原样搬移，`check-desktop` 在两种配置下各跑一遍均 ok（默认 identifier 8 张截图；`verify-m3` 隔离 identifier + vite 1431 则 9 张截图，含首启）。
+
+---
+
+## ADR-0022 — 安装方式给「结论 + 证据链」，证据冲突时降级为 unknown
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M1 的 `parse::install_method_from` 只有两段判断：路径里出现 `winget` / `scoop` / `homebrew` / `cellar` 就认包管理器，否则看 `self_update_available`，两者都没有就是 `unknown`。界面据此显示「独立安装」或「不确定」，但用户看不到**为什么**——同一个结论可能来自路径，也可能来自自更新标志。而 ADR-0006 要求「更新按安装方式分派」，分派错就会给出跑不通的命令（WinGet 安装的 mise 上执行 `mise self-update`）。M4-01 的验收是「有证据链」，本质是要求结论可复核、不可猜。
+
+同时确认了一个事实：mise `2026.12.4` 的 `doctor --json` **没有**安装方式字段（顶层键为 `activated` / `aqua` / `build_info` / `config_files` / `dirs` / `env_files` / `env_vars` / `ignored_config_files` / `paths` / `plugins` / `self_update_available` / `settings` / `shell` / `shims_on_path` / `toolset` / `version` / `warnings`）。因此「doctor 字段」这条证据当前必然缺失，界面必须如实说明「没有这个字段」，而不是假装读过。
+
+**Decision**
+1. 新增 `crates/mise-core/src/install_method.rs`：纯函数 `detect(binary_path, doctor_method, self_update_available)` → `InstallMethodReport { kind, evidence }`；证据三类（`path` / `doctor` / `selfUpdate`），每条带具体观察值。
+2. 判定保守：候选（路径命中的包管理器 ∪ doctor 字段）必须唯一才定案。两个包管理器目录同时命中、路径与 doctor 不一致、包管理器路径与 `self_update_available = true` 矛盾，三种情况一律 `unknown` 并写明冲突原因。无包管理器证据且自更新可用 → `standalone`；其余 `unknown`。**不猜命令**。
+3. 只读、不查包管理器：不执行 `winget list` / `scoop list` / `brew list`（`ARCHITECTURE.md` 里的「优先级 3」）。那要起额外进程，结果同样可能过期；本次把「能解释」放在「更多证据」之前，包管理器查询留到 M4-03 真需要时再加。
+4. 单一事实源：`parse::install_method_from` 改为委托 `install_method::detect(...).kind`（签名不变），`MiseInfo.install_method` 与 `detect_install_method` 命令不会再出现两个结论。
+5. 命令层新增 `detect_install_method`，而不是给 `MiseInfo` 加字段：证据链只属于诊断页且会随重新检测变化，独立命令让界面能只刷证据。代价是进页面多跑一次 `mise doctor --json`（本机 ~0.37s，只读、不联网）。
+6. 文案分层：核心层只陈述「观察到什么」，界面标签与摘要（`EVIDENCE_KIND_LABEL` / `evidenceSummary`）放 `viewModel.ts`，沿用 ADR-0017「核心层不承担文案」。证据用 `details` 默认折叠，与 doctor 告警全文同一交互；未新增 CSS。
+
+**Consequences**
+- 结论可复核：用户能看出结论凭哪条路径、哪个标志；`unknown` 时也说得清缺什么。
+- `unknown` 会比 M1 多：`winget` 目录 + `self_update_available = true` 这种自相矛盾的机器从「WinGet」变成「不确定」。这是刻意的——冲突时宁可不下结论。
+- 每次进诊断页多一个 mise 进程（~0.37s）；不缓存，避免装完更新后仍显示旧结论。
+- `doctor_method` 入参当前恒为 `None`；等 mise 提供该字段时只认 `/install_method`，界面不用改。
+- M4-03 可直接消费 `kind`：`standalone` + 自更新可用才显示 `mise self-update`，其余按包管理器分派，`unknown` 只给手动说明。
+
+**Alternatives**
+- 给 `MiseInfo` 加 `installEvidence` 字段：一次 doctor 调用就够，但把诊断证据塞进每次启动都读的主模型，`detect_mise` 的契约会变重；拒绝。
+- 用 `winget list --id jdx.mise` / `scoop list` / `brew list` 交叉验证：证据更强，但要起额外进程且要求各自 CLI 在 PATH；本次不做，留待 M4-03。
+- 冲突时按「路径优先」定案（M1 的行为）：会让矛盾的机器得到一个确定但可能错的命令；拒绝。
+- 把证据文案写在 Rust：与 ADR-0017 冲突，且前端无法按来源分组；拒绝（Rust 只陈述观察事实）。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 77 单测（新增 16 项：WinGet Packages/Links、Scoop apps/shims、Homebrew 三个前缀、官方目录 + 自更新、证据不足、路径冲突、路径与自更新冲突、doctor 字段命中/矛盾/不可识别、反斜杠与大小写、三类证据齐全、枚举映射、doctor 字段只认约定名）+ 10 夹具；`cargo test -p mise-core --test live -- --ignored` → 4 项全绿（新增 1 项：真实环境 `kind` 与 `MiseInfo.install_method` 一致，本机输出 `Standalone` + 3 条证据）；`pnpm test:ui` → 56 项全绿（新增 4 项：证据标签、摘要计数、`unknown` 不猜命令、空证据）；`pnpm --filter @mise-ui/desktop build`、`node tools/check-design.mjs` 通过。真机（`--config .mise-ui/tauri.cdp.conf.json`，identifier `dev.miseui.app.verify-m4`，vite 1432 / CDP 9326）：`check-desktop` ok（9 张截图，控制台 0 错误）；一次性脚本断言诊断页证据块默认折叠、展开后 3 条证据分别带真实可执行文件路径与 `self_update_available = true`。全程只读，`E:\workspace\Env\Mise\config\config.toml` sha256 前后一致（`dae38f13…7dcce`）。
+
+---
+
+## ADR-0023 — 项目扫描只读且保守：两个文件、一个优先级、四态差异
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项目请求 vs 当前激活」。ADR-0007 已把项目页限定为只读，ADR-0013 允许复制建议命令，但落地前有四件具体的事没有答案：
+
+1. **从哪个目录开始**：用户在界面里可能输入项目根，也可能输入它的子目录；不向上找就得让用户自己认路，向上找又可能一路扫到盘根。
+2. **两个文件谁是事实**：同一目录下 `mise.toml` 与 `.tool-versions` 可以同时存在且写不同的版本，界面必须只呈现一个结论。
+3. **配置里的值不都是字符串**：`node = "24"` 最常见，但也有 `python = ["3.12", "3.13"]`、`ruby = 3`、`java = { version = "17", postinstall = "..." }`。用正则硬抠会把「读不懂」误报成「没有要求」。
+4. **离线无法判断的情况太多**：`latest` / `lts` 这类别名、`java = "17"` 而本机激活的是 `temurin-17`（发行版前缀）——把它们塞进「已满足 / 有差异 / 未安装」中的任何一个都是在撒谎。
+
+**Decision**
+- **向上查找有上限**：从界面传入的目录（若是文件则取其父目录）向上查找第一个含 `mise.toml` 或 `.tool-versions` 的目录，最多 16 层，找到即停。找不到就返回 `None`，界面说明「没找到」，**不猜项目根**。
+- **优先级：`mise.toml` 优先于 `.tool-versions`**（与 mise 自身的配置优先级一致）。两个文件都列出的工具以 `mise.toml` 为准，`.tool-versions` 只补充未出现的工具；来源文件与优先级都写在界面上。
+- **不引入 TOML 依赖**：只解析 `[tools]` 段里的 `工具 = "版本"`，以及内联表里的 `version = "..."`。其余形式（数组、整数、布尔、没有 `version` 的内联表、点号分段键、`.tool-versions` 一行多版本）**保留原值并标 `unknown` + 原因**，不丢弃、不执行、不求值。宁可说「读不懂」，也不假装读懂了。
+- **四态差异**：`satisfied`（请求的版本就是当前激活的版本）/ `mismatch`（已装但未激活，或激活的是别的版本）/ `missing`（本机没有该工具，或只有配置记录未下载）/ `unknown`（离线无法判断：别名、发行版对不上、值不可解析）。每条差异都带 `reason` 短码与已装版本列表，中文文案在前端。
+- **版本满足判定是「数字段前缀 + 发行版相等」**：`24` 满足 `24.21.0`，`2` 不满足 `24.21.0`（按数字段比较，不做字符串前缀）。同数字核心但发行版不同 → `unknown`，绝不判为已满足（沿用 ADR-0017 的保守规则）。
+- **快照由命令层传入**：`scan_project(path, tools)` 与 `preflight_basket(basket, tools)` 同构，核心层只读这两个配置文件，不调用任何 mise 子命令、不联网、不写文件。结论只对传入的 `mise ls` 快照成立，界面写明「刷新请先重新检测」。
+- **命令只可复制**：`mise use <tool>@<version>` 由核心层生成，界面只提供「复制命令」，并固定说明「复制不等于执行 / 需在项目根目录执行 / 这是项目级写入，不改全局配置」（ADR-0013）。已满足与不可解析的项不出现命令。
+- **路径由用户输入**：v0.1 不引入 `@tauri-apps/plugin-dialog`，保持零新依赖；系统目录选择器留到有需要时再评估。
+
+**Consequences**
+- 两个文件冲突时用户看到的是一个明确结论，而不是两份互相矛盾的列表；代价是想看 `.tool-versions` 里被覆盖的值只能自己打开文件。
+- `unknown` 会成为常态（`latest`、无发行版的 `java`、数组形式的多版本）：这是刻意的诚实，界面必须解释原因，否则会被当成 bug。
+- 手写解析器只覆盖最常见的写法；遇到新写法时是「标 unknown」而不是「解析错误」，升级成本低，但需要补测试而不是放宽规则。
+- 判定依赖传入快照；用户刚在终端装过工具时需要先「重新检测」，这条写在页面上。
+- 零写入意味着这一页不需要新的权限模型，也不需要备份或确认流程。
+
+**Alternatives**
+- 引入 `toml` crate 做完整解析：能读懂更多写法，但仍旧要自己决定「多版本 / 别名 / 发行版」的语义，收益不抵依赖成本；拒绝（也是本次「零新依赖」的一部分）。
+- 只认 `mise.toml`、忽略 `.tool-versions`：老项目会显示「没有配置」，等于告诉用户没有要求；拒绝。
+- 两个文件都列、让用户自己判断：界面出现两套事实，与「看清差异」的目的相反；拒绝。
+- 别名与无发行版请求按字符串相等处理：会把 `latest` 说成「未安装」、把 `17` 说成「已满足」，都是错误结论；拒绝。
+- 核心层自己去跑 `mise ls`：把「只读扫描」变成「每次扫描都调命令」，且界面已有快照；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
+
+---
+
+## ADR-0024 — 推荐组合是数据 + 校验，不是页面里的数组
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M3 要按分类浏览推荐组合。最容易走的错路是把组合写成页面里的 TSX 数组或 Rust 常量：改一个工具就要改代码、无法用数据回归、也无法解释「这个组合为什么有这些项」。同时组合要校验「工具/版本是否存在」，但 `mise ls-remote` 会联网（ADR-0011：网络请求必须由用户显式触发），而分类列表必须能离线打开。
+
+第三个坑是发行版：清单的 spec 由 `preflight::spec` 拼成 `tool@edition-version`（ADR-0016），若组合里只写 `edition` 不写 `version`，拼出来是 `java@temurin-latest`——不是合法目标。
+
+**Decision**
+1. **组合是数据**：`crates/mise-core/src/presets.json`，用 `include_str!` 编译期内嵌；Rust 只提供模型、校验与转换，界面不硬编码任何组合内容。
+2. **模型**：`Preset { id, name, category, summary, items }`；`PresetItem { tool, version?, edition? }`。`version` 缺省表示交给 mise 解析 latest（与 M2-06 首启加入的清单项同义）。
+3. **`edition` 必须伴随 `version`**：校验把它当错误报出来，而不是在执行时才发现命令非法。
+4. **分类是开放集合**：未知分类归入 `other`，不解析失败、不丢数据；筛选条只列 `全部/Web/Java/Python/Rust`，`other` 在「全部」里仍可见。
+5. **校验分两层，且如实说明**：结构/格式校验（重复 id、空组合、空工具名、版本含空白、发行版缺版本、组合内重复项）永远离线执行；**工具存在性**只在调用方提供 registry 快照时校验（`validate(catalog, Some(known))`），否则界面必须说「未校验」。**版本存在性不在 M3-01 校验**，由加入清单后的预检暴露（ADR-0017）。
+6. **组合 → 清单只做转换**：`to_basket_items` 产出 `sources: ["preset:<id>"]`，不做去重与合并；合并规则唯一实现在 M3-04，避免出现第二套判重。
+
+**Consequences**
+- 内置组合的增删改需要发版（v0.1 可接受）；换来可测试与可审计。
+- 「校验」是尽力而为：离线时只保证结构正确，界面文案必须写清边界，不能暗示「已确认可用」。
+- 分类若将来增加（例如 Go、Node），只需改 `presets.json` 与筛选条常量，核心层代码不动。
+- `to_basket_items` 与 M3-04 的合并函数必须保持职责分离，否则清单去重会出现两处实现。
+
+**Alternatives**
+- 组合写成 Rust 常量或 TSX 数组：改数据要动代码、无法数据驱动测试；拒绝。
+- 运行时读安装目录下的外部 JSON：多一条资源与错误路径，v0.1 无收益；拒绝。
+- M3-01 就校验版本存在性：需要 `ls-remote` 联网，违反 ADR-0011 且让分类页依赖网络；拒绝。
+- 允许只写发行版（版本取 latest）：会生成非法 spec，把错误推迟到执行阶段；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 73 单测（新增 12 项组合用例：内置数据合法且 id 唯一、四个计划分类齐全、重复 id、空组合、空工具名、版本含空白（含归一化后合法）、发行版缺版本、重复项与不同发行版不误判、未知工具仅在提供快照时报出、来源与顺序、未知分类归 other、损坏 JSON）+ 10 夹具；`pnpm test:ui` → 59 项（新增 7 项：分类条与 other 可见性、卡片不暗示必须装完、显示标签与执行 spec 的区别、问题码文案、总说明、加入清单三种结果、校验边界措辞）；`pnpm --filter @mise-ui/desktop build` 与 `cargo check`（src-tauri）通过。
+
+---
+
+## ADR-0025 — 项目页：数据源按工具合并且 `mise.toml` 优先，四态里给「不确定」独立出口
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M5-01 要让用户看清「项目要求什么、本机是什么」。实现时撞上三个必须先定的规则，而 PRODUCT.md 当时只写了「扫描并展示差异」：
+
+1. **两份配置谁赢**：仓库里 `mise.toml` 与 `.tool-versions` 常常同时存在（历史迁移的残留），同一工具可能两边都有且版本不同；
+2. **四态还是三态**：`latest` / `lts` 这类别名、以及「请求没写发行版但本机装的是带发行版的同版本」，既不能说「已满足」，也不能说「有差异」——它们是**无法离线定论**；
+3. **给不给命令**：项目页允许复制建议命令（ADR-0013），但如果结论本身不确定，给出 `mise use node@latest` 等于把判断权丢回给用户还伪装成建议。
+
+**Decision**
+1. **按工具合并，不是按文件二选一**：同一工具在两份文件都出现时以 `mise.toml` 为准；只在一份出现的项各自生效（否则只用 `.tool-versions` 的仓库会整份消失）。界面必须标明每项的来源文件，并说明该优先级。
+2. **四态**：`satisfied`（已满足）/ `mismatch`（有差异）/ `missing`（未安装）/ `unknown`（不确定）。判定只依据本机 `mise ls` 快照，离线、不联网、不调 mise 子命令。
+3. **不确定性有独立出口**：`latest`、`lts`、请求未写发行版而同版本本机是带发行版、以及无法解析的形式（数组、内联表、一行多版本）一律 `unknown`，并保留原始写法。
+4. **版本满足用保守比较**：数字段前缀相等且发行版相等才算 `satisfied`；不猜语义版本顺序，不把 `19.4.5 → 19.4.7` 之外的差异算作满足（沿用 ADR-0016 / ADR-0017 的规则）。
+5. **`unknown` 与 `satisfied` 都不给建议命令**：没结论就不给命令，避免把不确定包装成建议。
+
+**Consequences**
+- 用户会看到比预期多的「不确定」。这是刻意的：把别名或发行版差异说成「已满足」才是错。
+- `mise.toml` 优先意味着 `.tool-versions` 里的同工具旧版本会被隐藏；来源文件与优先级必须一直可见，否则用户会以为程序漏读。
+- 项目页不联网，所以 `latest` 永远无法在本机判定是否满足——这是永久的不确定性，不是待修的 bug。
+- 与推荐组合的四态命名（复用/新装/升级/需确认）不同：两者语境不同（本机安装状态 vs 项目请求），刻意不强行统一术语。
+
+**Alternatives**
+- 只读 `mise.toml`、忽略 `.tool-versions`：会漏掉大量只用 asdf 文件的仓库；拒绝。
+- 两份文件都展示、冲突时并列两个结论：用户无法判断该信哪个；拒绝。
+- 把 `latest` 当作「已满足」：谎报，且掩盖了版本漂移；拒绝。
+- 三态（满足/不满足/未安装）：会让别名与发行版差异被迫塞进「不满足」并触发无意义的「去装一下」；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项：只找到 `mise.toml`、只找到 `.tool-versions`、两份共存按工具合并、无配置返回 None、空行与注释、数组/内联表/一行多版本记为 unknown、四态各一例、深度上限）；`pnpm test:ui` → 64 项（新增 12 项：四态文案与汇总、复制说明强调项目级而非全局、已满足与不确定不给命令）；真机（隔离 identifier，vite 1433 / CDP 9327）：夹具项目共 5 项 → 已满足 2、未安装 1、不确定 2，`node` 只出现一行（`mise.toml` 的 24 覆盖 `.tool-versions` 的 22.5.0），可信点击复制后剪贴板为 `mise use gradle@8.10.2`，夹具文件与全局 `config.toml` 的 sha256 前后一致。
+
+---
+
+## ADR-0026 — 交付决策：NSIS 优先、免费签名、操作历史用 SQLite、英文文档进 MVP
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M4-05、M5-03、M5-04 之前一直卡在四个未定项上（ADR 末尾「待决」表里挂了很久）。不定这些，任务无法给出可验证的验收，也无法决定要不要加依赖。产品负责人 2026-12-08 给出方向：包格式「MSI 可以，exe 也行，哪个好用用哪个」、签名「用免费的」、操作历史「用 SQLite」、英文文档「MVP 前补」。
+
+**Decision**
+1. **包格式：NSIS（`.exe`）为 v0.1 默认，MSI 作为可选项后置**。理由：Tauri 2 的 NSIS 目标不需要 WiX 工具链、支持按用户安装（不需要管理员提权）、产物体积更小；MSI 的价值在企业批量分发与组策略，v0.1 没有这个场景。`bundle.targets` 先设 `["nsis"]`，等真有企业诉求再加 `msi`。
+2. **签名：先自签名跑通链路，同时申请 SignPath（开源项目免费）**。必须写清一件事实：**免费的受信任证书不存在**——自签名会让 SmartScreen 继续警告，它只解决「更新包能被验签、能验证回滚」这条工程链路。因此：
+   - M5-03 的验收改为两条：① 自签名下「签名 → 发布 → 更新验签 → 回滚」四步可复现；② 文档明确告知用户首次运行会遇到 SmartScreen 提示，并给出校验方式（哈希/签名指纹）。
+   - SignPath Foundation 申请作为并行事务推进；拿到后只换签名证书，流程不变。
+3. **操作历史：SQLite**（`rusqlite`，`bundled` 特性，避免依赖系统 sqlite）。放弃 JSON 的理由：历史是追加写 + 区间查询（「上周装了什么」「某次失败的原因」），JSON 全量重写在大文件下会退化成 O(n) 且写坏就全丢。表结构最小化：`events(id, at, kind, tool, version, edition, scope, outcome, exit_code, message)`；只记应用自己发起的动作，不记录 mise 的其它使用。
+   - 新增依赖属于「新增依赖」义务：要同时更新 `CONTRIBUTING.md` / `README.md` 的构建说明。
+   - 数据库放应用数据目录（与 `basket.json` 同级），损坏时的语义与 ADR-0012 一致：报错、不静默重建、不阻塞只读页面。
+4. **英文文档进 MVP**：`README.en.md` + `CONTRIBUTING.en.md` 摘要，与 M5-04 Beta 包同批交付；不要求逐篇翻译 STATUS/DECISIONS（它们是维护者文档）。
+
+**Consequences**
+- M5-03 / M5-04 / M4-05 从「阻塞」变为可开工；M4-05 需要先加一个 SQLite 依赖与迁移入口。
+- 自签名意味着 v0.1 的公开下载仍会被 SmartScreen 拦一次；这是已知且被接受的代价，不能在任何文案里暗示「已消除警告」。
+- SQLite 引入后，`basket.json` 与 `ui-state.json` 保持原样不动——不为了统一存储去做无收益的迁移。
+- 只有 NSIS 目标，Linux/macOS 的打包方式留给 M5-02 单独决定（不在本 ADR 范围）。
+
+**Alternatives**
+- MSI 优先：企业友好，但要 WiX、要提权、体积更大；v0.1 无收益，拒绝。
+- 暂不签名：省事，但更新验签链路无法验证，M5-03 会变成「写了代码没验证」；拒绝。
+- 操作历史用 JSON 追加行（JSONL）：实现简单，但查询要全量扫描、并发与损坏处理都要自己写；拒绝。
+- 英文文档推迟到 beta 后：公开项目的第一印象成本高于翻译成本；拒绝。
+
+**Evidence**
+决策来源：产品负责人 2026-12-08 的明确指示（包格式 / 签名 / 存储 / 文档时机四项）。本 ADR 只记录决策与后果，实际实现与验证落在 M4-05 / M5-03 / M5-04 的验收里。
+
+---
+
+## ADR-0027 — shell 集成诊断只解释不修：四态 + 证据链，绝不写 profile
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M4-04 的验收是「`activate` / `shims` / 未激活可解释；不静默改 profile」。落地前有三件事没有答案：
+
+1. **`MiseInfo` 的两个布尔不够用**：`activated` / `shims_on_path` 在 `parse::info` 里缺省为 `false`，把「doctor 没报告这个字段」伪装成「观察到未激活」，于是 `Neither`（真的找不到命令）与 `Unknown`（信息不足）无法区分。
+2. **ShimsOnly 与 Neither 的后果不同**：shims 在 PATH 时 mise 装的工具通常能用（由 shims 转发）；两者都没有时命令直接找不到。原界面只显示「Shims 模式 / 未激活」，没解释这意味着什么。
+3. **写 profile 的边界**：`mise activate` 的输出要落到 `.bashrc` / `.zshrc` / `config.fish` / `Microsoft.PowerShell_profile.ps1`，位置随 shell 与平台变化，写错会污染用户环境，且仓库硬约束禁止静默修改用户配置。
+
+同时确认：`doctor --json` 的 `paths` 是完整 PATH 快照，`dirs.shims` 给出 shims 目录，两者可以互相核对，不需要起额外进程（ADR-0022 的「不查包管理器」同理）。
+
+**Decision**
+1. 新增 `crates/mise-core/src/shell_integration.rs`：`ShellFacts { shell_name, activated: Option<bool>, shims_on_path: Option<bool>, shims_dir, paths }` → `ShellIntegrationReport { shell, mode, evidence }`。纯函数 `detect` 可完全离线单测，`detect_from_doctor` 只读 doctor JSON；`activated` / `shims_on_path` **缺失必须是 `None`**，不用 `false` 冒充观察值。
+2. **四态判定顺序固定**：`activated = true` → `Activated`；`false` + shims 在 PATH → `ShimsOnly`；`false` + shims 不在 PATH → `Neither`；其余（`activated` 缺失、shims 状态无法确定、两者矛盾）→ `Unknown`。
+3. **证据四类**（`ShellEvidenceKind`）：`Activated` / `ShimsOnPath` / `ShimsPath` / `ShellName`。不复用 `install_method::Evidence`：那套 `kind`（`path` / `doctor` / `selfUpdate`）是安装方式语义，硬套会让 `activated` 落进 `doctor`，界面无法按来源分组。结构仍是「来源 + 观察值」（ADR-0022 的写法）。
+4. **`shims_on_path` 与 `paths` 互相核对**：字段与 PATH 快照矛盾时给 `Unknown` 并写明冲突；字段缺失但 `paths` 命中 shims 目录时按「在 PATH」处理（观察到的证据优先于缺失字段）。冲突只影响依赖 shims 的结论——`Activated` 由 `activated` 独立支撑，不因 shims 矛盾降级。
+5. **只解释不修**：不调用 `mise activate`，不写任何 profile，不提供「帮我改」按钮。手动修复说明是纯文本（目标 profile + 追加命令），由用户自己确认后执行；文案放 `viewModel.ts`（ADR-0017 的文案分层）。
+6. 命令层新增 `detect_shell_integration`（读一次 `mise doctor --json`，只读、不联网），不改 `MiseInfo` 契约：结论会随重新检测变化，独立命令让界面只刷这一块。
+7. 界面在诊断页用 `details` 折叠证据与修复说明，复用 `card` / `kv` / `pill` / `mono` / `notes` / `warning-details` / `actions`，**未新增 CSS**。
+
+**Consequences**
+- 「没观察到」不再显示成「未激活」；`Unknown` 会比 M1 多，这是刻意的——缺字段时不猜。
+- 进诊断页多一个 doctor 进程（与 M4-01 同级，本机约 0.4s）；不缓存，避免改完 profile 还看旧结论。
+- 应用不验证 profile 是否改对，只能「重新读取状态」；这符合「不静默改配置」的边界，代价是多一步手工。
+- **`doctor.activated` 反映的是运行 mise 的那个进程环境**：本机经 pnpm（mise 的 shim）启动应用时，环境里带 `__MISE_DIFF`，doctor 报 `activated = true`；直接运行同一个 exe 则报 `false`（`shims_on_path` 两种情况下都是 `true`）。两种观察都真实，所以界面写明「结论来自 mise doctor 对本应用进程环境的观察，你自己的终端可能不同」；判断用户终端是否激活仍需用户自己核对。
+- `ShellMode` 与证据都是可序列化的字符串枚举，M4-05 的操作历史可直接记录。
+
+**Alternatives**
+- 复用 `install_method::Evidence` / `EvidenceKind`：语义不合，界面无法分组；拒绝。
+- 只用 `MiseInfo.activated`，`false` 就说「未激活」：区分不了 `ShimsOnly` 与 `Neither`，而后者才是真的坏；拒绝。
+- 提供「一键写入 profile」：违反硬约束（静默改用户配置），且无法确认 shell、无法回滚；拒绝。
+- 用 `where node` / `mise which` 验证命令能否解析：会起额外进程，且只反映当前进程的 PATH；本次不做。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 125 单测（新增 15 项 `shell_integration`：activated 优先、shims-only、两者都无、shell 字段缺失、`(unknown)`、activated 字段缺失、shims 字段缺失、字段缺失但 paths 命中、Windows 反斜杠/大小写/尾斜杠、字段与 paths 矛盾、矛盾不影响 activated、四类证据齐全、枚举文案、doctor JSON 形状、空 paths）+ 10 夹具；`pnpm test:ui` → 82 项全绿（新增 7 项 shell 文案）；`pnpm --filter @mise-ui/desktop build`、`cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`、`node tools/check-design.mjs`、`node tools/check-docs.mjs` 通过。
+
+<<<<<<< HEAD
+真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m4shell`，vite 1432 / CDP 9326，深色）用两种启动方式覆盖了两态：
+- 经 `pnpm exec tauri dev`（pnpm 是 mise 的 shim，环境里带 `__MISE_DIFF`）→ doctor `activated = true`、`shims_on_path = true`、shell `(unknown)` → `activated`；`check-desktop` ok（10 图）；一次性脚本断言证据块默认折叠、展开后 4 条（activate / shims 字段 / paths 第 42 项 / shell 名）、修复段为「已生效，无需修改 shell profile」且 0 条命令、0 个可点击入口。
+- 直接运行同一份 `target\debug\mise-ui.exe`（bash 环境无 `__MISE_DIFF`）→ `activated = false`、`shims_on_path = true` → `shimsOnly`；`check-desktop` ok（9 图）；脚本断言 4 条证据、修复段给出 `Microsoft.PowerShell_profile.ps1` 的 `mise activate pwsh` 文本、0 个可点击入口。
+两次 `E:\workspace\Env\Mise\config\config.toml` 的 sha256 前后一致（`dae38f13…7dcce`），全程只读。
+
+## ADR-0028 — 桌面壳硬化：CSP 最小可用策略、原生焦点陷阱、窄窗口断点
+=======
+
+## ADR-0029 — mise 自身的安装/更新：先探测再给命令，执行前后都重新检测
+>>>>>>> feat/m4-lifecycle2
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+<<<<<<< HEAD
+`docs/STATUS.md` 的跨切面缺口里挂着三条（CSP 为 `null`、抽屉没有焦点陷阱、`body` 最小宽度 960px）。它们不属于任何里程碑，但都会在其他功能之前变成返工成本：CSP 一旦在引入外部资源后才补，就会被迫放宽；焦点与窄窗口越晚做，要改的组件越多。三件事的具体约束：
+
+1. **CSP**：应用只用 Tauri IPC（`withGlobalTauri: false`），不加载远程脚本/样式/字体，图片只有本地与 `data:`。真正的未知只有一处——Tauri v2 的 IPC 在 WebView2 上到底走什么 URL。凭记忆写 `connect-src` 会把 IPC 悄悄降级到 `postMessage` 回退路径（只打一条 console.warn，不会让断言变红）。
+2. **焦点**：三个浮层（清单抽屉、工具详情、首启引导）只有 Escape 与点击遮罩关闭；`aria` 只到 `role="dialog"` + `aria-modal`。Tab 可以把焦点走到背景，读屏也没有可读描述。
+3. **窄窗口**：`body { min-width: 960px }` + 窗口 `minWidth: 1024`，用户在 900 宽的窗口里只会看到横向裁切。
+
+**Decision**
+
+### 1. CSP（写入 `apps/desktop/src-tauri/tauri.conf.json` 的 `app.security.csp`）
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+```
+
+逐条理由：
+
+| 指令 | 取值 | 为什么 |
+| --- | --- | --- |
+| `default-src` | `'self'` | 兜底。所有资源（脚本、样式、字体、图片）都来自打包产物里的相对路径。 |
+| `script-src` | `'self'` | 只有 `/assets/index-*.js` 一个外链模块。`dist/index.html` 里那段「首帧前写 `data-theme`」的内联脚本由 Tauri 在**构建期**算 sha256 并追加到这条指令（`tauri-codegen` 的 `inject_script_hashes`），所以不需要 `'unsafe-inline'`。 |
+| `style-src` | `'self'` | 只有 `/assets/index-*.css` 一个外链样式；不注入 `<style>`，样式表里也没有 `url()` 外链。 |
+| `style-src-attr` | `'unsafe-inline'` | **唯一放宽项**：批量安装进度条用 React 内联 `style` 写宽度百分比（`BatchPanelView.tsx` 的 `<span style={{ width }}>`）。放在 `style-src-attr` 而不是 `style-src`，是为了只放开「元素上的样式属性」，仍然禁止注入 `<style>` 块与远程样式表；样式注入不构成脚本执行面。 |
+| `img-src` | `'self' data:` | favicon 与图标走同源；`data:` 留给后续可能的占位图/内联图标。 |
+| `font-src` | `'self'` | 只用系统字体栈，没有 `@font-face`；留着是为了将来放本地字体时不至于连 `default-src` 一起放宽。 |
+| `connect-src` | `ipc: http://ipc.localhost` | **实测得出**，不是记忆：Tauri 的 `convertFileSrc(cmd, 'ipc')` 在 Windows 上返回 `http://ipc.localhost/<cmd>`（`tauri-2.13.0/scripts/core.js` 里 `osName === 'windows' ? ${protocolScheme}://${protocol}... `），其余平台是 `ipc://localhost`；`ipc:` 覆盖后者。缺这条不会报错，只会让 IPC 静默回退到 `postMessage`，所以必须显式写。 |
+| `object-src` | `'none'` | 应用里没有任何 `<object>`/`<embed>`；关掉历史插件面。 |
+| `base-uri` | `'self'` | 防止注入的 `<base>` 改掉相对路径解析目标。 |
+| `form-action` | `'none'` | 没有表单提交（搜索框在本地过滤，不发请求）。 |
+| `frame-ancestors` | `'none'` | 桌面窗口不该被嵌入；配合 `aria-modal` 之外的「不可被第三方内嵌」保障。 |
+
+- `dangerousDisableAssetCspModification` 保持默认（`false`）：一旦设为 `true`，内联脚本的 sha256 不会再被注入，`script-src 'self'` 会立刻打掉主题脚本，首帧会闪白/闪黑。这条「不要改成 true」是 ADR 的一部分，不是建议。
+- 不引入 `remoteIp`/`devUrl` 相关例外：dev 模式（`devUrl`）由 Vite 提供页面，Tauri 不注入 CSP，因此**CSP 只在打包产物上生效**，验证必须走 `tauri build --no-bundle` + 运行 exe，不能拿 `tauri dev` 的结论冒充。
+
+### 2. 焦点陷阱与 aria（`apps/desktop/src/focus.ts`，零依赖）
+
+- **不引入 `focus-trap-react`**：需要的行为只有三件（移入、循环、还原），用原生 `<dialog>` 会改结构，用依赖会为一屏加一个包。
+- **`useDialogFocus(panelRef, { active, onEscape, resetKey })`**：
+  - 打开时记录 `document.activeElement`，把焦点放到面板本身（面板 `tabIndex={-1}`）——先让读屏播报标题，而不是直接落在「统一安装」这种有副作用的按钮上；
+  - `keydown` 捕获阶段处理 `Tab`/`Shift+Tab`：焦点在最后一个可聚焦元素上继续 Tab → 回到第一个；不在面板内 → 拉回第一个；
+  - `Escape` 由该 hook 统一分发到各组件的 `onClose`（工具详情此前没有 Escape，本次补齐；App 里原来为清单抽屉单独挂的 window 监听已删除，避免双份语义）；
+  - 关闭时移除 inert 并把焦点还原到触发按钮（触发按钮已被卸载时跳过）。
+- **背景不可聚焦用 `inert`，不用 `aria-hidden`**：`inert` 同时阻止指针、Tab 与可访问性树，`aria-hidden` 只隐藏读屏但仍可 Tab 进去，还需要额外兜代码。实现上把「面板祖先链之外的同级节点」逐个标记 inert——这样嵌在 `.card` 里的工具详情不会把自己的容器冻住（如果只写 `.main` 一个祖先，抽屉会跟着一起失效）。
+- **aria 补齐**：三个面板都有 `aria-labelledby` 指向面板标题、`aria-describedby` 指向副标题/导语（新增 `basketSub` / `batchSub` / `toolSub` / `onbLead`），关闭按钮全部有 `aria-label`（「关闭安装清单」「关闭工具详情」「关闭引导」）。首启换步骤时 `resetKey` 变化会把焦点放回面板，读屏会重播新标题。
+- **不动 CDP 钩子**：`data-basket-*`、`data-onb-*`、`data-install-panel`、`data-batch-panel` 与 `.btn` / `.drawer` / `.overlay` 类名一个都没改；`inert` 只加在背景节点上，且程序化 `.click()` 不受影响（`check-desktop.mjs` 全程用可信/程序化点击，实测未变红）。
+
+### 3. 窄窗口
+
+- 去掉 `body { min-width: 960px }`；窗口 `minWidth` 1024 → **900**、`minHeight` 680 → **640**（不改这两个数，用户根本拖不到 900）。
+- 断点只加在已有的两个媒体查询里（`styles.css`，页面骨架层，符合「页面级样式只允许在 `styles.css` 的骨架部分」）：
+  - `≤1100px`：侧栏 200px、统计卡 2 列、键值表 1 列（原有）；
+  - `≤900px`：侧栏 176px；顶栏 `height: auto` + 换行（阶段标记、清单、重新检测不再互相挤压）；页面头改为纵向；内容区左右内边距收到 `--space-4`；`.card-head` 允许换行且其中的 `.search`/`.input` 占满一行。
+- **表格不挤压**：`.table-wrap` 已有 `overflow-x: auto`，`.tools-table` 的 `min-width: 880px` 保持不变——窄窗口下横向滚动，而不是把 7 列压成不可读。
+- 全部用现有令牌（`--space-*`、`--topbar-height`），没有新增颜色/字号；没有新增 CSS 文件，故不需要新组件类。
+
+**Consequences**
+- CSP 是「白名单已经关到最小」的状态：往后要加远程资源（字体、图片、更新检查的端点）必须先改 ADR 再改配置，不能顺手加 `https:`。`connect-src` 只有 IPC，若将来前端直接 `fetch` 远端（现在没有，全部走 Rust 命令）会立刻被拦——这是期望的行为。
+- IPC 一旦真有 CSP 违规会**静默降级**成 `postMessage`（只 warn），所以验证不能只看「有没有红色错误」，还要确认没有那条 warn；这一点写进 `docs/notes/shell-hardening.md`。
+- `style-src-attr 'unsafe-inline'` 是唯一的放宽，且只覆盖元素样式属性；如果以后要去掉，得先把进度条宽度改成 CSS 变量+`<progress>`，属于可选优化，不影响安全基线。
+- 焦点陷阱按「面板祖先链之外全部 inert」实现，代价是打开浮层期间背景的 hover 样式也不响应（预期行为）；列表页的滚动条仍可滚（inert 不锁滚动），这属于后续 enhancment，不在本次范围。
+- 窄窗口下侧栏最窄 176px，`nav-item` 文字仍为 13px；再窄（<900）不在支持范围，由窗口 `minWidth` 兜住。
+
+**Alternatives**
+- CSP 里直接写 `connect-src 'self' ipc: http://ipc.localhost https:`：省事，但等于放开了任意 HTTPS 外联；拒绝。
+- `script-src 'self' 'unsafe-inline'`：会同时放过注入的内联脚本，而 Tauri 已经能在构建期给内联脚本算 hash；拒绝。
+- `style-src 'self' 'unsafe-inline'`（而不是 `style-src-attr`）：范围更大，且没必要；拒绝。
+- 用 `focus-trap-react` / Radix Dialog：一行搞定，但为一个浮层引入依赖，且要重写现有结构；拒绝（与 ADR-0021「零新依赖」一致）。
+- 用 `aria-hidden` 代替 `inert`：读屏能隐藏但 Tab 仍可进入背景，需要再写一套兜底；拒绝。
+- 把浮层 portal 到 `document.body` 再 inert 整个 `.app`：更"标准"，但会改变现有 DOM 层级（`check-desktop` 的 `.content` 读取、CSS 层叠都要复验）；本次用「祖先链之外 inert」达到同样效果，改动面最小。
+- 窄窗口下把侧栏收成图标条：需要新增图标资产与 tooltip，超出本次范围；先收窄，图标化留给托盘/导航改版。
+
+**Evidence**
+
+## ADR-0030 — 操作历史：SQLite 单库、损坏不重建、导出 Markdown
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+ADR-0026 已决定操作历史用 SQLite（`rusqlite` + `bundled`），但没有定表结构、损坏语义、时间格式，以及「导出」到底导出什么。M4-05 落地时这四项必须写死，否则「历史」会变成第二个无法解释的存储：损坏后静默重建、导出 sqlite 文件给用户、时间格式各写一套。
+
+**Decision**
+1. **位置与所有权**：库文件 `<app_data_dir>/history.sqlite3`，与 `basket.json` / `ui-state.json` 同级；路径由命令层从 Tauri `app_data_dir()` 取得后传给核心层，核心层不猜目录。
+2. **表结构（schema_version = 1）**：
+   ```sql
+   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+   CREATE TABLE events (
+     id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL,
+     tool TEXT, version TEXT, edition TEXT, scope TEXT,
+     outcome TEXT, exit_code INTEGER, message TEXT
+   );
+   ```
+   `meta.schema_version` 记录版本。版本不符或表结构读不出来时**直接报错**；迁移入口留空但存在版本判断，将来升版必须显式写迁移，不允许「顺手 `CREATE TABLE IF NOT EXISTS` 一把」。
+3. **写什么、谁写**：只记录**应用自己发起**的动作，不读取/导入 mise 的其它使用，不联网、不上报。写入点在命令层（`apps/desktop/src-tauri/src/lib.rs`）而不是核心层，避免核心层依赖 Tauri 事件：
+   - `install_item` 返回后写一条 `kind = install`；
+   - 批量执行中每个 `install://batch` 的 `finished` 事件写一条 `kind = batch`。
+   `outcome` 与 `InstallStatus` 同值（`succeeded` / `failed` / `cancelled`），取消不记为失败（ADR-0019）；失败时 `message` 只留一行原因（stderr 首条非空行，最多 300 字符），成功与取消留空。历史写入失败**不影响**安装结果。
+4. **损坏语义（沿用 ADR-0012）**：打开时先做**只读探查**（`PRAGMA schema_version`），再做建表；非 sqlite 文件在第一步就失败，因此不会被 `CREATE TABLE` 改写。任何打不开、版本不符、缺表缺列都返回 `Error::History` 并保留原文件；界面显示「历史不可用」与原因，停用清空/导出，**不提供「重置数据库」按钮**。
+5. **时间**：不引入 `chrono` / `time`，用 `std::time::SystemTime` + 自写的 `civil_from_days` 生成 `YYYY-MM-DDTHH:MM:SSZ`。取舍是「只格式化、不解析、不转换时区」：历史只需要一种稳定格式，界面统一标注 UTC；将来若需要本地时区或区间查询再换库，届时写 ADR 并迁移 `at` 之外不改表。
+6. **导出 Markdown，不导出 sqlite 文件**：
+   - 用户能直接读、能贴进 issue，不需要 sqlite 客户端；
+   - sqlite 文件是二进制，且删除过的行可能残留在空闲页里，导出「当前记录」的人可读文本更符合「我要提交复现信息」的用途；
+   - 导出固定落在 `<app_data_dir>/history-export.md`，不弹系统对话框、不引入 dialog 插件；
+   - 内容含本机工具名与版本，界面在导出前固定提示「会包含本机工具名与路径，请自行检查」。
+7. **界面只显示最近 20 条**，总条数单独展示；更早的记录通过导出查看。没有自动清理/保留期，清空是用户显式动作且需二次确认。
+
+**Consequences**
+- 新增依赖（`rusqlite` bundled）意味着构建机需要 C 编译器，已在 `README.md` / `CONTRIBUTING.md` 写明；CI 的 windows runner 自带 MSVC。
+- 历史是「摘要」不是「日志」：只有一行失败原因，没有完整输出；完整输出仍以当次界面与批量日志为准。
+- 库损坏时用户只能备份后自行删除再重启生成，界面不代劳；这是与清单草稿一致的可解释性取舍。
+- 早于 M4-03 的更新动作不会出现在历史里（当前只有两个写入点）；M4-03 落地时补第三个写入点。
+- 导出文件与数据库都在应用数据目录，测试/卸载脚本需要一并清理（`dev.miseui.app.*` 目录）。
+
+**Alternatives**
+- 导出 sqlite 文件（或附带 `.sqlite3`）：用户打不开、含空闲页残留、体积大；拒绝。
+- 损坏时删库重建：一次坏文件就丢掉全部历史，且掩盖 bug；拒绝（ADR-0012 已为草稿否过同一选项）。
+- 引入 `chrono`：只需要一种固定格式，多一个依赖与一次缓存失效；拒绝。
+- 在核心层直接推 Tauri 事件/写库：会让核心依赖宿主框架，测试也得起 Tauri；拒绝。
+- 记录 mise 的全部使用（读 shell history / 日志）：超出「应用自己发起的动作」，且涉及隐私与解析成本；拒绝。
+
+**Evidence**
+
+## ADR-0031 — 首启的组合入口是并行次要路径：内置数据、只写清单、失败即隐藏
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M3-05 要在首启「挑选」步加「或者从推荐组合开始」。落地前有三个具体问题：
+
+1. **组合入口会不会变成新的「必经步骤」**：M0 已签收「首启不强制、可只装一个」，ADR-0003 也把预设放在工具之后。若把组合列表放在挑选之上、或让「挑选」必须经过组合，等于推翻两条已接受决策。
+2. **未装 mise 时能不能用**：组合是内嵌在 `mise-core` 的 `presets.json`（ADR-0024），`list_presets` 不依赖本机 mise；但 M2-06 的「挑选」步只在已装 mise 的「检测」分支里可达，未装用户根本走不到组合。
+3. **失败怎么收场**：`list_presets` 若失败，组合区块不能把首启卡住——首启的核心仍然是挑单个工具。
+
+**Decision**
+- **入口位置**：放在挑选页主列表（registry）**之后**，用一句 muted 引导加最多 3 个组合按钮（`带入「前端 Web」（2 项）`）。registry 与组合互不依赖，任何一侧失败都不影响另一侧；不用组合也能直接「下一步」或「稍后再说」。
+- **未装 mise 也有入口**：检测步骤在未装状态加一个次要按钮「先看看内置组合」，直接进入挑选页。挑选页的 registry 会如实报错（`mise was not found on PATH`），组合区块照常可用——因为它是内置数据。检测页固定说明「内置组合不依赖 mise：可以先看、先加入清单，真正安装仍需要本机有 mise」。
+- **只写清单，不安装**：带入复用 M3-04 的 `addItemsToBasket`（一次归并、一次写盘），来源记 `preset:<id>` + `onboarding`；已在清单里的项跳过。带入后切到「完成」页，显示「已从「X」带入 N 项；组合只是起点，还要你在安装清单里确认安装」。**不触发预检、不打开确认面板、不执行安装**。
+- **文案边界**：入口与完成页都不得出现「建议安装 / 必须 / 完成度」；按钮只说「带入 N 项」，不说「安装」。
+- **失败隐藏**：`list_presets` 失败时区块整体不渲染，只留一句「推荐组合暂时读不出来；不影响挑单个工具。」；非桌面壳（浏览器预览）直接隐藏，不给假数据。
+
+**Consequences**
+- 首启有三条等价出口：挑单个工具、带入组合、直接跳过；组合不是门槛，也不会让「只看过组合」被记成装好了。
+- 未装 mise 的用户能先看清可装什么、先攒清单，但安装仍然要求 mise 存在；界面不假装可以安装。
+- 带入项的版本/发行版来自组合数据，之后仍可在清单与工具详情里改；组合数据本身不回写。
+- 组合读取失败时用户看不到组合，但不会因此无法完成首启；代价是「为什么没有组合」只能靠那句说明。
+
+**Alternatives**
+- 把组合放到挑选页顶部、registry 折叠：等于把预设提到工具之前，违反 ADR-0003；拒绝。
+- 新增独立的「组合」步骤：首启变四步，且暗示必须看组合；拒绝。
+- 未装 mise 时隐藏组合入口：与「组合是内置数据」矛盾，也浪费了唯一不依赖 mise 的路径；拒绝。
+- 带入后自动打开安装清单或自动预检：越权且与 ADR-0017/0020 的「计划先行、用户确认」冲突；拒绝。
+- 组合失败时回退到硬编码列表：会出现两套事实；拒绝。
+
+**Evidence**
+2026-12-08：`pnpm test:ui` → 84 项全绿（新增 5 项：首启组合上限与顺序、按钮文案、入口说明、失败说明、完成页带入文案）；`pnpm --filter @mise-ui/desktop build` 通过；`node tools/check-design.mjs` / `node tools/check-docs.mjs` 通过；`cargo test -p mise-core` → 110 单测 + 10 夹具全绿（核心无改动）。
+真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m3onb`，vite 1438，CDP 9335）：
+- 已装 mise：挑选步列出 3 个组合（`前端 Web（2 项）`、`Web 运行时（2 项）`、`Java 后端（3 项）`）；点「带入「前端 Web」」→ 完成页「已从「前端 Web」带入 2 项…」、清单 `0 → 2`，`invoke` 记录里没有任何 `install_item` / `plan_install` / `plan_batch` / `start_batch` / `preflight_basket`，也没有确认面板；
+- 未装 mise（清空 PATH 后直接运行同一 `mise-ui.exe`）：检测步显示 `missing` 与「先看看内置组合」，点击后挑选页报 `mise was not found on PATH`，组合区块仍可读、仍能带入 2 项且不触发安装；
+
+## ADR-0032 — 应用自身更新：公钥入库、检查/下载/安装三分离、端点强制 HTTPS
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M5-03 要给 mise-ui 自己加更新能力。它和「用 mise 更新工具」是两条完全不同的链路：工具更新由 mise 负责，应用更新由 Tauri 的 updater 负责，后者的信任根是一对 minisign 密钥。定这条链路时要回答四个问题：公钥放哪、私钥放哪、什么时候检查、下载与安装是否一步。
+
+**Decision**
+1. **公钥进仓库，私钥永不入库**：`tauri.conf.json` 的 `plugins.updater.pubkey` 就是公钥（公开信息，随仓库分发）；私钥由 `tauri signer generate` 生成在 `.mise-ui/`（gitignored），发布时通过 `TAURI_SIGNING_PRIVATE_KEY` 环境变量传入。CI 里放 Secrets。**丢失私钥等于再也发不出可被旧版本接受的更新**，这是该机制不可逆的代价。
+2. **三段分离：检查 → 下载 → 安装**。启动时不检查、不轮询；`check()` 只在用户点击时调用。`download()` 内部完成签名校验，因此"下载完成"就等于"这个包可以用"；`install()` 单独一步，由用户再确认一次。写成一个 `downloadAndInstall` 会少一次确认，也会让"验签失败"和"装上去了但不对"混在同一个按钮里。
+3. **端点强制 HTTPS**：插件本身会拒绝 `http://` 端点（实测报 `The configured updater endpoint must use a secure protocol like https`）。本地端到端验证需要 `dangerousInsecureTransportProtocol: true`，该开关**只允许出现在 `.mise-ui/` 的测试覆盖配置里**，不得进入 `tauri.conf.json`。
+4. **版本号是发布契约**：安装包文件名、`latest.json` 的 `version`、payload 内嵌的版本三者必须一致。实测中把"签名属于 0.1.0、端点声称 0.2.0"的载荷喂给更新器时，它**拒绝并原样报错**（`The update was signed for version 0.1.0 but the update endpoint announced version 0.2.0`）——这是防篡改检查在工作，不是 bug。
+
+**Consequences**
+- 用户永远会在"检查""下载""安装"三个节点各做一次决定，不会有后台流量与静默替换。
+- 发布流程多两个不可省的动作：私钥注入、`latest.json` 生成与上传。前者丢失即断链，后者缺失即更新器 404。
+- 本地验证无法覆盖真实端点：draft release 的资产需要鉴权，更新器取不到，所以 GitHub 端点的验证必须等到正式发布之后。
+- 端点一旦指向 `releases/latest/download/latest.json`，**草稿发布不会生效**，这也是"草稿发布不改变用户行为"的天然保证。
+
+**Alternatives**
+- 启动时自动检查更新：一次网络请求换不来什么，却会让离线用户看到失败提示；拒绝。
+- `downloadAndInstall` 一步到位：少一次确认、错误归因困难；拒绝。
+- 把私钥提交进仓库（哪怕加密）：仓库一旦公开就等于泄露；拒绝。
+- 只验证"能下载"，不验证签名绑定版本：会漏掉最关键的一类攻击（用旧签名配新版本号）；实测证明插件会挡住，验收里要保留这个反向用例。
+
+**Evidence**
+2026-12-08 本机端到端（本地 HTTPS-less 测试端点 + 覆盖配置，`dangerousInsecureTransportProtocol` 仅测试用）：
+```text
+0.1.0 应用 → 点「检查更新」→ available，显示 0.2.0 与说明
+→ 点「下载」→ 载荷签名为 0.1.0 但端点称 0.2.0 → downloaded=失败
+   报错原文：The update was signed for version 0.1.0 but the update endpoint announced version 0.2.0
+→ 换成真正的 0.2.0 载荷（配置覆盖 version 构建，不动仓库版本）→ 点「下载」→ downloaded
+   界面：0.2.0 已下载并通过签名校验；装不装由你决定。
+```
+**未验证**：`install()` 实际替换、失败回滚、GitHub 真实端点（draft 不可读）。三者都需要一次正式发布，已写进 `docs/RELEASE-NOTES-0.1.0.md` 的发布前清单。
+顺带修掉一个真 bug：状态标签原来是三元链，新增 `downloaded` 后徽标显示「未检查」；已收敛为 `APP_UPDATE_LABEL` 映射并加测试锁住「每个阶段都有独立标签」。
+
+---
+
 ## 待决（尚未接受）
 
 | 议题 | 选项 | 推荐 |
 | --- | --- | --- |
 | 产品/仓库名 | `mise-ui` / 其他 | 先查 GitHub 与商标，再定；代码内部暂用 `mise-ui` |
-| Windows 安装包 | MSI / NSIS | MSI 适合企业，NSIS 更轻；M5 前用真机验证 |
-| 代码签名 | 购买证书 / 暂不签名 | 公开 beta 前购买，避免 SmartScreen 阻断；预算需确认 |
-| 清单草稿持久化 | 不持久 / 本地 JSON / SQLite | 先本地 JSON；操作历史再考虑 SQLite |
-| 英文文档 | 暂缓 / 同步 | MVP 前补英文 README 与 CONTRIBUTING 摘要 |
+| 更新通道分级 | 只 stable / stable+beta 双通道 | v0.1.1 前定；双通道要两套 endpoint 与两套 latest.json |
+
+包格式、代码签名方案、操作历史存储、英文文档时机已在 **ADR-0026** 决定，不再挂在这里。
+=======
+M4-02（安装引导）与 M4-03（按方式更新）要解决的是「怎么把 mise 装上、怎么把它升上去」。ADR-0006 定了分派表，ADR-0022 给了 `kind` 证据链，但落地前有四件事没有答案：
+
+1. **命令可能根本跑不通**：分派表写着 `winget upgrade --id jdx.mise -e`，可 `winget` 未必在 PATH（精简系统、非交互环境、PATH 被裁剪）。给一条跑不通的命令比不给更糟：用户会以为是产品坏了。
+2. **`unknown` 怎么办**：ADR-0006 说「只给手动说明」，但没说界面长什么样，也没说会不会顺手给一条「猜的」命令。
+3. **安装完成 ≠ 装好了**：WinGet 装完会把 `Links` 目录写进**用户 PATH 注册表**，当前进程的环境变量不会刷新。`detect_mise()` 很可能仍然返回 `MiseNotFound`。把它显示成「安装失败」是撒谎，显示成「安装成功」同样是撒谎。
+4. **调试覆盖变量会误导**：`MISE_UI_MISE_BIN` 生效时检测根本不看 PATH，安装/更新完成后本进程依然可能显示「未检测到」。文案必须解释，否则会被当成 bug。
+
+**Decision**
+1. **先探测，再给命令**：新增 `lifecycle::Probe`（`mise` / `winget` / `scoop` / `brew` 在 PATH 的绝对路径）。计划里的 `available` 由探测结果决定；探测不到就降级为 `strategy = manual`，`display = ""`（**空就是不给命令**），`blocked_reason` 写明原因，`manual_note` 指向官方文档。界面只给「复制命令」与文档链接，**不给执行按钮**。
+2. **分派表严格按 ADR-0006**：`standalone` + `self_update_available` → `mise self-update`；`winget` → `winget upgrade --id jdx.mise -e`；`scoop` → `scoop update mise`；`homebrew` → `brew upgrade mise`；`unknown`（以及 `standalone` 但不可自更新）→ 手动说明，**没有命令**。参数一律数组，不拼 shell。
+3. **计划必须说清四件事**：会改什么（`effects`：只动 mise，不动用户工具，不写 `config.toml`）、命令（`args` + `display`）、是否需要提权（`elevation` = `none` / `maybe` / `unknown` + 说明）、怎么回滚（`rollback`，并写明包管理器不一定能装回旧版本）。另附 `risks`（失败原因）与 `doc_url`。
+4. **执行前重新探测、执行后重新检测**：`execute` 不信任计划里的路径，按程序名重新解析；解析不到直接 `InvalidArgument` 并声明「没有执行任何命令」。执行用 `stream::Runner` + `run_streaming`（复用 `taskkill /T /F` 进程树终止），可取消；取消不算失败（沿用 ADR-0019）。执行后重跑 `detect_mise()`，把 `version_before` / `version_after` / `detected` 交给界面：安装后仍检测不到就如实写「仍检测不到 mise，PATH 变更要重启应用或新开终端」。
+5. **命令层不接受前端传来的命令**：`execute_lifecycle(action, platform, confirmed)` 在命令层**重新出计划**再执行，界面拿到的命令与实际执行的命令不可能分叉；`confirmed = false` 由核心层拒绝（ADR-0018 的同一原则）。
+6. **安装入口只在「检测不到 mise」时出现**：首启「检测」步骤与缺失态卡片里才有；已装 mise 时诊断页只有更新卡片，没有安装按钮（ADR-0020 的同一原则）。
+7. **不执行远程脚本**：Linux 的 `curl https://mise.run | sh` 只作为可复制的手动说明；macOS 同理（本版本只在 Windows 提供一键安装，且未在 macOS 验证）。`winget install --id jdx.mise -e` 是唯一会真正执行的安装命令。
+8. **调试变量显式提示**：`debug_override = true` 时计划里多一条风险说明（`MISE_UI_MISE_BIN` 生效，检测不看 PATH），界面单独展示。
+9. **按需探测**：计划生成与探测都由用户点击触发，不在页面加载或启动时运行；现有 `mise outdated` 只读检查保持不动。
+
+**Consequences**
+- 用户不会拿到一条本机跑不通的更新命令；代价是 `unknown` 与「包管理器不在 PATH」两种情况下界面上没有可点的执行按钮，只有文档链接。
+- 安装成功后界面可能仍显示「未检测到 mise」，这是 PATH 的真实行为，文案已解释；用户需要重启应用或新开终端。
+- 执行路径需要起第二个进程（包管理器），本机验证只能做到「计划 + 探测失败分支」；真机不执行 `self-update` / `winget upgrade`，见 `docs/notes/m4-lifecycle2.md`。
+- `#[tauri::command(async)]` 让执行走线程池，`cancel_lifecycle` 才能在执行期间被处理（同步命令会占住主线程，取消永远排在后面）。
+- 更新只动 mise 自身：工具升级仍在安装清单里走预检 + 计划，两条路径不会互相覆盖。
+
+**Alternatives**
+- 只按 `kind` 给命令、不做探测：实现最短，但会在没有 `winget` 的机器上给出一条必然失败的命令；拒绝。
+- 探测失败时仍然展示命令、只把按钮置灰：用户会复制去跑，等于把「跑不通」外包给用户；拒绝（空字符串是更强的信号）。
+- 安装后强制刷新进程 PATH：Windows 上需要重新读注册表并重建环境，副作用不可控，且会掩盖「新终端才生效」这一事实；拒绝。
+- 用一条长命令 + 事件推送做流式日志：更新输出通常只有几行，收益不抵复杂度；沿用「结果 + 输出尾部」（M4-05 的操作历史会保留完整记录字段）。
+- 让前端把计划里的命令传回命令层执行：省一次探测，但界面可以构造任意命令；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 131 单测（新增 21 项 `lifecycle`：WinGet 安装的数组参数与 PATH/UAC 说明、Windows 无 winget 时不给命令、macOS/Linux/未知平台只给手动说明、`standalone` + 自更新 → `self-update`、不可自更新不提供、`winget`/`scoop`/`homebrew` 分派、包管理器缺失降级手动、`unknown` 不给命令、每个计划都有影响/回滚/风险、调试变量提示、未确认被拒、手动计划被拒、程序消失后拒绝且「没有执行任何命令」、不可执行桩回传 Io 错误、PATH 探测命中与落空、平台解析不猜、共享枚举映射）+ 10 夹具；`pnpm test:ui` → 83 项（新增 8 项生命周期文案：策略标题、可用性说明、权限与 PATH、无命令不给复制、安装后仍缺失、版本变化/未变化、取消不算失败、调试变量提示）；`cargo check`（src-tauri）与 `pnpm --filter @mise-ui/desktop build` 通过。
+>>>>>>> feat/m4-lifecycle2

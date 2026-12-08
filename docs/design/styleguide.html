@@ -216,7 +216,7 @@ html {
 
 body {
   margin: 0;
-  min-width: 960px;
+  /* 不再设死最小宽度：窄窗口由 styles.css 的 900px / 1100px 断点接管骨架。 */
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
@@ -431,6 +431,16 @@ code {
   background: var(--primary);
   color: var(--primary-foreground);
   opacity: 0.4;
+}
+
+/* 通用操作行：语义中性，用于「卡片底部一组按钮」（如错误边界）。
+   具体业务行（清单项、计划面板）仍用各自的类，避免把专用类当通用类复用。 */
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 .icon-btn {

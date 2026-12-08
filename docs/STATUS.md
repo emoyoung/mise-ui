@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M2 — 安装清单、预检、安装与首启（M2-01~M2-06 全部完成；设计系统 D-01~D-03 已完成）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 100%（清单 / 预检 / 单项安装 / 批量日志与取消 / 首启真实流程；裸机复测留 M5-04）
+Current milestone: M5 — 交付（M3 5/5、M4 5/5 完成；M5 还剩发布说明、时间戳与更新验签、v0.1.0 发布）
+Overall: M0 100%；M1 100%；设计系统 100%（D-04 随任务进行）；M2 100%；M3 100%（5/5）；M4 100%（5/5）；M5 85%（M5-01/02/04 完成；M5-03 签名+时间戳+更新链路已实现并本地验到「下载验签」，剩 install/回滚/真实端点；M5-05 待发布）
 
 ## Current state
 
@@ -37,6 +37,9 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 - 规范文档 `docs/design/DESIGN-SYSTEM.md`（规则）与 ADR-0015（取舍）；`tools/check-design.mjs` 进入 `pnpm check` 与 CI。
 - 界面可读性：正文字号由 9–11px 提升到 13/14px，12px 为下限；表格、卡片、按钮、徽章、抽屉按统一组件重做。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
+- 推荐组合（M3-01/M3-02）：侧栏「推荐组合」页按 全部/Web/Java/Python/Rust 过滤；5 个内置组合以数据形式内嵌（`crates/mise-core/src/presets.json`），结构校验随启动执行；每项可逐项「加入清单」（来源 `preset:<id>`），没有「全部安装」入口。
+- 项目页（M5-01）：输入任意目录向上找项目根，读 `mise.toml` / `.tool-versions`（同工具 `mise.toml` 优先，ADR-0025），显示四态差异与来源文件，可复制 `mise use …`（项目级、复制不等于执行）；全程只读。
+- 诊断页安装方式带证据链（M4-01）：路径命中的包管理器目录、`doctor` 是否有安装方式字段、`self_update_available` 取值三类证据，冲突时降级「不确定」（ADR-0022）。实测 mise 2026.12.4 的 `doctor --json` 无安装方式字段，故实际证据为「路径 + 自更新」两条。
 - GitHub CI 四作业全绿：rust core、web build（含 `pnpm test:ui`）、docs/prototype、desktop shell（windows）。
 - 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程；**M0 已签收，页面结构冻结**。
 
@@ -86,13 +89,110 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
-2. **远端查询的取消入口**：现在只有 30s 超时；界面若要「停止加载版本」，需要把 `ls-remote` 也接到 `Runner` 上。
-3. **单项安装对齐批量**：单项也可以走流式事件（复用 `install://batch` 通道），消除「单项无日志」的体验差。
-4. **M2 退出条件的裸机复测**：在干净 Windows（只装 mise）上走首启 → 只挑 node → 安装 → `node -v`，把结果写进 Verification；本机已装 7 个工具，无法代表全新环境。
-5. **应用内下载验证补一次**：本机 GitHub 需代理，用 `HTTP(S)_PROXY` 启动 `tauri dev` 跑通「真实下载 → 复用」闭环；注意别装 pnpm 自身。
+1. **M3-03 组合详情选择**：默认全选但可逐项取消；组合内可改版本/发行版（复用工具详情的加载路径），改的是这次加入的清单项，不回写组合数据。
+2. **M3-04 合并到统一清单**：去重键 `tool + version + edition`、`sources` 合并、来源可追溯；这是唯一允许实现合并逻辑的地方，同时补上「组合加入」的端到端断言（check-desktop 现在刻意不点它，因为会破坏 `--keep-basket` 流程）。
+3. **M4-03 按方式更新**：前置是包管理器可用性探测（`winget`/`scoop`/`brew` 是否在 PATH）+ UAC 与取消路径；写入类验证必须与其它树排队。
+4. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
+5. **M2 退出条件的裸机复测**：在干净 Windows（只装 mise）上走首启 → 只挑 node → 安装 → `node -v`；本机已装 7 个工具，无法代表全新环境。
 
 ## Verification
+
+2026-12-08 六条分支合并后的**最终集成态**（`integration/m3-m4-m5` = 6992126）：
+
+```text
+cargo fmt --all -- --check → 通过
+cargo test -p mise-core → 158 单测（110 + shell 15 + history 12 + lifecycle 21）+ 10 夹具
+pnpm test:ui → 105 passed / 0 failed
+pnpm --filter @mise-ui/desktop build → 通过（JS 322.56 kB / gzip 96.78 kB）
+node tools/check-design.mjs / check-docs.mjs → ok（24 个 md）
+node tools/check-desktop.mjs --port 9337（identifier=verify-final，vite 1441）→ desktop check ok，11 张截图
+→ 含首启三步、三页文案、工具表 7 列、清单加入/切范围/移除、预检复用与升级、
+  推荐组合分类过滤与详情逐项取消、组合加入后计数 +1 再移除回到原值、
+  诊断页 shell 四态与操作历史卡片、更新计划输出 `lifecycle update: true | mise self-update`
+```
+
+合并共解决 20 处冲突（8 个文件），无逻辑冲突；其中 6 处是 git 把共享的闭合花括号提到冲突区外导致的解析错误，逐个补回而不是删掉相邻块。
+
+2026-12-08 应用更新链路（M5-03，本地端到端）：
+
+```text
+0.1.0 应用 + 本地测试端点（覆盖配置；dangerousInsecureTransportProtocol 仅测试用）
+点「检查更新」→ available（0.2.0 + 说明）
+点「下载」→ 载荷签名为 0.1.0 而端点称 0.2.0 → 失败，原样报
+   The update was signed for version 0.1.0 but the update endpoint announced version 0.2.0
+换成真 0.2.0 载荷（配置覆盖 version 构建）→ 下载 → downloaded
+   界面：0.2.0 已下载并通过签名校验；装不装由你决定。
+未验证：install() 实际替换、回滚、GitHub 真实端点（draft 不可读）
+```
+
+2026-12-08 版本号与时间戳（M5-03 / M5-04）：
+
+```text
+版本统一 0.1.0（package.json / tauri.conf.json / Cargo.toml）
+tauri build --config .mise-ui/tauri.sign.conf.json（含 timestampUrl=digicert）
+→ target/release/bundle/nsis/mise-ui_0.1.0_x64-setup.exe（2.89 MiB）
+Get-AuthenticodeSignature → Status=UnknownError（自签名预期）
+   SignerCertificate = CN=mise-ui self-signed / TimeStamperCertificate = DigiCert TSA
+gh release create v0.1.0 --draft --target integration/m3-m4-m5 → 草稿已挂该安装包（未公开）
+发现并修正：安装包名曾为 0.0.0，源自残留 version 字段
+```
+
+2026-12-08 多平台 CI（M5-02，run 48020291345，`workflow_dispatch` on `integration/m3-m4-m5`）：
+
+```text
+desktop shell (ubuntu-latest): success     ← WebKitGTK 4.1 + appindicator 依赖装齐后 cargo check 通过
+desktop shell (macos-latest):  success
+desktop shell (windows):       success
+rust core / web build / docs:  success
+```
+
+只证明两侧能编译链接；运行时检测与工具清单仍需真机（见 Known gaps）。
+
+2026-12-08 打包与签名（M5-04 / M5-03 第一步）：
+
+```text
+pnpm --dir apps/desktop exec tauri build
+→ release 二进制编译通过；NSIS 首次打包因下载 nsis-3.13.zip 被代理掐断而失败
+→ 手动下载解压到 %LOCALAPPDATA%\tauri\NSIS 后重跑：
+   Finished 1 bundle: target/release/bundle/nsis/mise-ui_0.0.0_x64-setup.exe（2.14 MiB）
+Get-AuthenticodeSignature（未签名构建）→ NotSigned
+Get-AuthenticodeSignature（自签名构建）→ UnknownError
+   SignerCertificate = CN=mise-ui self-signed, O=mise-ui, C=CN（指纹由 tools/sign-selfsigned.ps1 生成，不入库）
+   TimeStamperCertificate = 空 → 未配 timestampUrl，记为发布阻塞项
+```
+
+2026-12-08 三条并行分支的**集成态**验证（本地分支 `integration/m3-m4-m5`，从 `7785f8c` 依次合并 m3 → m4 → m5）：
+
+```text
+合并冲突 9 处，全部是「注册点 + 末尾追加块」冲突，无逻辑冲突：
+  core lib.rs / src-tauri lib.rs 的模块与 handler 表、appTypes 的 View 联合、
+  App.tsx 的 nav 与 import、viewModel(.test).ts 的追加块、api.ts 与 mock.ts 的相邻插入、
+  DECISIONS.md 两份 ADR 在同一条锚点交错（取一方整份后把另一份完整插回）
+tsc --noEmit → 通过
+pnpm test:ui → 75 passed / 0 failed（52 + m3:7 + m4:4 + m5:12）
+cargo test -p mise-core → 110 单测（61 + 12 + 16 + 21）+ 10 夹具全绿
+cargo fmt --all -- --check → 通过；cargo check（src-tauri）→ 通过
+node tools/check-design.mjs / check-docs.mjs → ok
+node tools/check-desktop.mjs --port 9328（identifier=dev.miseui.app.verify-integration，vite 1434）
+→ desktop check ok，10 张截图（含推荐组合页断言）
+CDP 直查侧栏顺序 → 概览 | 工具 · 7 | 推荐组合 | 项目 | 诊断；项目页可正常打开
+```
+
+2026-12-08 前端结构重构（ADR-0021）验证：
+
+```text
+pnpm --filter @mise-ui/desktop build（tsc + vite）→ 通过（46 modules，JS 282.82 kB / gzip 86.15 kB）
+pnpm test:ui → 52 passed / 0 failed
+node tools/check-design.mjs → design check ok（36 对令牌、颜色字面量 0、字号下限 12px）
+node tools/check-docs.mjs → ok（16 文件、链接通过）
+node docs/design/build.mjs → styleguide 56.4 KB（新增 .actions 组件类后重建）
+node tools/check-desktop.mjs --port 9324（默认 identifier）→ desktop check ok，8 张截图
+node tools/check-desktop.mjs --port 9325（identifier=dev.miseui.app.verify-m3，vite 1431）→ desktop check ok，9 张截图
+→ 断言覆盖：首启检测步骤与落盘、概览文案、工具表 7 列、清单加入/切范围/移除、
+  预检（远端 java@corretto-27.0.1.1.4 判 upgrade、已装 bun@1.4.5 判 reuse）、控制台 0 错误
+```
+
+真机启动前提：`additionalBrowserArgs` 必须带 `--no-sandbox --disable-gpu`，否则 WebView2 起不来 renderer（详见 `docs/notes/PARALLEL-WORK.md`）。
 
 2026-12-08 M2-06（首启真实流程）验证：
 
@@ -456,6 +556,12 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Known gaps
 
+- **本轮（并行开发）未验证项**，不要把下列当成已完成：① BOM / 非 UTF-8 的项目配置（非 UTF-8 会报 Io 错误卡片，BOM 可能让首行 `[tools]` 识别失败）；② 浅色主题未逐屏核对，只有深色截图与断言；③ WinGet / Scoop / Homebrew 的真实机器只有单测，本机是独立安装；④ 复制命令的「真人手点」未验，只用 CDP 可信点击；⑤ `check-desktop` 尚未覆盖「组合加入清单」的点击（会改草稿并破坏 `--keep-basket` 流程，留到 M3-04）。
+- **M4-01 的能力上限**：mise 2026.12.4 的 `doctor --json` 没有安装方式字段，证据实际只有「路径特征 + `self_update_available`」；刻意不查 `winget list` / `scoop list` / `brew list`，所以装在非常规目录的包管理器安装会判「不确定」。要提升需在 M4-03 加包管理器可用性探测并解决结果过期问题。
+- **本机 git 传输需显式代理（2026-12-08）**：默认环境代理会让 git 报 `schannel: server closed abruptly`。用 `git -c http.proxy=http://127.0.0.1:7897` 即可推送（已实测，PR #12~#15 由此建立）。`gh` 用默认代理正常。不要用关闭 TLS 校验的方式绕过。
+- **新增依赖的构建成本（2026-12-08）**：`rusqlite` 的 `bundled` 会在本机编译 SQLite C 代码，空 target 冷跑 `cargo check -p mise-core` 约 3 分钟；CI 冷缓存同样多一次。要求本机有 C 编译器（Windows = MSVC），已写进 README/CONTRIBUTING。
+- **CSP 只在 Windows WebView2 实测（2026-12-08）**：macOS/Linux 的 `ipc://localhost` 是按 Tauri 源码 scheme 写的，未在真机验证；dev 模式不注入 CSP，只能在打包产物上验证。
+- **真机 CDP 验收的固定坑（2026-12-08 已在本次闭环）**：`additionalBrowserArgs` 只写 `--remote-debugging-port` 时，WebView2 起不来 renderer——窗口在、dev server 200，但 `/json/list` 只有 `url: ""` 的 page 目标，`Runtime.evaluate` 超时，`check-desktop` 报「没有可用的页面目标」。必须加 `--no-sandbox --disable-gpu`。这条此前被误判为「覆盖 identifier/devUrl 导致」，实际两者都能覆盖。配方与端口分配见 `docs/notes/PARALLEL-WORK.md`。
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
 - 清单项的版本/发行版只能在工具详情里挑选后加入；清单抽屉内不能改已有项的版本/发行版（需移除重加）。
 - 工具详情的可安装版本只显示每个发行版最新 40 条，且只能按发行版切换、不能二次搜索；大工具（java 4142 条）需要 M2-03 之后补搜索或分页。
@@ -551,7 +657,11 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
-- **2026-12-08** — PR #10（M2-06 首启）合并：`gh pr merge 10 --squash --delete-branch` → `main` 于 `d2e20d2`；PR 上四作业全绿（docs 8s / rust core 10s / web 21s / desktop 1m20s），main 推送后 CI（run `48011069034`）同样四作业 success。合并时 `gh` 的本地快进因 schannel 断连（`server closed abruptly`）失败，改用 `git -c http.proxy=… pull --ff-only` 完成；本地特性分支已删除。
+- **2026-12-08（与 main 对账）** — `main` 上的 #10（M2-06 首启）与 #11（文档）与本分支是**同一功能的另一份实现**：本分支已包含 `mark_onboarding_done` / `load_ui_state` / `OnboardingOverlay` / `onboardingDone` 全部要点，且在其上加了 LifecycleGuide、组合带入与焦点陷阱。合并 `origin/main` 时 11 处冲突按「本分支是超集」处理：代码文件取本分支；文档取本分支后补本条记录。合并后 tsc / 158 单测 / 106 前端用例全绿。
+- **2026-12-08（第二波收口）** — 六条分支合并完成：M3-03/04/05、M4-02/03/04/05、M5-02（双平台 CI）、M5-03（自签名链路）、M5-04（NSIS 安装包 + 英文文档）。最终集成态 158 单测 + 105 前端用例 + 真机 11 图全绿。**仍未做**：M5-04 的已知问题与发布说明、M5-03 的时间戳与更新验签/回滚（需先有一次真实发布）、M5-05 发布本身；M4-02/03 的执行路径只验证了拒绝与降级分支，没有真跑安装或更新（按约束）。
+- **2026-12-08（并行第二波）** — 交付 M3-03/04、M4-04、M4-05、壳硬化与打包配置：组合详情支持逐项取消、批量加入只写一次草稿、来源转人话；shell 诊断给出四态与证据且不碰 profile；操作历史落 SQLite（`rusqlite bundled`，新增 C 编译前置，见 CONTRIBUTING）；CSP 收紧并在 `tauri build --no-bundle` 产物上做过正控探针（内联 script/style 被拦、`style` 属性仍可用、IPC custom protocol 未回退）；顺带修掉 `.app` grid 行高导致「滚的是窗口而非内容区」的真实缺陷；`bundle.active=true` + NSIS 按用户安装 + 英文文档。合并态新增：core 145 单测、UI 88 用例（含并行流各自新增）。
+- **2026-12-08** — 并行开发落地并集成收口：三条工作树同时推进（`feat/m3-presets` 做 M3-01/M3-02、`feat/m4-lifecycle` 做 M4-01、`feat/m5-project-scan` 做 M5-01），每棵树独立端口与 identifier（1431/9325、1432/9326、1433/9327），只读验证并行、写入验证未触发。集成在本地 `integration/m3-m4-m5` 上按 m3 → m4 → m5 顺序合并，9 处冲突全是注册点与末尾追加块，无逻辑冲突。合并态：110 单测 + 10 夹具、75 前端用例、真机 10 图全绿。顺手修掉两处结构性成本：`preview/mock.ts` 的命令分发由 `switch` 改为按名注册的映射（三次合并都撞同一处），顶栏与侧栏的阶段文案收敛为 `APP_PHASE` 常量（M2 完成后两处都还写着 M2）。文档补齐 ADR-0022 / 0023 / 0024 / 0025 与 PRODUCT、ROADMAP、CHANGELOG。
+- **2026-12-08** — 前端结构重构（ADR-0021）：`App.tsx` 2094 → 519 行，页面拆到 `pages/`、功能组件拆到 `features/`、通用卡片拆到 `components/`、跨页类型集中到 `appTypes.ts`；新增 `ErrorBoundary`（渲染异常降级为可重载、可复制诊断的卡片，不再白屏）与通用 `.actions` 组件类；写 ADR-0021 与 `docs/notes/PARALLEL-WORK.md`（工作树/端口/identifier/文档单写者），同步 ARCHITECTURE 目录与 AGENTS 目录约定；`tsc + vite build` 通过、`pnpm test:ui` 52 项全绿、`check-design` ok、`docs/design/build.mjs` 重建样式指南；`check-desktop` 真机两轮均 ok（默认 identifier 与隔离 identifier 各一次）。
 - **2026-12-08** — M2-06 完成（首启真实流程）：新增 `crates/mise-core/src/ui_state.rs`（`UiState` / `onboardingDone`、原子写入、损坏按首次启动处理且不改原文件）与命令 `load_ui_state` / `mark_onboarding_done`；把已有的 `list_registry` 暴露成命令（实测 `mise registry --json` 1084 条）；界面加一次性浮层「检测 → 挑选 → 完成」，按平台分派安装命令并支持复制与「重新检测」，挑选步骤按名称/别名/bins 过滤 registry 并把「最新版本」加入清单；侧栏加「重新查看引导」；写 ADR-0020，更新 PRODUCT / ROADMAP / CHANGELOG / design README 与 DESIGN-SYSTEM 组件配方；顺带修正界面里「批量与日志尚未接入」「统一安装保持禁用」等已过期文案；`cargo test` 61 单测 + 10 夹具、`pnpm test:ui` 52 项全绿；深色冷启动真机断言首启落盘、浅色 WebView2 核对浮层与列表。
 - **2026-12-08** — M2-05 完成：新增 `crates/mise-core/src/stream.rs`（spawn + 逐行回调 + 尾部缓冲 + `taskkill /T /F` 进程树取消 + 带超时的收集执行）与 `batch.rs`（`BatchPlan` / `BatchSink` / 串行 `run` / `StreamSink`；取消项不计失败、剩余项 skipped）；新增 `plan_batch` / `start_batch` / `cancel_batch` 命令与 `install://batch` 事件；`ls-remote` 改为 30s 超时；界面加批量计划、进度条、滚动日志、取消与失败重试；预览页补最小事件桥，可演示整条批量流程；写 ADR-0019，更新 PRODUCT / ARCHITECTURE / ROADMAP / CHANGELOG / README / design README / CONTRIBUTING；`cargo test` 56 单测 + 10 夹具、`pnpm test:ui` 44 项全绿；真机：两项复用批量成功、含下载批次取消后「取消 1 · 未执行 1」且环境未被改动。
 
@@ -608,18 +718,19 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`（当前已覆盖首启、清单、预检、计划、批量）。
 
 ```text
-Last verified: 2026-12-08 — cargo test 71 pass（61 单测 + 10 夹具）；pnpm test:ui 52 pass；pnpm build 通过；check-design / check-docs ok；真机冷启动 check-desktop ok（首启停在「检测」、关闭后 onboardingDone = true、侧栏入口存在，9 张截图，控制台 0 错误）；浅色 WebView2 核对首启浮层；list_registry 实测 1084 条
-Next: CSP 收紧（tauri.conf.json 当前为 null），随后做 M2 退出条件的裸机复测
-Blocked by: 无（裸机复测需要一台只装 mise 的 Windows）
-Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/DECISIONS.md（ADR-0020 首启/ADR-0019 批量/ADR-0018 单项/ADR-0017 预检）, docs/ARCHITECTURE.md（批量安装与进度、安装执行两节）, docs/design/DESIGN-SYSTEM.md
+Last verified: 2026-12-08 — 集成态（integration/m3-m4-m5）cargo test 110 单测 + 10 夹具；pnpm test:ui 75 pass；tsc/build、check-design、check-docs ok；check-desktop --port 9328 ok（10 图，含推荐组合页断言）
+Next: M3-03 组合详情选择（默认全选可逐项取消、组合内可改版本/发行版），随后 M3-04 合并去重
+Next: M5-04 补已知问题与发布说明 → M5-03 配 `timestampUrl` 并做一次 draft release 走通验签/回滚 → M5-05 v0.1.0
+Blocked by: 无网络阻塞（`git -c http.proxy=http://127.0.0.1:7897` 可推送）。外部依赖：受信任签名证书（SignPath 申请中）、一台只装 mise 的 Windows 做裸机复测、一台 WinGet 机器验证 M4-02 真装
+Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/notes/PARALLEL-WORK.md（若继续多树并行）, docs/DECISIONS.md（ADR-0025 项目四态 / ADR-0024 组合是数据 / ADR-0022 安装方式证据 / ADR-0021 前端分层）, docs/design/DESIGN-SYSTEM.md
 ```
 
 ### 结构与边界速查
 
-- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记（与草稿分离的界面状态）。
-- `apps/desktop/src-tauri/src/lib.rs` — 命令层：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch`。
-- `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据，页面固定标注「示例数据」；不进生产构建，不调用 mise、不写草稿。
-- `apps/desktop/src/` — `App.tsx`（页面 + 清单抽屉 + 工具详情）、`viewModel.ts`（纯逻辑，可被 node:test 直接跑）、`api.ts`（命令类型与调用）。
+- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合（数据内嵌）；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链。
+- `apps/desktop/src-tauri/src/lib.rs` — 命令层：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `list_presets` / `detect_install_method` / `scan_project`。
+- `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据（命令桩按名注册在 `handlers` 映射里，新增命令只加一行），页面固定标注「示例数据」；不进生产构建，不调用 mise、不写草稿。
+- `apps/desktop/src/` — `App.tsx`（外壳：取数、跨页状态、导航）、`appTypes.ts`（跨页类型与阶段文案）、`pages/`（概览/工具/推荐组合/诊断/项目）、`features/`（onboarding/tools/basket/install）、`components/`（通用状态卡片）、`viewModel.ts`（纯逻辑，可被 node:test 直接跑）、`api.ts`（命令类型与调用）、`ErrorBoundary.tsx`。
 - `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。
 - `tools/` — `check-docs` / `check-design` / `check-prototype` / `check-desktop`（CDP 真机验收）。
 - `docs/` — STATUS 放当前事实、ROADMAP 放计划、DECISIONS 放理由、CHANGELOG 放用户可见变化。**不要把同一句话抄三份。**

@@ -5,25 +5,42 @@ import type {
   Basket,
   BasketItem,
   BatchPlan,
+  InstallMethodReport,
   InstallPlan,
+  LifecycleOutcome,
+  LifecyclePlan,
   PreflightItem,
   PreflightReport,
+  ProjectDiff,
+  ProjectRequest,
+  ProjectScan,
   RegistryTool,
+  ShellIntegrationReport,
   ToolInstall
 } from "./api.ts";
 import {
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
+  EVIDENCE_KIND_LABEL,
   EMPTY_BATCH,
   MAX_BATCH_LOG_LINES,
   EMPTY_PREFLIGHT,
   INSTALL_STATUS_LABEL,
   METHOD_LABEL,
+  HISTORY_EMPTY_TEXT,
+  HISTORY_EXPORT_WARNING,
+  HISTORY_NOTE,
+  HISTORY_UNAVAILABLE_NOTE,
   PREFLIGHT_LABEL,
   PREFLIGHT_TONE,
+  PROJECT_COPY_NOTE,
+  PROJECT_SOURCE_LABEL,
+  PROJECT_STATE_LABEL,
+  PROJECT_STATE_TONE,
   SCOPES,
   SCOPE_LABEL,
   addItem,
+  addItems,
   applyBatchEvent,
   batchConfirmNote,
   batchPlanNote,
@@ -34,25 +51,74 @@ import {
   clearBasket,
   editionGroups,
   editionSummary,
+  evidenceSummary,
   filterTools,
+  historyActionText,
+  historyClearLabel,
+  historyExportDone,
+  historyKindLabel,
+  historyOutcomeLabel,
+  historyOutcomeTone,
+  historySummaryText,
+  historyTimestamp,
+  historyUnavailableText,
   findItem,
   installOutcomeNote,
   installPlanNote,
   flattenTools,
   installGuidance,
   itemSpec,
+  lifecycleAvailabilityNote,
+  lifecycleDebugNote,
+  lifecycleHasCommand,
+  lifecycleHeadline,
+  lifecycleOutcomeNote,
+  lifecycleScopeNote,
   methodNote,
   needsEditionChoice,
   onboardingBasketNote,
+  ONBOARDING_PRESET_INTRO,
+  ONBOARDING_PRESET_UNAVAILABLE,
+  onboardingPresetNote,
+  onboardingPresets,
+  presetBringInLabel,
+  PRESETS_UNVERIFIED_NOTE,
+  PRESET_CATEGORY_LABEL,
+  PRESET_CATEGORY_ORDER,
+  APP_UPDATE_LABEL,
+  appUpdateTone,
+  filterPresets,
+  presetAddedNote,
+  presetCardNote,
+  presetIssueNote,
+  presetIssuesHeadline,
+  presetItemNote,
+  presetSelectionNote,
   platformFamily,
   preflightIndex,
   preflightNote,
   preflightSummary,
+  projectActionable,
+  projectDiffNote,
+  projectRequestLabel,
+  projectRootHint,
+  projectSummaryText,
   registryMatches,
   registrySummary,
   removeItem,
   scopeNote,
+  sourceLabel,
+  sourcesNote,
   setItemScope,
+  SHELL_EVIDENCE_KIND_LABEL,
+  SHELL_MODE_LABEL,
+  SHELL_MODE_PILL,
+  SHELL_MODE_TONE,
+  shellEvidenceSummary,
+  shellFamily,
+  shellModeNote,
+  shellRepairGuide,
+  shellRepairNote,
   shellSummary,
   warningHeadline
 } from "./viewModel.ts";
@@ -118,6 +184,47 @@ test("methodNote only allows self-update for standalone installs", () => {
   assert.match(methodNote("standalone", true), /允许 mise self-update/);
   assert.match(methodNote("standalone", false), /未识别安装方式/);
   assert.match(methodNote("unknown", false), /不猜测更新命令/);
+});
+
+test("EVIDENCE_KIND_LABEL names every evidence source", () => {
+  assert.deepEqual(Object.keys(EVIDENCE_KIND_LABEL).sort(), ["doctor", "path", "selfUpdate"]);
+  assert.equal(EVIDENCE_KIND_LABEL.path, "路径");
+});
+
+test("evidenceSummary counts each evidence source instead of merging them", () => {
+  const report: InstallMethodReport = {
+    kind: "standalone",
+    evidence: [
+      { kind: "path", detail: "可执行文件位于 mise 官方安装器的默认目录：C:////mise.exe" },
+      { kind: "doctor", detail: "doctor 没有安装方式字段" },
+      { kind: "selfUpdate", detail: "self_update_available = true：mise 允许自更新" }
+    ]
+  };
+  const summary = evidenceSummary(report);
+  assert.match(summary, /共 3 条证据/);
+  assert.match(summary, /路径 1/);
+  assert.match(summary, /doctor 字段 1/);
+  assert.match(summary, /自更新 1/);
+  assert.match(summary, /独立安装/);
+});
+
+test("evidenceSummary admits an unknown method and never guesses a command", () => {
+  const report: InstallMethodReport = {
+    kind: "unknown",
+    evidence: [
+      { kind: "path", detail: "可执行文件不在已知的包管理器或官方安装目录：C:////tools////mise.exe" },
+      { kind: "doctor", detail: "doctor 没有安装方式字段" },
+      { kind: "selfUpdate", detail: "self_update_available = false：不能据此断定由包管理器安装" }
+    ]
+  };
+  const summary = evidenceSummary(report);
+  assert.match(summary, /不判定安装方式/);
+  assert.match(summary, /不猜更新命令/);
+  assert.doesNotMatch(summary, /self-update/);
+});
+
+test("evidenceSummary handles an empty evidence chain without inventing a reason", () => {
+  assert.equal(evidenceSummary({ kind: "unknown", evidence: [] }), "没有拿到任何证据，因此不判定安装方式。");
 });
 
 test("shellSummary distinguishes activate, shims and inactive", () => {
@@ -788,3 +895,666 @@ test("onboardingBasketNote separates picking from installing", () => {
   assert.match(note, /确认/, "加入清单不等于安装，完成页必须说清");
 });
 
+
+// ---- 推荐组合（M3-01） ----
+
+const presetSamples: import("./api.ts").Preset[] = [
+  { id: "web-frontend", name: "前端 Web", category: "web", summary: "", items: [{ tool: "node", version: "24.21.0", edition: null }, { tool: "pnpm", version: "12.27.0", edition: null }] },
+  { id: "java-backend", name: "Java 后端", category: "java", summary: "", items: [{ tool: "java", version: "21.0.1", edition: "temurin" }, { tool: "gradle", version: null, edition: null }] },
+  { id: "gis", name: "GIS", category: "other", summary: "", items: [{ tool: "gdal", version: null, edition: null }] }
+];
+
+test("组合分类条不含 other，但「全部」里仍能看到它", () => {
+  assert.deepEqual(PRESET_CATEGORY_ORDER, ["all", "web", "java", "python", "rust"]);
+  assert.equal(PRESET_CATEGORY_LABEL.other, "其他");
+
+  assert.equal(filterPresets(presetSamples, "all").length, 3);
+  assert.equal(filterPresets(presetSamples, "web").length, 1);
+  assert.equal(filterPresets(presetSamples, "rust").length, 0);
+  assert.ok(
+    filterPresets(presetSamples, "all").some((preset) => preset.category === "other"),
+    "未列入筛选条的分类不能在「全部」里消失"
+  );
+});
+
+test("组合卡片只报可选项数量，不暗示必须装完", () => {
+  const note = presetCardNote(presetSamples[1]);
+  assert.equal(note, "Java · 2 个可选");
+  assert.doesNotMatch(note, /未完成|必须|待装/);
+});
+
+test("组合项的显示写法与清单项一致（标签而非执行 spec）", () => {
+  assert.equal(presetItemNote({ tool: "java", version: "21.0.1", edition: "temurin" }), "java@21.0.1（temurin）");
+  assert.equal(presetItemNote({ tool: "node", version: "24.21.0", edition: null }), "node@24.21.0");
+  assert.equal(presetItemNote({ tool: "gradle", version: null, edition: null }), "gradle@latest");
+});
+
+test("每个校验问题码都有中文原因，并带上上下文", () => {
+  const cases: [import("./api.ts").PresetIssueKind, RegExp][] = [
+    ["duplicateId", /组合 id 重复/],
+    ["emptyPreset", /没有可选项/],
+    ["emptyTool", /工具名为空/],
+    ["versionHasSpace", /含空白/],
+    ["editionWithoutVersion", /没有版本/],
+    ["duplicateItem", /重复/],
+    ["unknownTool", /registry/]
+  ];
+
+  for (const [kind, expected] of cases) {
+    const note = presetIssueNote({ presetId: "p", itemIndex: 0, kind, detail: "细节" });
+    assert.match(note, expected);
+    assert.match(note, /细节/);
+  }
+});
+
+test("没有问题时不占位置，有问题才报数量", () => {
+  assert.equal(presetIssuesHeadline([]), "");
+  assert.match(presetIssuesHeadline([{ presetId: "p", itemIndex: null, kind: "emptyPreset", detail: "x" }]), /有 1 处问题/);
+});
+
+test("加入清单的提示区分「加入」「已有」「无项」三种结果", () => {
+  const preset = presetSamples[0];
+  assert.match(presetAddedNote(preset, 2, 0), /加入 2 项/);
+  assert.match(presetAddedNote(preset, 2, 1), /已有 1 项跳过/);
+  assert.match(presetAddedNote(preset, 0, 2), /都已在清单里/);
+  assert.match(presetAddedNote(preset, 0, 0), /没有可加入的项/);
+  assert.match(presetAddedNote(preset, 2, 0), /不会自动安装/, "组合不等于安装");
+});
+
+test("校验边界必须说成「结构校验」，不能说成已验证可用", () => {
+  assert.match(PRESETS_UNVERIFIED_NOTE, /结构校验/);
+  assert.match(PRESETS_UNVERIFIED_NOTE, /预检/);
+  assert.doesNotMatch(PRESETS_UNVERIFIED_NOTE, /已确认|均可用|保证/);
+});
+
+// ---- 首启快速带入组合（M3-05） ----
+
+test("首启最多列三个组合，且保持数据顺序不重排", () => {
+  const five = [...presetSamples, presetSamples[0], presetSamples[1]];
+  const shown = onboardingPresets(five);
+  assert.equal(shown.length, 3);
+  assert.deepEqual(
+    shown.map((preset) => preset.id),
+    ["web-frontend", "java-backend", "gis"],
+    "顺序必须是数据顺序，首启不做「热门」重排"
+  );
+  assert.equal(onboardingPresets(presetSamples, 1).length, 1, "上限可显式收窄");
+  assert.deepEqual(onboardingPresets([]), []);
+});
+
+test("组合按钮文案写明带入几项，不写成安装", () => {
+  const label = presetBringInLabel(presetSamples[0]);
+  assert.equal(label, "带入「前端 Web」（2 项）");
+  assert.doesNotMatch(label, /安装|推荐|必须|完成度/);
+});
+
+test("首启组合入口必须说明「组合只是起点」与「还要自己确认安装」", () => {
+  assert.match(ONBOARDING_PRESET_INTRO, /或者从推荐组合开始/);
+  assert.match(ONBOARDING_PRESET_INTRO, /组合只是起点/);
+  assert.match(ONBOARDING_PRESET_INTRO, /确认安装/);
+  assert.doesNotMatch(ONBOARDING_PRESET_INTRO, /建议安装|必须|一键装好|完成度/);
+});
+
+test("组合读不出来时只留一句说明，不阻塞首启", () => {
+  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /推荐组合暂时读不出来/);
+  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /不影响挑单个工具/);
+});
+
+test("首启完成页说明带入了哪一组、几项，并要求自己确认安装", () => {
+  const note = onboardingPresetNote("前端 Web", 2, 0);
+  assert.match(note, /「前端 Web」/);
+  assert.match(note, /带入 2 项/);
+  assert.match(note, /还要你在安装清单里确认安装/);
+  assert.doesNotMatch(note, /已安装|安装完成|必须/);
+
+  assert.match(onboardingPresetNote("前端 Web", 1, 1), /另有 1 项已在清单里跳过/);
+  assert.match(onboardingPresetNote("前端 Web", 0, 2), /都已在清单里/);
+  assert.match(onboardingPresetNote("前端 Web", 0, 0), /没有可加入的项/);
+});
+
+// ---------------------------------------------------------------------------
+// 项目扫描（M5-01）
+//
+// 识别与四态判定在 Rust（`crates/mise-core/src/project.rs`，ADR-0023）；
+// 这里锁定界面文案：结论必须带解释，「复制」不等于「执行」。
+// ---------------------------------------------------------------------------
+
+function projectDiff(overrides: Partial<ProjectDiff> = {}): ProjectDiff {
+  return {
+    tool: "node",
+    requestedVersion: "24",
+    requestRaw: 'node = "24"',
+    source: "miseToml",
+    activeVersion: "24.21.0",
+    installedVersions: ["24.21.0"],
+    state: "satisfied",
+    reason: "activeVersionMatches",
+    command: "mise use node@24",
+    ...overrides
+  };
+}
+
+function projectScanOf(diffs: ProjectDiff[], requests: ProjectRequest[] = []): ProjectScan {
+  const count = (state: ProjectDiff["state"]) => diffs.filter((diff) => diff.state === state).length;
+  return {
+    root: "/work/demo",
+    files: [{ path: "/work/demo/mise.toml", kind: "miseToml" }],
+    requests,
+    diffs,
+    summary: {
+      total: diffs.length,
+      satisfied: count("satisfied"),
+      mismatch: count("mismatch"),
+      missing: count("missing"),
+      unknown: count("unknown")
+    }
+  };
+}
+
+test("project labels and tones cover all four states", () => {
+  assert.deepEqual(PROJECT_STATE_LABEL, {
+    satisfied: "已满足",
+    mismatch: "有差异",
+    missing: "未安装",
+    unknown: "不确定"
+  });
+  assert.equal(PROJECT_STATE_TONE.satisfied, "green");
+  assert.equal(PROJECT_STATE_TONE.mismatch, "amber");
+  // 「不确定」是信息而不是错误：红色只留给错误与阻塞态。
+  assert.equal(PROJECT_STATE_TONE.unknown, "out");
+  assert.deepEqual(Object.keys(PROJECT_SOURCE_LABEL).sort(), ["miseToml", "toolVersions"]);
+});
+
+test("projectDiffNote says a satisfied request needs nothing", () => {
+  const note = projectDiffNote(projectDiff());
+  assert.match(note, /当前激活的 24\.21\.0/);
+  assert.match(note, /无需处理/);
+});
+
+test("projectDiffNote names both requested and active versions on a mismatch", () => {
+  const note = projectDiffNote(
+    projectDiff({ state: "mismatch", reason: "otherVersionActive", activeVersion: "22.5.0" })
+  );
+  assert.match(note, /项目要求 24/);
+  assert.match(note, /当前激活的是 22\.5\.0/);
+});
+
+test("projectDiffNote explains installed-but-not-active without inventing a version", () => {
+  const note = projectDiffNote(
+    projectDiff({ state: "mismatch", reason: "notActivated", activeVersion: null })
+  );
+  assert.match(note, /已装 24\.21\.0/);
+  assert.match(note, /没有激活/);
+  assert.match(note, /mise use/);
+});
+
+test("projectDiffNote reports missing tools and undownloaded versions differently", () => {
+  const missing = projectDiffNote(
+    projectDiff({ tool: "gradle", state: "missing", reason: "notInstalled", installedVersions: [], activeVersion: null })
+  );
+  assert.match(missing, /本机还没有 gradle/);
+
+  const notDownloaded = projectDiffNote(
+    projectDiff({ state: "missing", reason: "notDownloaded", installedVersions: [], activeVersion: null })
+  );
+  assert.match(notDownloaded, /没有下载到本机/);
+});
+
+test("projectDiffNote refuses to guess for aliases and unreadable values", () => {
+  const alias = projectDiffNote(
+    projectDiff({ requestedVersion: "latest", state: "unknown", reason: "versionAlias" })
+  );
+  assert.match(alias, /别名（latest）/);
+  assert.match(alias, /离线无法判断/);
+
+  const unsupported = projectDiffNote(
+    projectDiff({
+      requestedVersion: null,
+      state: "unknown",
+      reason: "unsupportedValue",
+      requestRaw: 'python = ["3.12", "3.13"]',
+      command: null
+    })
+  );
+  assert.match(unsupported, /无法解析成版本字符串/);
+  assert.match(unsupported, /python = \["3\.12", "3\.13"\]/);
+});
+
+test("projectDiffNote never calls an edition mismatch satisfied", () => {
+  const note = projectDiffNote(
+    projectDiff({ state: "unknown", reason: "editionDiffers", installedVersions: ["temurin-17.0.20+101"] })
+  );
+  assert.match(note, /其它发行版/);
+  assert.match(note, /无法确认是否满足/);
+});
+
+test("projectActionable skips satisfied items and items without a command", () => {
+  const actionable = projectActionable([
+    projectDiff(),
+    projectDiff({ tool: "gradle", state: "missing", reason: "notInstalled" }),
+    projectDiff({ tool: "python", state: "unknown", reason: "unsupportedValue", command: null })
+  ]);
+  assert.deepEqual(
+    actionable.map((diff) => diff.tool),
+    ["gradle"]
+  );
+});
+
+test("projectSummaryText counts four states and the work to do", () => {
+  const text = projectSummaryText(
+    projectScanOf([
+      projectDiff(),
+      projectDiff({ tool: "java", state: "mismatch", reason: "otherVersionActive" }),
+      projectDiff({ tool: "gradle", state: "missing", reason: "notInstalled" }),
+      projectDiff({ tool: "python", state: "unknown", reason: "unsupportedValue" })
+    ])
+  );
+  assert.match(text, /共 4 项/);
+  assert.match(text, /已满足 1/);
+  assert.match(text, /有差异 1/);
+  assert.match(text, /未安装 1/);
+  assert.match(text, /不确定 1/);
+  assert.match(text, /需要处理 2 项/);
+});
+
+test("projectSummaryText says an empty config has no requests", () => {
+  assert.match(projectSummaryText(projectScanOf([])), /没有读到任何工具请求/);
+});
+
+test("projectRequestLabel explains unreadable requests instead of showing a version", () => {
+  assert.equal(
+    projectRequestLabel({
+      tool: "python",
+      version: null,
+      raw: 'python = ["3.12"]',
+      source: "miseToml",
+      state: "unknown",
+      note: "值不是字符串"
+    }),
+    "值不是字符串"
+  );
+  assert.equal(
+    projectRequestLabel({
+      tool: "node",
+      version: "24",
+      raw: 'node = "24"',
+      source: "miseToml",
+      state: "known",
+      note: null
+    }),
+    "24"
+  );
+});
+
+test("project copy hint pins the project root and the project-level scope", () => {
+  assert.match(projectRootHint("/work/demo"), /\/work\/demo/);
+  assert.match(projectRootHint("/work/demo"), /项目根目录执行/);
+  assert.match(PROJECT_COPY_NOTE, /复制不等于执行/);
+  assert.match(PROJECT_COPY_NOTE, /项目级写入/);
+  assert.doesNotMatch(PROJECT_COPY_NOTE, /全局默认/);
+});
+
+// ---------------------------------------------------------------------------
+// shell 集成诊断（M4-04）
+// ---------------------------------------------------------------------------
+
+const shellShimsOnly: ShellIntegrationReport = {
+  shell: null,
+  mode: "shimsOnly",
+  evidence: [
+    { kind: "activated", detail: "activated = false：doctor 没有检测到 mise 的 shell 钩子" },
+    { kind: "shimsOnPath", detail: "shims_on_path = true：doctor 认为 shims 目录在 PATH 里" },
+    { kind: "shimsPath", detail: "doctor 的 paths 第 1 项就是 shims 目录：C:\\mise\\shims" },
+    { kind: "shellName", detail: "doctor 报告的 shell 名是 (unknown)，按「未识别」处理" }
+  ]
+};
+
+test("shell mode labels cover all four states with distinct pills and tones", () => {
+  const modes = ["activated", "shimsOnly", "neither", "unknown"] as const;
+  assert.equal(new Set(modes.map((mode) => SHELL_MODE_LABEL[mode])).size, 4);
+  assert.equal(new Set(modes.map((mode) => SHELL_MODE_PILL[mode])).size, 4);
+  assert.equal(SHELL_MODE_TONE.activated, "green");
+  assert.equal(SHELL_MODE_TONE.neither, "amber");
+  // `unknown` 保持中性：它表达「信息不足」，不是错误。
+  assert.equal(SHELL_MODE_TONE.unknown, "out");
+});
+
+test("shellModeNote says what each mode means instead of only naming it", () => {
+  assert.match(shellModeNote("activated", "pwsh"), /pwsh/);
+  assert.match(shellModeNote("activated", "pwsh"), /钩子已生效/);
+
+  assert.match(shellModeNote("shimsOnly", null), /没有检测到 activate 钩子/);
+  assert.match(shellModeNote("shimsOnly", null), /shims/);
+
+  assert.match(shellModeNote("neither", "bash"), /可能找不到/);
+  assert.doesNotMatch(shellModeNote("neither", "bash"), /已生效/);
+
+  const unknown = shellModeNote("unknown", null);
+  assert.match(unknown, /不判定状态/);
+  assert.match(unknown, /activated/);
+});
+
+test("shell evidence kinds have their own labels so sources stay distinguishable", () => {
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.activated, "activate 状态");
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.shimsOnPath, "shims 字段");
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.shimsPath, "paths 对照");
+  assert.equal(SHELL_EVIDENCE_KIND_LABEL.shellName, "shell 名");
+});
+
+test("shellEvidenceSummary counts evidence kinds and repeats the conclusion", () => {
+  const summary = shellEvidenceSummary(shellShimsOnly);
+  assert.match(summary, /共 4 条证据/);
+  assert.match(summary, /activate 状态 1/);
+  assert.match(summary, /paths 对照 1/);
+  assert.match(summary, /结论为Shims 模式/);
+
+  const unknown = shellEvidenceSummary({
+    shell: null,
+    mode: "unknown",
+    evidence: [{ kind: "activated", detail: "doctor 没有报告 activated 字段" }]
+  });
+  assert.match(unknown, /不判定 shell 集成状态/);
+  assert.doesNotMatch(unknown, /结论为/);
+
+  assert.match(
+    shellEvidenceSummary({ shell: null, mode: "unknown", evidence: [] }),
+    /没有拿到任何证据/
+  );
+});
+
+test("shellFamily prefers the reported shell and only falls back to the platform", () => {
+  assert.equal(shellFamily("pwsh", "linux"), "pwsh");
+  assert.equal(shellFamily("PowerShell", "windows"), "pwsh");
+  assert.equal(shellFamily("zsh", null), "zsh");
+  assert.equal(shellFamily("bash", null), "bash");
+  assert.equal(shellFamily("fish", null), "fish");
+
+  // shell 未识别时才看平台；两者都不知道就返回 null，不编一个。
+  assert.equal(shellFamily(null, "windows-x64"), "pwsh");
+  assert.equal(shellFamily(null, "darwin-aarch64"), "zsh");
+  assert.equal(shellFamily(null, "linux-x64"), "bash");
+  assert.equal(shellFamily(null, null), null);
+  assert.equal(shellFamily("(unknown)", null), null);
+});
+
+test("shell repair guide gives text commands per shell and never executes them", () => {
+  const windowsShell = shellRepairGuide("pwsh", "windows");
+  assert.equal(windowsShell.length, 1);
+  assert.match(windowsShell[0].profile, /Microsoft\.PowerShell_profile\.ps1/);
+  assert.match(windowsShell[0].command, /mise activate pwsh/);
+
+  const bash = shellRepairGuide("bash", "linux");
+  assert.equal(bash.length, 1);
+  assert.match(bash[0].profile, /\.bashrc/);
+  assert.match(bash[0].command, /mise activate bash/);
+
+  const zsh = shellRepairGuide(null, "darwin");
+  assert.match(zsh[0].profile, /\.zshrc/);
+
+  // 都识别不出时给出全部常见 shell，让用户自己对号入座。
+  const all = shellRepairGuide(null, null);
+  assert.equal(all.length, 4);
+  assert.equal(new Set(all.map((step) => step.profile)).size, 4);
+});
+
+test("shell repair note always states the app does not touch profiles", () => {
+  assert.match(shellRepairNote("activated"), /无需修改 shell profile/);
+  for (const mode of ["shimsOnly", "neither", "unknown"] as const) {
+    const note = shellRepairNote(mode);
+    assert.match(note, /不会修改你的 shell profile/);
+    assert.match(note, /不会执行/);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 操作历史（M4-05）
+// ---------------------------------------------------------------------------
+
+test("history labels say what the action and its result were", () => {
+  assert.equal(historyKindLabel("install"), "单项安装");
+  assert.equal(historyKindLabel("batch"), "批量安装");
+  assert.equal(historyKindLabel("mise-upgrade"), "mise-upgrade", "未知类型不猜中文");
+
+  assert.equal(historyOutcomeLabel("succeeded"), "成功");
+  assert.equal(historyOutcomeLabel("failed"), "失败");
+  assert.equal(historyOutcomeLabel("cancelled"), "已取消");
+  assert.equal(historyOutcomeLabel(null), "未知");
+
+  assert.equal(historyOutcomeTone("succeeded"), "green");
+  assert.equal(historyOutcomeTone("failed"), "red");
+  assert.equal(historyOutcomeTone("cancelled"), "out", "取消不是失败，不能染成红色");
+  assert.equal(historyOutcomeTone(null), "out");
+});
+
+test("historyActionText shows tool, version and edition without inventing values", () => {
+  assert.equal(
+    historyActionText({ kind: "install", tool: "maven", version: "3.9.16", edition: null }),
+    "单项安装 · maven3.9.16"
+  );
+  assert.equal(
+    historyActionText({ kind: "batch", tool: "java", version: "21.0.1", edition: "temurin" }),
+    "批量安装 · java21.0.1（temurin）"
+  );
+  assert.match(
+    historyActionText({ kind: "batch", tool: "node", version: null, edition: null }),
+    /未指定版本/
+  );
+  assert.match(historyActionText({ kind: "install", tool: null, version: null, edition: null }), /工具未知/);
+});
+
+test("historyTimestamp renders UTC explicitly and keeps unknown input", () => {
+  assert.equal(historyTimestamp("2026-12-08T08:00:00Z"), "2026-12-08 08:00:00 UTC");
+  assert.equal(historyTimestamp("not a timestamp"), "not a timestamp");
+});
+
+test("historySummaryText distinguishes a capped list from the full list", () => {
+  assert.equal(historySummaryText(0, 0), "共 0 条记录。");
+  assert.match(historySummaryText(3, 3), /^共 3 条记录。$/);
+  assert.match(historySummaryText(42, 20), /共 42 条记录/);
+  assert.match(historySummaryText(42, 20), /最近 20 条/);
+});
+
+test("history empty, unavailable and export copy carry the required warnings", () => {
+  assert.match(HISTORY_EMPTY_TEXT, /还没有操作记录/);
+  assert.match(HISTORY_EXPORT_WARNING, /会包含本机工具名与路径/);
+  assert.match(HISTORY_EXPORT_WARNING, /自行检查/);
+  assert.match(HISTORY_NOTE, /不上报/);
+  assert.match(HISTORY_NOTE, /history\.sqlite3/);
+  assert.match(historyUnavailableText("file is not a database"), /^历史不可用：file is not a database$/);
+  assert.match(HISTORY_UNAVAILABLE_NOTE, /不会删除或重建/);
+});
+
+test("history export result and clear confirmation are stated in full", () => {
+  const text = historyExportDone("C:/data/history-export.md", 7);
+  assert.match(text, /已导出 7 条记录/);
+  assert.match(text, /history-export\.md/);
+  assert.equal(historyClearLabel(false), "清空历史");
+  assert.match(historyClearLabel(true), /确认清空/);
+});
+
+// mise 自身的安装与更新（M4-02 / M4-03）
+// ---------------------------------------------------------------------------
+
+function lifecyclePlanOf(overrides: Partial<LifecyclePlan> = {}): LifecyclePlan {
+  return {
+    action: "update",
+    strategy: "selfUpdate",
+    program: "mise",
+    programPath: "/home/dev/.local/bin/mise",
+    args: ["self-update"],
+    display: "mise self-update",
+    available: true,
+    blockedReason: null,
+    effects: ["只更新 mise 自身；已安装的工具版本不变", "不改 mise 的配置文件 config.toml"],
+    elevation: "none",
+    elevationNote: "不需要管理员权限",
+    modifiesPath: false,
+    rollback: "回滚：用原安装方式重新装回旧版本。",
+    risks: ["网络不可达（GitHub / 包管理器源）时更新会失败"],
+    docUrl: "https://mise.jdx.dev/",
+    manualNote: null,
+    currentVersion: "2026.12.4 windows-x64",
+    debugOverride: false,
+    ...overrides
+  };
+}
+
+function lifecycleOutcomeOf(overrides: Partial<LifecycleOutcome> = {}): LifecycleOutcome {
+  return {
+    status: "succeeded",
+    exitCode: 0,
+    stdout: "",
+    stderr: "",
+    durationMs: 12_300,
+    detected: true,
+    versionBefore: "2026.12.4 windows-x64",
+    versionAfter: "2026.12.5 windows-x64",
+    ...overrides
+  };
+}
+
+test("lifecycle headline names the strategy and never hides a manual fallback", () => {
+  assert.match(lifecycleHeadline(lifecyclePlanOf()), /更新 mise/);
+  assert.match(lifecycleHeadline(lifecyclePlanOf()), /mise self-update/);
+  assert.match(
+    lifecycleHeadline(lifecyclePlanOf({ action: "install", strategy: "winget" })),
+    /安装 mise · 通过 WinGet/
+  );
+  assert.match(
+    lifecycleHeadline(lifecyclePlanOf({ strategy: "manual" })),
+    /只能手动处理/
+  );
+});
+
+test("availability note shows the probed path or explains why nothing runs", () => {
+  assert.match(lifecycleAvailabilityNote(lifecyclePlanOf()), /已在 PATH 找到 mise/);
+  const blocked = lifecyclePlanOf({
+    strategy: "manual",
+    available: false,
+    display: "",
+    blockedReason: "PATH 里没有 winget，因此不给出跑不通的命令"
+  });
+  assert.match(lifecycleAvailabilityNote(blocked), /不提供执行入口/);
+  assert.match(lifecycleAvailabilityNote(blocked), /跑不通/);
+});
+
+test("scope note separates elevation from the PATH side effect", () => {
+  assert.match(lifecycleScopeNote(lifecyclePlanOf()), /不需要提权/);
+  assert.match(lifecycleScopeNote(lifecyclePlanOf()), /不改 PATH/);
+  const install = lifecyclePlanOf({
+    action: "install",
+    strategy: "winget",
+    elevation: "maybe",
+    modifiesPath: true
+  });
+  assert.match(lifecycleScopeNote(install), /可能提权/);
+  assert.match(lifecycleScopeNote(install), /加入用户 PATH/);
+});
+
+test("manual plans without a command expose no copy affordance", () => {
+  assert.equal(lifecycleHasCommand(lifecyclePlanOf()), true);
+  assert.equal(lifecycleHasCommand(lifecyclePlanOf({ strategy: "manual", display: "" })), false);
+});
+
+test("install outcome admits mise is still missing instead of claiming success", () => {
+  const text = lifecycleOutcomeNote(
+    "install",
+    lifecycleOutcomeOf({ detected: false, versionBefore: null, versionAfter: null })
+  );
+  assert.match(text, /仍检测不到 mise/);
+  assert.match(text, /重启应用或新开终端/);
+  assert.doesNotMatch(text, /安装成功/);
+});
+
+test("update outcome reports the version change, or says nothing changed", () => {
+  assert.match(lifecycleOutcomeNote("update", lifecycleOutcomeOf()), /2026\.12\.4 windows-x64 → 2026\.12\.5/);
+
+  const unchanged = lifecycleOutcomeNote(
+    "update",
+    lifecycleOutcomeOf({ versionAfter: "2026.12.4 windows-x64" })
+  );
+  assert.match(unchanged, /版本未变化/);
+
+  const lost = lifecycleOutcomeNote("update", lifecycleOutcomeOf({ detected: false }));
+  assert.match(lost, /更新后检测不到 mise/);
+});
+
+test("cancelled lifecycle runs are reported as cancelled, not failed", () => {
+  const text = lifecycleOutcomeNote(
+    "update",
+    lifecycleOutcomeOf({ status: "cancelled", exitCode: null, detected: true })
+  );
+  assert.match(text, /已取消/);
+  assert.doesNotMatch(text, /失败/);
+  assert.match(text, /退出码未报告/);
+});
+
+test("debug override is called out so a missing mise is not read as a failed install", () => {
+  assert.equal(lifecycleDebugNote(lifecyclePlanOf()), null);
+  assert.match(
+    lifecycleDebugNote(lifecyclePlanOf({ debugOverride: true })) ?? "",
+    /MISE_UI_MISE_BIN/
+  );
+});
+
+test("详情抽屉的选中摘要：删到一项仍说明可以加入", () => {
+  assert.match(presetSelectionNote(2, 3), /已选 2 \/ 3 项/);
+  assert.match(presetSelectionNote(1, 3), /只选一项也能加入清单/);
+  assert.match(presetSelectionNote(0, 3), /至少选一项/);
+  assert.equal(presetSelectionNote(0, 0), "这个组合没有可加入的项。");
+});
+
+// ---- 批量加入与来源（M3-04） ----
+
+test("批量加入走同一套判重：同键合并来源，不重复建项", () => {
+  const base: Basket = { schemaVersion: 1, items: [] };
+  const one = addItems(base, [
+    { tool: "node", version: "24.21.0", edition: null, scope: "global", sources: ["preset:web-frontend"] },
+    { tool: "pnpm", version: "12.27.0", edition: null, scope: "global", sources: ["preset:web-frontend"] }
+  ]);
+  assert.equal(one.items.length, 2);
+
+  const again = addItems(one, [
+    { tool: "node", version: "24.21.0", edition: null, scope: "installOnly", sources: ["preset:web-runtime"] }
+  ]);
+  assert.equal(again.items.length, 2, "同工具同版本同发行版不应新建项");
+  const node = again.items.find((item) => item.tool === "node");
+  assert.deepEqual(node?.sources, ["preset:web-frontend", "preset:web-runtime"]);
+  assert.equal(node?.scope, "installOnly", "范围以最后一次选择为准");
+});
+
+test("不同发行版是不同清单项，不被静默合并", () => {
+  const base: Basket = { schemaVersion: 1, items: [] };
+  const merged = addItems(base, [
+    { tool: "python", version: "3.12.0", edition: "cpython", scope: "global", sources: ["preset:a"] },
+    { tool: "python", version: "3.12.0", edition: "pypy", scope: "global", sources: ["preset:b"] }
+  ]);
+  assert.equal(merged.items.length, 2);
+});
+
+test("来源码转成人话，未知来源原样保留", () => {
+  assert.equal(sourceLabel("tools"), "工具页");
+  assert.equal(sourceLabel("onboarding"), "首启引导");
+  assert.equal(sourceLabel("preset:java-backend"), "推荐组合 · java-backend");
+  assert.equal(sourceLabel("   "), "未知来源");
+  assert.equal(sourceLabel("elsewhere"), "elsewhere");
+  assert.equal(sourcesNote(["tools", "preset:web-frontend"]), "工具页 · 推荐组合 · web-frontend");
+  assert.equal(sourcesNote([]), "—");
+});
+
+// ---- 应用更新状态（M5-03） ----
+
+test("每个更新阶段都有独立标签，新增状态不会静默退化成「未检查」", () => {
+  const phases = [
+    "idle", "checking", "current", "available", "downloading",
+    "downloaded", "installing", "installed", "error"
+  ] as const;
+  const labels = phases.map((phase) => APP_UPDATE_LABEL[phase]);
+  assert.equal(new Set(labels).size, phases.length, "阶段标签不能重复");
+  for (const label of labels) assert.ok(label.length > 0);
+  assert.equal(APP_UPDATE_LABEL.downloaded, "已下载待安装");
+  assert.notEqual(APP_UPDATE_LABEL.downloaded, APP_UPDATE_LABEL.idle, "下载完成不能被显示成未检查");
+  assert.equal(appUpdateTone("downloaded"), "amber");
+  assert.equal(appUpdateTone("error"), "red");
+  assert.equal(appUpdateTone("current"), "");
+});

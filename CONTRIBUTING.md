@@ -59,6 +59,7 @@ build.mjs       拼成单文件 prototype.html
 - Node.js 22+ 与 pnpm（根目录 `packageManager: pnpm@12.7.0`）；
 - Rust stable + `cargo`（本项目通过 mise 安装：`mise use -g rust@stable`）；
 - Tauri 2 的 Windows 前置：WebView2、MSVC Build Tools/Windows SDK；
+- **C 编译器（必需）**：`crates/mise-core` 依赖 `rusqlite` 的 `bundled` 特性，会把 SQLite 源码编进二进制，因此本地需要 C 工具链（Windows 即 MSVC Build Tools 的 `cl.exe`，随上面的 Windows 前置一并安装）。CI 的 `windows-latest` runner 自带 MSVC，无需额外步骤；Linux/macOS 构建需要 `gcc`/`clang`。
 - Windows 10/11 为第一目标；macOS/Linux 后续。
 
 ```bash

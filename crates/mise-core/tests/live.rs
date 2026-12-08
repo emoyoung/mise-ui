@@ -68,3 +68,24 @@ fn reads_real_registry_entries() {
     println!("registry entries: {}", entries.len());
     assert!(!entries.is_empty());
 }
+
+/// M4-01：证据链检测必须与 `detect_mise` 的结论一致，且每条证据都非空。
+#[test]
+#[ignore = "requires a real mise installation on PATH or MISE_UI_MISE_BIN"]
+fn detects_real_install_method_with_evidence() {
+    let info = mise_core::detect_mise().expect("detect_mise should succeed");
+    let report = mise_core::detect_install_method().expect("detect_install_method should succeed");
+
+    println!("kind     : {:?}", report.kind);
+    for item in &report.evidence {
+        println!("  [{:?}] {}", item.kind, item.detail);
+    }
+
+    assert_eq!(
+        report.kind.as_install_method(),
+        info.install_method,
+        "证据链结论与 MiseInfo.install_method 必须一致"
+    );
+    assert!(!report.evidence.is_empty());
+    assert!(report.evidence.iter().all(|item| !item.detail.is_empty()));
+}

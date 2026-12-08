@@ -15,8 +15,14 @@ mod raw;
 pub mod basket;
 pub mod batch;
 pub mod edition;
+pub mod history;
 pub mod install;
+pub mod install_method;
+pub mod lifecycle;
 pub mod preflight;
+pub mod presets;
+pub mod project;
+pub mod shell_integration;
 pub mod stream;
 pub mod ui_state;
 
@@ -26,7 +32,13 @@ use serde_json::Value;
 
 pub use basket::{Basket, BasketItem, Scope};
 pub use batch::{BatchEvent, BatchItemResult, BatchPlan, BatchResult};
+pub use history::{History, HistoryEvent};
 pub use install::{InstallOutcome, InstallPlan, InstallResult, InstallStatus};
+pub use install_method::{Evidence, EvidenceKind, InstallMethodKind, InstallMethodReport};
+pub use lifecycle::{
+    Elevation, LifecycleAction, LifecycleOutcome, LifecyclePlan, LifecycleResult, LifecycleStatus,
+    LifecycleStrategy, Platform, Probe,
+};
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
@@ -34,6 +46,14 @@ pub use model::{
 pub use preflight::{
     PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
 };
+pub use presets::{
+    Preset, PresetCatalog, PresetCategory, PresetIssue, PresetIssueKind, PresetItem,
+};
+pub use project::{
+    ProjectConfig, ProjectDiff, ProjectDiffReason, ProjectDiffState, ProjectFile, ProjectRequest,
+    ProjectRequestState, ProjectScan, ProjectSourceKind, ProjectSummary,
+};
+pub use shell_integration::{ShellEvidence, ShellEvidenceKind, ShellIntegrationReport, ShellMode};
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;
 
@@ -71,15 +91,19 @@ pub enum Error {
         command: String,
         timeout_ms: u64,
     },
+    /// 操作历史库（SQLite）打不开、版本不符或表结构损坏。
+    /// 出现该错误时**不删库、不重建**（ADR-0012 / ADR-0030），界面显示「历史不可用」。
+    History {
+        context: String,
+        message: String,
+    },
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::MiseNotFound => write!(
-                formatter,
-                "mise was not found on PATH (set MISE_UI_MISE_BIN for development)"
-            ),
+            // 用户可见文案：不把调试用的环境变量名写进界面（AGENTS：调试变量避免误导）。
+            Error::MiseNotFound => write!(formatter, "mise was not found on PATH"),
             Error::Io { context, source } => write!(formatter, "{context}: {source}"),
             Error::Command {
                 command,
@@ -108,6 +132,7 @@ impl fmt::Display for Error {
             } => {
                 write!(formatter, "timed out after {timeout_ms}ms: {command}")
             }
+            Error::History { context, message } => write!(formatter, "{context}: {message}"),
         }
     }
 }
@@ -131,6 +156,67 @@ pub fn detect_mise() -> Result<MiseInfo, Error> {
     let doctor_text = binary::run_json(&binary, &["doctor", "--json"])?;
     let doctor: Value = parse_json(&doctor_text, "mise doctor --json")?;
     Ok(parse::info(&binary, version, &doctor))
+}
+
+/// 检测 mise 的安装方式，并给出证据链（M4-01）。
+///
+/// 只读：读一次可执行文件路径与 `mise doctor --json`，**不**调用 winget/scoop/brew，
+/// 不联网，不写文件。证据不足或冲突时返回 `unknown`，不猜更新命令（ADR-0006 / ADR-0022）。
+pub fn detect_install_method() -> Result<InstallMethodReport, Error> {
+    install_method::detect_current()
+}
+
+/// 诊断 shell 集成，并给出证据链（M4-04）。
+///
+/// 只读：读一次 `mise doctor --json`，**不**调用 `mise activate`、不写任何 shell profile、
+/// 不联网。结论只解释「命令为什么找得到 / 找不到」，修复说明由界面以纯文本给出。
+pub fn detect_shell_integration() -> Result<ShellIntegrationReport, Error> {
+    shell_integration::detect_current()
+}
+
+/// mise 安装指引的计划（M4-02）：**只读**，不执行任何命令。
+///
+/// 探测 `winget` 是否在 PATH，按平台给出可执行的一键安装计划或手动说明。
+/// 已装 mise 时不应调用本命令——安装入口只在「检测不到 mise」时出现（ADR-0020）。
+pub fn plan_mise_install(platform: &str) -> LifecyclePlan {
+    let platform = Platform::parse(platform);
+    let probe = Probe::current();
+    lifecycle::plan_install(platform, &probe, binary::override_active())
+}
+
+/// mise 更新计划（M4-03）：按安装方式分派，探测包管理器是否在 PATH。
+///
+/// 只读：读一次 doctor（拿安装方式与 `self_update_available`）+ 版本，再探测 PATH；
+/// 不执行更新。安装方式为 `unknown` 时只给手动说明，不给命令（ADR-0006）。
+pub fn plan_mise_update() -> Result<LifecyclePlan, Error> {
+    let info = detect_mise()?;
+    let kind = lifecycle::kind_of(info.install_method);
+    let probe = Probe::current();
+    Ok(lifecycle::plan_update(
+        kind,
+        info.self_update_available,
+        Some(info.version.as_str()),
+        &probe,
+        binary::override_active(),
+    ))
+}
+
+/// 执行安装/更新计划：先按当前环境重新出计划，再执行（不信任前端传来的命令）。
+///
+/// 计划与执行共用同一份分派规则，因此界面拿到的命令与实际执行的命令不会分叉。
+/// 失败不是 `Err`：非零退出码属于结果，要原样回传（ADR-0018 / ADR-0029）。
+pub fn run_lifecycle(
+    action: LifecycleAction,
+    platform: &str,
+    confirmed: bool,
+    runner: &stream::Runner,
+) -> Result<LifecycleResult, Error> {
+    let plan = match action {
+        LifecycleAction::Install => plan_mise_install(platform),
+        LifecycleAction::Update => plan_mise_update()?,
+    };
+    let outcome = lifecycle::execute(&plan, confirmed, runner)?;
+    Ok(LifecycleResult { plan, outcome })
 }
 
 /// 读取已安装/已配置的工具清单（`mise ls --json`）。

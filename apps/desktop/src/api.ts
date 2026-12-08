@@ -65,6 +65,167 @@ export interface RegistryTool {
   aliases: string[];
 }
 
+/** 组合分类；`other` 兜住未来新增分类，不丢数据。 */
+export type PresetCategory = "web" | "java" | "python" | "rust" | "other";
+
+/** 组合里的一项：版本缺省表示交给 mise 解析 latest（与清单项同义）。 */
+export interface PresetItem {
+  tool: string;
+  version: string | null;
+  edition: string | null;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  category: PresetCategory;
+  summary: string;
+  items: PresetItem[];
+}
+
+export interface PresetCatalog {
+  schemaVersion: number;
+  presets: Preset[];
+}
+
+/** 校验问题码；中文文案在 viewModel，核心层只给码与上下文。 */
+export type PresetIssueKind =
+  | "duplicateId"
+  | "emptyPreset"
+  | "emptyTool"
+  | "versionHasSpace"
+  | "editionWithoutVersion"
+  | "duplicateItem"
+  | "unknownTool";
+
+export interface PresetIssue {
+  presetId: string;
+  itemIndex: number | null;
+  kind: PresetIssueKind;
+  detail: string;
+}
+
+export interface PresetCatalogDraft {
+  catalog: PresetCatalog;
+  issues: PresetIssue[];
+}
+
+/**
+ * 安装方式证据的来源（M4-01）：路径命中包管理器目录、doctor 的安装方式字段、自更新可用性。
+ *
+ * 三类各自可解释，界面按 `kind` 分组展示，`detail` 是核心层观察到的事实原文。
+ */
+export type EvidenceKind = "path" | "doctor" | "selfUpdate";
+
+export interface InstallEvidence {
+  kind: EvidenceKind;
+  detail: string;
+}
+
+/**
+ * 安装方式检测结果：结论 + 证据链。
+ *
+ * `kind` 与 `MiseInfo.installMethod` 由同一个核心函数得出，不会互相矛盾；
+ * 证据不足或冲突时 `kind = "unknown"`，界面不得据此猜更新命令（ADR-0006）。
+ */
+export interface InstallMethodReport {
+  kind: InstallMethod;
+  evidence: InstallEvidence[];
+}
+
+/**
+ * shell 集成模式（M4-04）：四态，`unknown` 是独立出口。
+ *
+ * - `activated`：shell 钩子生效（`doctor.activated = true`）；
+ * - `shimsOnly`：未激活，靠 shims 目录在 PATH 上工作；
+ * - `neither`：两者都没有，mise 装的工具命令可能找不到；
+ * - `unknown`：字段缺失或与 `paths` 矛盾，核心层不猜。
+ */
+export type ShellMode = "activated" | "shimsOnly" | "neither" | "unknown";
+
+/** shell 证据来源：activate 状态 / shims 字段 / paths 对照 / shell 名。 */
+export type ShellEvidenceKind = "activated" | "shimsOnPath" | "shimsPath" | "shellName";
+
+export interface ShellEvidence {
+  kind: ShellEvidenceKind;
+  detail: string;
+}
+
+/**
+ * shell 集成诊断结果（只读）。
+ *
+ * 与 `MiseInfo` 的 `activated` / `shimsOnPath`（缺省 `false`）不同，这里区分
+ * 「观察到 false」与「字段缺失」，缺失时不判定模式。**不写任何 shell profile**。
+ */
+export interface ShellIntegrationReport {
+  shell: string | null;
+  mode: ShellMode;
+  evidence: ShellEvidence[];
+}
+
+/** 安装还是更新；两者共用同一套计划/确认/执行语义。 */
+export type LifecycleAction = "install" | "update";
+
+/**
+ * 执行策略（ADR-0006 / ADR-0029）。`manual` = 没有可执行命令，界面只给说明。
+ * 中文标签在 `viewModel.ts`，核心层只给枚举。
+ */
+export type LifecycleStrategy = "selfUpdate" | "winget" | "scoop" | "homebrew" | "manual";
+
+/** 是否需要提权；`maybe` = 由系统或安装器决定，不能承诺「一定不弹 UAC」。 */
+export type LifecycleElevation = "none" | "maybe" | "unknown";
+
+/**
+ * 安装/更新计划：只描述「跑什么、改什么、有什么风险」，本身不执行（ADR-0018）。
+ *
+ * `available = false` 时 `display` 通常为空——**空就是不给命令**，
+ * 避免用户去跑一条本机跑不通的命令（ADR-0029）。
+ */
+export interface LifecyclePlan {
+  action: LifecycleAction;
+  strategy: LifecycleStrategy;
+  /** 程序名（`winget` / `scoop` / `brew` / `mise`）；手动策略为 null。 */
+  program: string | null;
+  /** 探测到的绝对路径；null = 不在 PATH。 */
+  programPath: string | null;
+  args: string[];
+  display: string;
+  available: boolean;
+  blockedReason: string | null;
+  effects: string[];
+  elevation: LifecycleElevation;
+  elevationNote: string;
+  /** 安装是否可能改 PATH（WinGet 会加用户 PATH）。 */
+  modifiesPath: boolean;
+  rollback: string;
+  risks: string[];
+  docUrl: string;
+  manualNote: string | null;
+  currentVersion: string | null;
+  /** 当前进程使用 MISE_UI_MISE_BIN（仅调试）：检测不看 PATH，文案必须避免误导。 */
+  debugOverride: boolean;
+}
+
+export type LifecycleStatus = "succeeded" | "failed" | "cancelled";
+
+/** 执行结果：退出码、输出尾部、用时，以及执行前后重新检测到的版本。 */
+export interface LifecycleOutcome {
+  status: LifecycleStatus;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+  /** 执行后是否检测到 mise；安装后 PATH 未刷新时为 false。 */
+  detected: boolean;
+  versionBefore: string | null;
+  versionAfter: string | null;
+}
+
+export interface LifecycleResult {
+  plan: LifecyclePlan;
+  outcome: LifecycleOutcome;
+}
+
 export interface OutdatedTool {
   name: string;
   requested: string | null;
@@ -117,6 +278,46 @@ export interface UiStateDraft {
 export interface BasketFailure {
   path: string;
   kind: "corrupt" | "io" | "invalid" | "path" | "error";
+  message: string;
+}
+
+/**
+ * 一条操作历史（M4-05）：本应用自己发起的安装动作，存应用数据目录的 `history.sqlite3`。
+ *
+ * `at` 是 RFC3339 UTC；未指定版本/发行版时如实为 `null`，不补 latest。
+ * `outcome` 与 `InstallStatus` 同值：取消不是失败（ADR-0019）。
+ */
+export interface HistoryEvent {
+  at: string;
+  /** `install`（单项）或 `batch`（批量中的一项）。 */
+  kind: string;
+  tool: string | null;
+  version: string | null;
+  edition: string | null;
+  scope: Scope | null;
+  outcome: InstallStatus | null;
+  exitCode: number | null;
+  /** 失败时保留的一行原因；成功与取消为空。 */
+  message: string | null;
+}
+
+/** 最近若干条 + 总条数 + 库文件路径。 */
+export interface HistoryView {
+  path: string;
+  total: number;
+  events: HistoryEvent[];
+}
+
+/** 导出结果：Markdown 落点与条数（不导出数据库文件本身）。 */
+export interface HistoryExport {
+  path: string;
+  count: number;
+}
+
+/** 历史不可用的结构化错误；`kind = corrupt` 时库已损坏且**未被改写**。 */
+export interface HistoryFailure {
+  path: string;
+  kind: "corrupt" | "io" | "path" | "error";
   message: string;
 }
 
@@ -233,12 +434,100 @@ export type BatchEvent =
     }
   | { kind: "failed"; message: string };
 
+/**
+ * 项目扫描（M5-01）：`mise.toml` / `.tool-versions` 的来源文件。
+ * 核心层只读这两个文件，不写、不调用 mise 子命令（ADR-0007 / ADR-0023）。
+ */
+export type ProjectSourceKind = "miseToml" | "toolVersions";
+
+/** `unknown` = 原值不是可读的版本字符串（数组、布尔、无 version 的内联表等），必须如实展示。 */
+export type ProjectRequestState = "known" | "unknown";
+
+export interface ProjectRequest {
+  tool: string;
+  version: string | null;
+  raw: string;
+  source: ProjectSourceKind;
+  state: ProjectRequestState;
+  note: string | null;
+}
+
+export interface ProjectFile {
+  path: string;
+  kind: ProjectSourceKind;
+}
+
+/**
+ * 「项目请求 vs 当前激活」四态：已满足 / 有差异 / 未安装 / 不确定。
+ * `unknown` 承载离线无法判断的情况（别名、发行版对不上、值不可解析），不并进其它三态。
+ */
+export type ProjectDiffState = "satisfied" | "mismatch" | "missing" | "unknown";
+
+export type ProjectDiffReason =
+  | "activeVersionMatches"
+  | "otherVersionActive"
+  | "notActivated"
+  | "notInstalled"
+  | "notDownloaded"
+  | "editionDiffers"
+  | "unsupportedValue"
+  | "versionAlias";
+
+export interface ProjectDiff {
+  tool: string;
+  requestedVersion: string | null;
+  requestRaw: string;
+  source: ProjectSourceKind;
+  activeVersion: string | null;
+  installedVersions: string[];
+  state: ProjectDiffState;
+  reason: ProjectDiffReason;
+  /** 供复制的建议命令（`mise use <tool>@<version>`）；不执行，版本不可解析时为 null。 */
+  command: string | null;
+}
+
+export interface ProjectSummary {
+  total: number;
+  satisfied: number;
+  mismatch: number;
+  missing: number;
+  unknown: number;
+}
+
+export interface ProjectScan {
+  root: string;
+  files: ProjectFile[];
+  requests: ProjectRequest[];
+  diffs: ProjectDiff[];
+  summary: ProjectSummary;
+}
+
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
 export async function detectMise(): Promise<MiseInfo> {
   return invoke<MiseInfo>("detect_mise");
+}
+
+/**
+ * 安装方式检测（只读）：结论 + 证据链。
+ *
+ * 会多跑一次 `mise doctor --json`（本机约 0.4s），不调用 winget/scoop/brew、不联网；
+ * 只在诊断页挂载时调用，不在应用启动时批量预取。
+ */
+export async function detectInstallMethod(): Promise<InstallMethodReport> {
+  return invoke<InstallMethodReport>("detect_install_method");
+}
+
+/**
+ * shell 集成诊断（只读）：模式 + 证据链。
+ *
+ * 只读一次 `mise doctor --json`，不调用 `mise activate`、不写 profile、不联网；
+ * 只在诊断页挂载时调用，失败由页面提供重试。
+ */
+export async function detectShellIntegration(): Promise<ShellIntegrationReport> {
+  return invoke<ShellIntegrationReport>("detect_shell_integration");
 }
 
 export async function listTools(): Promise<ToolInstall[]> {
@@ -268,6 +557,15 @@ export async function listRemoteVersions(tool: string): Promise<RemoteVersion[]>
  */
 export async function listRegistry(): Promise<RegistryTool[]> {
   return invoke<RegistryTool[]>("list_registry");
+}
+
+/**
+ * 读取推荐组合与结构校验结果（M3-01）。
+ *
+ * 内嵌数据，不发网络请求；版本可用性不在这里判断，交给加入清单后的预检。
+ */
+export async function listPresets(): Promise<PresetCatalogDraft> {
+  return invoke<PresetCatalogDraft>("list_presets");
 }
 
 /** 读取首启状态；文件不存在或损坏都返回「未完成」，不阻塞应用。 */
@@ -328,6 +626,71 @@ export async function cancelBatch(): Promise<boolean> {
   return invoke<boolean>("cancel_batch");
 }
 
+/**
+ * 项目扫描（只读）：从给定目录向上找项目根，解析 `mise.toml` / `.tool-versions`，
+ * 与传入的 `mise ls` 快照对照。命令不调用 mise、不写文件；找不到配置时返回 null。
+ */
+export async function scanProject(path: string, tools: ToolInstall[]): Promise<ProjectScan | null> {
+  return invoke<ProjectScan | null>("scan_project", { path, tools });
+}
+
+/**
+ * 操作历史（M4-05）：最近 `limit` 条 + 总条数 + 库路径。
+ *
+ * 只读本机 SQLite；库损坏时抛出 `HistoryFailure`，且原文件未被改写（ADR-0012）。
+ * 记录写入由命令层负责（单项安装返回后、批量每项 `finished`），这里只读。
+ */
+export async function listHistory(limit = 20): Promise<HistoryView> {
+  return invoke<HistoryView>("list_history", { limit });
+}
+
+/** 清空操作历史（界面负责二次确认）；只删记录，不删库文件。 */
+export async function clearHistory(): Promise<HistoryView> {
+  return invoke<HistoryView>("clear_history");
+}
+
+/** 导出为 Markdown，固定落在应用数据目录并返回路径；不弹系统对话框。 */
+export async function exportHistory(): Promise<HistoryExport> {
+  return invoke<HistoryExport>("export_history");
+}
+
+/**
+ * mise 安装计划（M4-02，只读）：探测 `winget` 是否在 PATH，按平台给出命令与影响说明。
+ *
+ * 只在「检测不到 mise」时调用；已装 mise 时不得调用，也不得出现安装入口（ADR-0020）。
+ * 探测结果按需触发，不在应用启动时跑。
+ */
+export async function planMiseInstall(platform: string): Promise<LifecyclePlan> {
+  return invoke<LifecyclePlan>("plan_mise_install", { platform });
+}
+
+/**
+ * mise 更新计划（M4-03，只读）：按安装方式分派，并探测包管理器是否在 PATH。
+ *
+ * 会跑一次 `mise doctor --json`（约 0.4s）读安装方式与自更新标志；
+ * 只在用户点击时调用，不在页面加载时执行。
+ */
+export async function planMiseUpdate(): Promise<LifecyclePlan> {
+  return invoke<LifecyclePlan>("plan_mise_update");
+}
+
+/**
+ * 执行安装/更新：命令层会**自己重新出计划**再执行，不接受前端传来的命令文本。
+ * `confirmed = false` 会被核心层拒绝（计划先行）。
+ */
+export async function executeLifecycle(
+  action: LifecycleAction,
+  platform: string,
+  confirmed: boolean
+): Promise<LifecycleResult> {
+  return invoke<LifecycleResult>("execute_lifecycle", { action, platform, confirmed });
+}
+
+/** 取消当前安装/更新：核心层终止整棵进程树；没有任务时返回 false。 */
+export async function cancelLifecycle(): Promise<boolean> {
+  return invoke<boolean>("cancel_lifecycle");
+}
+
 export function errorText(error: unknown): string {
   if (typeof error === "string") return error;
   if (error instanceof Error) return error.message;
@@ -342,6 +705,18 @@ export function basketFailure(error: unknown): BasketFailure | null {
   return {
     path: typeof candidate.path === "string" ? candidate.path : "",
     kind: candidate.kind as BasketFailure["kind"],
+    message: candidate.message
+  };
+}
+
+/** 命令层返回的历史错误；无法识别时返回 null。 */
+export function historyFailure(error: unknown): HistoryFailure | null {
+  if (typeof error !== "object" || error === null) return null;
+  const candidate = error as Partial<HistoryFailure>;
+  if (typeof candidate.message !== "string" || typeof candidate.kind !== "string") return null;
+  return {
+    path: typeof candidate.path === "string" ? candidate.path : "",
+    kind: candidate.kind as HistoryFailure["kind"],
     message: candidate.message
   };
 }

@@ -8,6 +8,25 @@ fn detect_mise() -> Result<mise_core::MiseInfo, String> {
     mise_core::detect_mise().map_err(|error| error.to_string())
 }
 
+/// 安装方式检测（M4-01）：结论 + 证据链（路径 / doctor 字段 / 自更新可用性）。
+///
+/// 与 `detect_mise` 分开的理由：`MiseInfo` 只带一个结论，而证据链是「可解释」的独立产物，
+/// 会随重新检测变化；单独一条命令让界面能只刷新证据、不必重读工具清单。
+/// 只读：读一次可执行文件路径与 `mise doctor --json`，不调用 winget/scoop/brew，不联网。
+#[tauri::command]
+fn detect_install_method() -> Result<mise_core::InstallMethodReport, String> {
+    mise_core::detect_install_method().map_err(|error| error.to_string())
+}
+
+/// shell 集成诊断（M4-04）：四态模式 + 证据链（activate / shims / paths 对照 / shell 名）。
+///
+/// 只读：读一次 `mise doctor --json`，**不**调用 `mise activate`、不写任何 shell profile、
+/// 不联网。修复说明由界面以纯文本给出，命令层不执行任何写入。
+#[tauri::command]
+fn detect_shell_integration() -> Result<mise_core::ShellIntegrationReport, String> {
+    mise_core::detect_shell_integration().map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn list_tools() -> Result<Vec<mise_core::ToolInstall>, String> {
     mise_core::list_tools().map_err(|error| error.to_string())
@@ -153,6 +172,25 @@ fn list_registry() -> Result<Vec<mise_core::RegistryTool>, String> {
     mise_core::list_registry().map_err(|error| error.to_string())
 }
 
+/// 推荐组合：内置数据 + 结构校验结果。
+///
+/// 组合是数据不是页面（M3-01）。校验只做结构与格式，**不**联网核对版本是否存在：
+/// 版本可用性在加入清单后的预检阶段暴露（ADR-0017）。工具存在性校验需要 registry
+/// 快照，本命令刻意不主动拉取，遵守 ADR-0011 的按需约束。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PresetCatalogDraft {
+    catalog: mise_core::PresetCatalog,
+    issues: Vec<mise_core::PresetIssue>,
+}
+
+#[tauri::command]
+fn list_presets() -> Result<PresetCatalogDraft, String> {
+    let catalog = mise_core::presets::catalog().map_err(|error| error.to_string())?;
+    let issues = mise_core::presets::validate(&catalog, None);
+    Ok(PresetCatalogDraft { catalog, issues })
+}
+
 /// 预检：把清单项与本机 `mise ls` 快照对照，算出复用 / 新装 / 升级 / 需确认。
 ///
 /// M2-03 的边界是**只计算与展示**：本命令不调用任何 mise 子命令（快照由前端把启动或
@@ -175,12 +213,18 @@ fn plan_install(item: mise_core::BasketItem) -> Result<mise_core::InstallPlan, S
 
 /// 执行单个清单项。核心层会在执行前重新读快照并重算预检，
 /// 并在 `confirmed = false` 时拒绝「需确认」的项（ADR-0018）。
+///
+/// 执行结束后写一条操作历史（M4-05）。历史写入失败**不影响**安装结果：
+/// 用户要的是安装是否成功，历史只是事后回溯，失败的记录会在诊断页显示「历史不可用」。
 #[tauri::command]
 fn install_item(
+    app: AppHandle,
     item: mise_core::BasketItem,
     confirmed: bool,
 ) -> Result<mise_core::InstallResult, String> {
-    mise_core::install_item(item, confirmed).map_err(|error| error.to_string())
+    let result = mise_core::install_item(item, confirmed).map_err(|error| error.to_string())?;
+    record_history(&app, mise_core::history::event_for_install(&result));
+    Ok(result)
 }
 
 /// 批量预检 + 逐项计划（只读）：界面在确认前展示项数、需确认数、写配置次数。
@@ -217,9 +261,28 @@ fn start_batch(
         runner
     };
 
+    let history_items = items.clone();
+    let history_app = app.clone();
+
     std::thread::spawn(move || {
         let emit_app = app.clone();
         let mut emit = move |event: mise_core::BatchEvent| {
+            // 批量写入点：每一项的 `finished` 事件落一条历史（ADR-0030）。
+            // 记录失败不影响执行与界面。
+            if let mise_core::BatchEvent::Finished {
+                index,
+                status,
+                exit_code,
+                ..
+            } = &event
+            {
+                if let Some(item) = history_items.get(*index) {
+                    record_history(
+                        &history_app,
+                        mise_core::history::event_for_batch(item, *status, *exit_code),
+                    );
+                }
+            }
             let _ = emit_app.emit("install://batch", event);
         };
 
@@ -253,16 +316,247 @@ fn cancel_batch(batch: State<'_, BatchRunner>) -> Result<bool, String> {
     }
 }
 
+/// 操作历史（M4-05）：最近 N 条 + 总条数 + 库文件路径。
+///
+/// 只读本机 `history.sqlite3`（应用数据目录，ADR-0026）。库打不开或表结构损坏时返回
+/// 结构化错误，界面显示「历史不可用」并停用清空/导出——**不删库、不重建**（ADR-0012）。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryView {
+    path: String,
+    total: u64,
+    events: Vec<mise_core::HistoryEvent>,
+}
+
+/// 导出结果：人可读 Markdown 的落点与条数（不返回数据库文件）。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryExport {
+    path: String,
+    count: usize,
+}
+
+/// 历史不可用时的结构化错误；`kind` 让界面区分「库损坏」与「读写失败」。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryFailure {
+    path: String,
+    kind: &'static str,
+    message: String,
+}
+
+fn history_path(app: &AppHandle) -> Result<PathBuf, HistoryFailure> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| mise_core::history::library_path(&dir))
+        .map_err(|error| HistoryFailure {
+            path: String::new(),
+            kind: "path",
+            message: format!("could not resolve the application data directory: {error}"),
+        })
+}
+
+fn history_failure(path: &Path, error: mise_core::Error) -> HistoryFailure {
+    let kind = match &error {
+        mise_core::Error::History { .. } => "corrupt",
+        mise_core::Error::Io { .. } => "io",
+        _ => "error",
+    };
+    HistoryFailure {
+        path: path.display().to_string(),
+        kind,
+        message: error.to_string(),
+    }
+}
+
+/// 写一条历史。失败就跳过：安装结果比历史记录重要，诊断页会如实显示库为什么不可用。
+fn record_history(app: &AppHandle, event: mise_core::HistoryEvent) {
+    let Ok(path) = history_path(app) else {
+        return;
+    };
+    let Ok(history) = mise_core::History::open(&path) else {
+        return;
+    };
+    let _ = history.record(&event);
+}
+
+/// 读取最近 `limit` 条历史（新的在前）与总条数。
+#[tauri::command]
+fn list_history(app: AppHandle, limit: u32) -> Result<HistoryView, HistoryFailure> {
+    let path = history_path(&app)?;
+    let history = mise_core::History::open(&path).map_err(|error| history_failure(&path, error))?;
+    let total = history
+        .total()
+        .map_err(|error| history_failure(&path, error))?;
+    let events = history
+        .recent(limit)
+        .map_err(|error| history_failure(&path, error))?;
+    Ok(HistoryView {
+        path: path.display().to_string(),
+        total,
+        events,
+    })
+}
+
+/// 清空操作历史（用户显式动作，界面负责二次确认）。只删记录，不删库文件。
+#[tauri::command]
+fn clear_history(app: AppHandle) -> Result<HistoryView, HistoryFailure> {
+    let path = history_path(&app)?;
+    let history = mise_core::History::open(&path).map_err(|error| history_failure(&path, error))?;
+    history
+        .clear()
+        .map_err(|error| history_failure(&path, error))?;
+    Ok(HistoryView {
+        path: path.display().to_string(),
+        total: 0,
+        events: Vec::new(),
+    })
+}
+
+/// 导出操作历史为 Markdown，返回导出路径。**不弹系统对话框**，固定落在应用数据目录。
+///
+/// 内容含本机工具名与版本，界面在导出前必须提示「请自行检查」（ADR-0030）。
+#[tauri::command]
+fn export_history(app: AppHandle) -> Result<HistoryExport, HistoryFailure> {
+    let path = history_path(&app)?;
+    let history = mise_core::History::open(&path).map_err(|error| history_failure(&path, error))?;
+    let export_path = app
+        .path()
+        .app_data_dir()
+        .map(|dir| dir.join("history-export.md"))
+        .map_err(|error| HistoryFailure {
+            path: String::new(),
+            kind: "path",
+            message: format!("could not resolve the application data directory: {error}"),
+        })?;
+    let count = history
+        .export_markdown(&export_path)
+        .map_err(|error| history_failure(&export_path, error))?;
+    Ok(HistoryExport {
+        path: export_path.display().to_string(),
+        count,
+    })
+}
+
+/// mise 安装指引的计划（M4-02）：**只读**，不执行任何命令。
+///
+/// 探测 `winget` 是否在 PATH，按平台返回可执行的一键安装计划或手动说明。
+/// 只在「检测不到 mise」时由界面调用；已装 mise 时不得出现安装入口（ADR-0020）。
+#[tauri::command]
+fn plan_mise_install(platform: String) -> mise_core::LifecyclePlan {
+    mise_core::plan_mise_install(&platform)
+}
+
+/// mise 更新计划（M4-03）：按安装方式分派 + 探测包管理器是否在 PATH。
+///
+/// 只读：一次 doctor（拿安装方式与 `self_update_available`）+ 一次版本读取，不执行更新。
+/// 必须由用户显式触发，不在页面加载时自动运行（ADR-0011）。
+#[tauri::command]
+fn plan_mise_update() -> Result<mise_core::LifecyclePlan, String> {
+    mise_core::plan_mise_update().map_err(|error| error.to_string())
+}
+
+/// 当前安装/更新任务的执行器：同一时间只允许一个，避免两个包管理器抢同一份安装目录。
+#[derive(Default)]
+struct LifecycleRunner(std::sync::Mutex<Option<mise_core::Runner>>);
+
+/// 执行安装/更新计划。命令**自己重新出计划**再执行，不接受前端传来的命令文本。
+///
+/// 用 `#[tauri::command(async)]` 放到线程池：执行可能持续数十秒，
+/// 且必须让并发的 `cancel_lifecycle` 能被处理（Windows 用 `taskkill /T /F` 终止进程树）。
+/// 失败不是 `Err`：非零退出码属于结果，原样回传（ADR-0018 / ADR-0029）。
+#[tauri::command(async)]
+fn execute_lifecycle(
+    lifecycle: State<'_, LifecycleRunner>,
+    action: mise_core::LifecycleAction,
+    platform: String,
+    confirmed: bool,
+) -> Result<mise_core::LifecycleResult, String> {
+    let runner = {
+        let mut slot = lifecycle
+            .0
+            .lock()
+            .map_err(|_| "lifecycle state poisoned".to_string())?;
+        if slot.is_some() {
+            return Err("已有一个安装或更新任务正在执行".to_string());
+        }
+        let runner = mise_core::Runner::new();
+        *slot = Some(runner.clone());
+        runner
+    };
+
+    let result = mise_core::run_lifecycle(action, &platform, confirmed, &runner);
+
+    if let Ok(mut slot) = lifecycle.0.lock() {
+        *slot = None;
+    }
+
+    let result = result.map_err(|error| error.to_string())?;
+
+    // ------------------------------------------------------------------
+    // M4-05 操作历史写入点（ADR-0026：本机 SQLite，可清理、导出前提示）。
+    //
+    // 这里是唯一「一次安装/更新真正结束」的位置，记录所需字段已经齐了，
+    // 不需要再从界面或 plan 里二次拼装：
+    //   action            = result.plan.action            （install / update）
+    //   strategy          = result.plan.strategy          （selfUpdate / winget / scoop / homebrew / manual）
+    //   command           = result.plan.display / result.plan.args
+    //   status            = result.outcome.status         （succeeded / failed / cancelled）
+    //   exit_code         = result.outcome.exit_code
+    //   duration_ms       = result.outcome.duration_ms
+    //   version_before/after = result.outcome.version_*
+    //   detected          = result.outcome.detected      （安装后是否真的检测到 mise）
+    //
+    // 约束：写历史失败只记录日志，不改变本次结果；取消的记录也要落库（不算失败）。
+    // 计划阶段不写历史——「看过计划但没执行」不是一次操作。
+    // ------------------------------------------------------------------
+    Ok(result)
+}
+
+/// 取消当前安装/更新：置位信号并终止进程树；没有任务时返回 false。
+#[tauri::command]
+fn cancel_lifecycle(lifecycle: State<'_, LifecycleRunner>) -> Result<bool, String> {
+    let slot = lifecycle
+        .0
+        .lock()
+        .map_err(|_| "lifecycle state poisoned".to_string())?;
+    match slot.as_ref() {
+        Some(runner) => {
+            runner.cancel();
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
+/// 项目扫描（M5-01）：从界面传入的目录向上找项目根，解析 `mise.toml` / `.tool-versions`，
+/// 再与传入的 `mise ls` 快照对照出「已满足 / 有差异 / 缺失 / 不确定」。
+///
+/// **严格只读**：只读这两个配置文件，不调用任何 mise 子命令、不联网、不写任何文件；
+/// 路径由界面给出（命令层不猜目录），快照与预检同样由前端传入（ADR-0017 / ADR-0023）。
+/// 找不到配置时返回 `None`，由界面说明「这个目录不是项目根」。
+#[tauri::command]
+fn scan_project(
+    path: String,
+    tools: Vec<mise_core::ToolInstall>,
+) -> Result<Option<mise_core::ProjectScan>, String> {
+    mise_core::project::scan(Path::new(&path), &tools).map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 应用自身的更新（M5-03）：只在用户点击后检查，不自动下载（ADR-0006）。
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BatchRunner::default())
+        .manage(LifecycleRunner::default())
         .invoke_handler(tauri::generate_handler![
             detect_mise,
             list_tools,
             list_remote_versions,
             check_outdated,
             list_registry,
+            list_presets,
             load_basket,
             save_basket,
             load_ui_state,
@@ -272,7 +566,17 @@ pub fn run() {
             install_item,
             plan_batch,
             start_batch,
-            cancel_batch
+            cancel_batch,
+            detect_install_method,
+            detect_shell_integration,
+            scan_project,
+            list_history,
+            clear_history,
+            export_history,
+            plan_mise_install,
+            plan_mise_update,
+            execute_lifecycle,
+            cancel_lifecycle
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

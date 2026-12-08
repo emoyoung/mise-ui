@@ -299,6 +299,40 @@ onboardingDone = false → 浮层（检测 → 挑选 → 完成）
 - 首启加入清单的项带 `sources: ["onboarding"]`、`version: null`；具体版本/发行版仍走工具详情，不在首启里复制一套版本选择逻辑。
 - 界面用 `.app[data-onboarding-state]`（`loading` / `detect` / `pick` / `done` / `hidden`）暴露判定进度：异步读取必须先区分「还在读」与「确认不显示」，否则验收脚本与用户都可能误判。
 
+## mise 自身的安装与更新（M4-02 / M4-03）
+
+「怎么把 mise 装上」与「怎么把 mise 升上去」共用一套计划语义（ADR-0006 / ADR-0029）：
+
+```text
+plan_mise_install(platform)            plan_mise_update()
+  Probe::current()                       detect_mise()（只读）
+  → winget 在 PATH?                      → install_method（kind）+ self_update_available
+  → LifecyclePlan                        → Probe::current()
+     action / strategy / program          → LifecyclePlan（按 kind 分派）
+     args[] / display / available
+     effects / elevation / rollback
+     risks / doc_url / blocked_reason
+
+execute_lifecycle(action, platform, confirmed)   cancel_lifecycle()
+  命令层重新出计划（不信任前端命令）              runner.cancel() → taskkill /T /F
+  → execute(plan, confirmed, runner)
+     未确认 / 手动策略 / 程序已消失 → InvalidArgument（零执行）
+     → run_streaming(...) → 重新 detect_mise()
+     → LifecycleOutcome { status, exit_code, stdout, stderr, duration_ms,
+                          detected, version_before, version_after }
+```
+
+约束：
+
+- **探测决定给不给命令**：`winget` / `scoop` / `brew` 不在 PATH 时 `display` 为空、`available = false`，
+  界面只有文档链接与手动说明，没有执行按钮。`unknown` 安装方式同理（不给命令）。
+- **只动 mise**：不升级用户工具、不写 `config.toml`；工具升级仍在清单里走预检 + 计划。
+- **执行后必须复检**：安装后 `detected = false` 是正常现象（WinGet 写的是用户 PATH 注册表，
+  当前进程不刷新），界面写「重启应用或新开终端」，不写「安装成功」。
+- **安装入口只在缺失态出现**：首启检测步骤与缺失态卡片；已装 mise 时诊断页只有更新卡片（ADR-0020）。
+- **按需探测**：计划与探测都由用户点击触发，不在启动或页面加载时运行。
+- **不执行远程脚本**：Linux 的 `curl … | sh` 只作可复制文本；Windows 的 WinGet 是唯一会执行的安装命令。
+
 ## 安装执行（M2-04 阶段 A）
 
 单项安装分两步，**计划不写、执行才写**（ADR-0018）：
@@ -385,12 +419,19 @@ canonical(path) starts_with(canonical(allowed_root))
 - 前端不轮询；后端事件推送；窗口隐藏时暂停刷新。
 - 安装日志环形缓冲（例如 2000 行），避免无限内存。
 
-## 目录规划（M1 落地）
+## 目录规划（M1 落地，M2 收尾调整前端分层）
 
 ```text
 apps/
   desktop/                 React + TS + Vite
-    src/                   App.tsx / api.ts / viewModel.ts（概览、工具、诊断）
+    src/App.tsx            应用外壳：取数、跨页状态编排、页面切换（不定义页面内部状态）
+    src/appTypes.ts        跨页视图类型（View / LoadState / 清单与预检状态）与导航元数据
+    src/ErrorBoundary.tsx  渲染错误边界；异常降级为卡片，只写本机控制台
+    src/api.ts             命令封装与 DTO（invoke 的唯一边界）
+    src/viewModel.ts       纯函数视图模型（文案、过滤、reducer），可单测
+    src/pages/             页面：只接 props，不取数（概览 / 工具 / 诊断）
+    src/features/          有业务含义的功能组件（onboarding / tools / basket / install）
+    src/components/        无业务语义的通用组件（加载、浏览器预览、缺 mise、错误卡片）
     src/ui/                设计令牌与组件层（tokens/base/components，见设计系统）
     src/styles.css         应用外壳：导入 ui/ 并定义侧栏、顶栏、内容区
     src-tauri/             Tauri 壳、命令层、图标、配置
@@ -412,6 +453,8 @@ tools/                     校验脚本
 ```
 
 原型（`docs/design/src`）保持独立，不参与 Tauri 构建，也不参与产品样式；正式 UI 继承原型的布局与信息架构，视觉基线由设计系统决定（ADR-0015）。
+
+前端分层的判定标准只有一条：**新增文件放哪里，取决于它是否需要取数**。需要取数与跨页状态编排的只有 `App.tsx`；页面只接收 props；有业务含义的交互放 `features/`；纯展示放 `components/`。多会话并行时的文件归属与验证约定见 [notes/PARALLEL-WORK.md](notes/PARALLEL-WORK.md)（ADR-0021）。
 
 ## 样式分层
 

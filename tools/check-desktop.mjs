@@ -46,7 +46,11 @@ async function findTarget() {
     try {
       const response = await fetch(`http://127.0.0.1:${PORT}/json/list`);
       const targets = await response.json();
-      const page = targets.find((target) => target.type === "page" && target.url.includes("127.0.0.1"));
+      // dev（devUrl）页面在 127.0.0.1；打包后的 frontendDist 走 Tauri 自定义协议，
+      // 生产资源上的 CSP 只能在这一种形态下验证（dev 不注入 CSP），所以两种都接受。
+      const page = targets.find(
+        (target) => target.type === "page" && /127\.0\.0\.1|tauri\.localhost|tauri:\/\//.test(target.url)
+      );
       if (page?.webSocketDebuggerUrl) return page;
     } catch {
       // 端口尚未就绪
@@ -205,12 +209,16 @@ async function main() {
       "首启引导没有可用的跳过/关闭按钮"
     );
     await waitFor("!document.querySelector('[data-onboarding]')", "首启引导关闭", 10_000);
-    check(
-      await evaluate(`
+    // 落盘是 fire-and-forget（不阻塞关闭），只读一次容易读到「还没写完」。
+    // 断言放宽的是时机，不是语义：仍然要求最终必须为 true。
+    let persisted = false;
+    for (let attempt = 0; attempt < 20 && !persisted; attempt += 1) {
+      persisted = await evaluate(`
         window.__TAURI_INTERNALS__.invoke('load_ui_state').then((draft) => draft.state.onboardingDone === true)
-      `),
-      "关闭引导后没有记录 onboardingDone"
-    );
+      `);
+      if (!persisted) await sleep(250);
+    }
+    check(persisted, "关闭引导后没有记录 onboardingDone");
     check(
       await evaluate("!!document.querySelector('[data-onboarding-open]')"),
       "缺少「重新查看引导」入口，误关后无法再次进入"
@@ -643,6 +651,190 @@ async function main() {
     }
   }
 
+  // 推荐组合（M3-02）：列表、分类过滤、模板措辞。
+  // 这里只读不改：点击「加入清单」会改动草稿，破坏脚本后面的 --keep-basket 语义，
+  // 加入流程由 M3-04 的整组合并断言承接。
+  check(await clickNav("推荐组合"), "未找到「推荐组合」导航项");
+  await waitFor("!!document.querySelector('[data-presets-page=\"ready\"]')", "推荐组合页");
+  const presetCount = await evaluate("document.querySelectorAll('[data-preset-card]').length");
+  check(presetCount >= 4, `内置组合应有至少 4 个，实际 ${presetCount}`);
+
+  const presetsText = await evaluate("document.querySelector('.content').innerText");
+  check(/结构校验/.test(presetsText), "推荐组合页未说明校验边界");
+  check(/不会自动安装|不要求装完/.test(presetsText), "推荐组合页未说明组合不等于安装");
+
+  const clickFilter = (key) => evaluate(`
+    (() => {
+      const button = document.querySelector('[data-preset-filter="${key}"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()
+  `);
+
+  check(await clickFilter("java"), "未找到 Java 分类按钮");
+  await waitFor(
+    "document.querySelectorAll('[data-preset-card]').length === 1",
+    "按 Java 过滤后的组合列表"
+  );
+  const javaCard = await evaluate(
+    "document.querySelector('[data-preset-card]')?.getAttribute('data-preset-card') ?? ''"
+  );
+  check(javaCard === "java-backend", `Java 过滤后命中的是 ${javaCard}`);
+
+  check(await clickFilter("all"), "未找到「全部」分类按钮");
+  await waitFor(
+    `document.querySelectorAll('[data-preset-card]').length === ${presetCount}`,
+    "切回全部后的组合列表"
+  );
+  shots.push(await screenshot("app-presets.png"));
+
+  // 组合详情（M3-03）：默认全选、可逐项取消、只剩一项仍可加入。
+  // 只读断言：不点「加入清单」，避免改动草稿破坏后面的 --keep-basket 语义。
+  check(
+    await evaluate(`
+      (() => {
+        const button = document.querySelector('[data-preset-open="java-backend"]');
+        if (!button) return false;
+        button.click();
+        return true;
+      })()
+    `),
+    "未找到 Java 组合的「详情」按钮"
+  );
+  await waitFor("!!document.querySelector('[data-preset-detail]')", "组合详情抽屉");
+  const defaultSelection = await evaluate(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected') ?? ''"
+  );
+  check(/^\d+\/\d+$/.test(defaultSelection), `详情默认选中格式异常：${defaultSelection}`);
+  const [defaultPicked, defaultTotal] = defaultSelection.split("/").map(Number);
+  check(defaultPicked === defaultTotal && defaultTotal >= 2, `详情默认应全选，实际 ${defaultSelection}`);
+
+  const uncheckAllButOne = await evaluate(`
+    (() => {
+      const boxes = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .filter((box) => !box.disabled);
+      if (boxes.length < 2) return -1;
+      for (const box of boxes.slice(1)) {
+        if (box.checked) box.click();
+      }
+      return boxes.length;
+    })()
+  `);
+  check(uncheckAllButOne > 1, `详情里可取消的项不足：${uncheckAllButOne}`);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.split('/')[0] === '1'",
+    "取消到只剩一项"
+  );
+  const singleEnabled = await evaluate(
+    "!document.querySelector('[data-preset-add-selected]')?.disabled"
+  );
+  check(singleEnabled, "只剩一项时「加入清单」应当可用（只选一项也能加入）");
+
+  await evaluate(`
+    (() => {
+      const box = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .find((item) => !item.disabled && item.checked);
+      box?.click();
+      return true;
+    })()
+  `);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.startsWith('0/')",
+    "取消全部选中"
+  );
+  const zeroDisabled = await evaluate(
+    "!!document.querySelector('[data-preset-add-selected]')?.disabled"
+  );
+  check(zeroDisabled, "一项都没选时「加入清单」应当禁用");
+  check(
+    /至少选一项/.test(await evaluate("document.querySelector('.drawer-body')?.innerText ?? ''")),
+    "未选中时缺少「至少选一项」提示"
+  );
+
+  await evaluate(`
+    (() => {
+      document.querySelector('[data-preset-detail] [aria-label="关闭组合详情"]')?.click();
+      return true;
+    })()
+  `);
+  await waitFor("!document.querySelector('[data-preset-detail]')", "组合详情关闭");
+
+  // 端到端：从组合详情加入 1 项 → 清单 +1 → 从清单移除 → 回到原状（M3-04）。
+  // 放在这里而不是前面，是为了不改动 --keep-basket 依赖的那份草稿状态。
+  const readCount = () =>
+    evaluate(`
+      (() => {
+        const text = document.querySelector('.topbar [data-basket-open]')?.textContent ?? '';
+        const matched = /(\\d+)/.exec(text);
+        return matched ? Number(matched[1]) : -1;
+      })()
+    `);
+
+  // 先等清单数量真正可见，再取基线；否则可能读到「安装清单」这种还没有数字的中间态。
+  await waitFor(
+    `/(\\d+)/.test(document.querySelector('.topbar [data-basket-open]')?.textContent ?? '')`,
+    "清单数量可见"
+  );
+  const before = await readCount();
+
+  await evaluate(`
+    (() => {
+      document.querySelector('[data-preset-open="java-backend"]')?.click();
+      return true;
+    })()
+  `);
+  await waitFor("!!document.querySelector('[data-preset-detail]')", "组合详情（加入用）");
+  await evaluate(`
+    (() => {
+      const boxes = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .filter((box) => !box.disabled && box.checked);
+      for (const box of boxes.slice(1)) box.click();
+      return true;
+    })()
+  `);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.startsWith('1/')",
+    "只保留一项"
+  );
+  await evaluate(`
+    (() => {
+      document.querySelector('[data-preset-add-selected]')?.click();
+      return true;
+    })()
+  `);
+  await waitFor("!document.querySelector('[data-preset-detail]')", "加入后详情关闭");
+  const addedText = await evaluate(
+    "document.querySelector('[data-preset-added]')?.textContent ?? ''"
+  );
+  const afterAdd = await readCount();
+  check(
+    afterAdd === before + 1,
+    `组合加入后清单应从 ${before} 变为 ${before + 1}，实际 ${afterAdd}；提示：${addedText}`
+  );
+  check(/加入 1 项/.test(addedText), `加入提示不正确：${addedText}`);
+  check(/不会自动安装/.test(addedText), "加入提示必须说明不会自动安装");
+
+  await openBasket();
+  await waitFor("!!document.querySelector('[data-basket-item]')", "清单抽屉里的项");
+  const removed = await evaluate(`
+    (() => {
+      const row = [...document.querySelectorAll('[data-basket-item]')]
+        .find((item) => (item.getAttribute('data-basket-spec') ?? '').startsWith('java'));
+      const button = row?.querySelector('[data-basket-remove]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()
+  `);
+  check(removed, "未找到刚加入的 java 项，无法验证移除");
+  const afterRemove = await readCount();
+  check(
+    afterRemove === before,
+    `移除后清单应回到 ${before}，实际 ${afterRemove}`
+  );
+  check(await closeBasket(), "无法关闭清单抽屉（M3-04 校验后）");
+
   // 诊断页
   check(await clickNav("诊断"), "未找到「诊断」导航项");
   await waitFor("document.body.innerText.includes('诊断与环境')", "诊断页");
@@ -650,6 +842,98 @@ async function main() {
   check(/独立安装|WinGet|Scoop|Homebrew|不确定/.test(diagnostics), "诊断页未显示安装方式");
   check(/shims 在 PATH|未报告/.test(diagnostics), "诊断页未显示 shims 状态");
   shots.push(await screenshot("app-diagnostics.png"));
+
+  // 安装引导（M4-02）：已装 mise 时**不得**出现安装入口（ADR-0020 的同一原则）。
+  check(
+    !(await evaluate("!!document.querySelector('[data-lifecycle=\"install\"]')")),
+    "已装 mise 时仍出现了安装引导卡片"
+  );
+  check(
+    !(await evaluate("document.body.innerText.includes('winget install --id jdx.mise -e')")),
+    "已装 mise 时仍展示 WinGet 安装命令"
+  );
+
+  // 按方式更新（M4-03）：只生成计划，不执行；命令必须落在 ADR-0006 的分派表里。
+  const updateCard = await evaluate("!!document.querySelector('[data-lifecycle=\"update\"]')");
+  check(updateCard, "诊断页缺少「更新 mise 本身」卡片");
+  if (updateCard) {
+    const versionBeforePlan = await evaluate(
+      "window.__TAURI_INTERNALS__.invoke('detect_mise').then((info) => info.version)"
+    );
+    check(
+      await evaluate(
+        "(() => { const b = document.querySelector('[data-lifecycle-plan=\"update\"]'); if (!b) return false; b.click(); return true; })()"
+      ),
+      "更新卡片没有「生成更新计划」按钮"
+    );
+    await waitFor(
+      "!!document.querySelector('[data-lifecycle-panel=\"confirm\"]')",
+      "更新计划面板",
+      60_000
+    );
+    const updatePlan = await evaluate(`
+      (() => {
+        const panel = document.querySelector('[data-lifecycle-panel="confirm"]');
+        return {
+          text: panel?.innerText ?? '',
+          command: document.querySelector('[data-lifecycle-command]')?.innerText.trim() ?? '',
+          available: document.querySelector('[data-lifecycle-available]')?.getAttribute('data-lifecycle-available') ?? '',
+          confirm: !!document.querySelector('[data-lifecycle-confirm="update"]')
+        };
+      })()
+    `);
+    check(/不改 mise 的配置文件/.test(updatePlan.text), `更新计划未说明影响范围：${updatePlan.text}`);
+    check(/回滚/.test(updatePlan.text), `更新计划未说明回滚：${updatePlan.text}`);
+    check(/可能的失败原因/.test(updatePlan.text), `更新计划未列出失败原因：${updatePlan.text}`);
+
+    const allowedCommands = [
+      "mise self-update",
+      "winget upgrade --id jdx.mise -e",
+      "scoop update mise",
+      "brew upgrade mise"
+    ];
+    if (updatePlan.available === "true") {
+      check(
+        allowedCommands.includes(updatePlan.command),
+        `更新命令不在分派表内：${updatePlan.command}`
+      );
+      check(updatePlan.confirm, "可用的更新计划缺少「确认执行」按钮");
+    } else {
+      // 不可用时**不给命令**，也不给执行按钮——这是「不给跑不通的命令」的界面证据。
+      check(
+        /不提供命令/.test(updatePlan.command),
+        `不可用的更新计划仍给了命令：${updatePlan.command}`
+      );
+      check(!updatePlan.confirm, "不可用的更新计划不应出现执行按钮");
+    }
+
+    // 计划阶段零执行：没有结果面板，版本也没变。
+    check(
+      !(await evaluate("!!document.querySelector('[data-lifecycle-panel=\"done\"]')")),
+      "只生成计划就出现了执行结果"
+    );
+    const versionAfterPlan = await evaluate(
+      "window.__TAURI_INTERNALS__.invoke('detect_mise').then((info) => info.version)"
+    );
+    check(
+      versionAfterPlan === versionBeforePlan,
+      `生成计划不应改动 mise：${versionBeforePlan} → ${versionAfterPlan}`
+    );
+    shots.push(await screenshot("app-lifecycle-update-plan.png"));
+    console.log(`lifecycle update: ${updatePlan.available} | ${updatePlan.command}`);
+
+    check(
+      await evaluate(
+        "(() => { const b = document.querySelector('[data-lifecycle-dismiss]'); if (!b) return false; b.click(); return true; })()"
+      ),
+      "更新计划面板没有「取消」按钮"
+    );
+    await waitFor(
+      "!document.querySelector('[data-lifecycle-panel=\"confirm\"]')",
+      "更新计划面板关闭",
+      15_000
+    );
+  }
 
   // 更新检查（用户显式触发）
   const triggered = await evaluate(`

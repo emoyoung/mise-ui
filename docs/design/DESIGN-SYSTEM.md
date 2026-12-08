@@ -178,7 +178,7 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 - 焦点：全局 `:focus-visible` 为 2px `--ring` 环 + 2px 偏移；不要 `outline: none` 后不补环。
 - `[hidden]` 已在 `base.css` 固定为 `display: none !important`，避免被 `.app` / `.card` 的 `display` 覆盖；不要用 `style="display:none"` 代替。
-- 键盘：抽屉、浮层支持 Escape；顺序动作可用 Tab 走完；不做焦点陷阱时必须在 STATUS 记录缺口。
+- 键盘：抽屉与浮层支持 Escape；顺序动作可用 Tab 走完，且 **Tab 不会跑到背景**——三个浮层用 `apps/desktop/src/focus.ts` 的 `useDialogFocus` 做焦点陷阱（打开移入面板、Tab/Shift+Tab 在面板内循环、关闭还原到触发按钮），背景同时置 `inert`。`role="dialog"` 必须有 `aria-labelledby`（指向面板标题）与 `aria-describedby`（指引导语），关闭按钮必须有 `aria-label`（见 ADR-0028）。
 - 动效：120–160ms，`--ease-out`；尊重 `prefers-reduced-motion`（已在 `base.css` 全局处理）。
 - 对比度：正文与元信息均按 4.5:1 取色；状态色只在底板/前景成对出现时使用。
 - 文案：只读能力不写成可执行；有副作用的动作必须写明范围（写哪个文件、影响哪些项目）。

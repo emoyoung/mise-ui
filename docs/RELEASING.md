@@ -3,6 +3,10 @@
 Last updated: 2026-12-07
 Status: 流程已定义，尚未配置
 
+## 发布说明
+
+v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-NOTES-0.1.0.md)；发布前按该文末清单逐条勾选。
+
 ## 版本策略
 
 - 首个公开版本从 `0.1.0` 开始；0.x 阶段允许破坏性变更，但必须在 CHANGELOG 说明。
@@ -68,16 +72,60 @@ Status: 流程已定义，尚未配置
 8. 若启用自动更新，确认 `latest.json` 指向新版本且签名匹配。
 9. 公告（Release、README、必要的社会渠道）；观察 issue。
 
-## 构建命令（M1 后生效）
+## 构建命令（v0.1 生效）
 
 ```bash
 pnpm install
-pnpm tauri build
-cargo test --workspace
-pnpm test
+pnpm check                                   # docs / design / prototype / web build
+cargo test -p mise-core
+pnpm tauri build                             # 产出 NSIS 安装包
 ```
 
-当前仓库只有原型，`pnpm tauri build` 尚不可用；M1-01 完成后更新本节并锁定版本。
+- 包格式：**NSIS（`.exe`）**，按用户安装（不需要管理员权限）。理由见 ADR-0026：不需要 WiX 工具链、体积更小；MSI 留到有企业分发诉求时再加。
+- 产物路径：`target/release/bundle/nsis/`。
+- **首次打包需要网络**：Tauri 会下载 `nsis-3.x.zip`。代理受限时会在这一步失败，报 `peer closed connection without sending TLS close_notify`，而 `release` 二进制其实已经编译成功——看到这个错误先查代理，不要怀疑 Rust 代码。用法：`HTTPS_PROXY=http://127.0.0.1:7897 pnpm --dir apps/desktop exec tauri build`。
+- **不要用 `tauri build | tail` 判断成败**：管道的退出码来自 `tail`，打包失败也会显示 0。要么不带管道，要么用 `${PIPESTATUS[0]}`。
+- 安装器带语言选择（English / 简体中文），显示名称为 `mise-ui (unofficial)`。
+- 前端产物必须来自 `pnpm build`（`frontendDist` 指向 `../dist`）；CSP 只在打包资源上生效，dev 模式不注入，别在 dev 里验证 CSP。
+
+## 签名（M5-03）
+
+先把事实边界说清：**免费的受信任代码签名证书不存在**。自签名能让"签名 → 打包 → 验签 → 回滚"这条链路通起来，但 SmartScreen 仍会拦截首次运行；受信任分发需要 SignPath（开源项目免费申请）或购买证书（ADR-0026）。
+
+本机自签名（仅用于验证链路）：运行 `tools/sign-selfsigned.ps1` 生成或复用证书并打印指纹（pfx 落在 `.mise-ui/`，已 gitignore）；再用覆盖配置把指纹交给打包器：
+
+```json
+{ "bundle": { "windows": { "certificateThumbprint": "<脚本打印的指纹>" } } }
+```
+
+验收要区分两件不同的事：
+
+1. **签名存在**：`SignerCertificate` 非空；
+2. **签名可信**：只有受信任证书才会是 `Valid`。自签名下 `Get-AuthenticodeSignature` 返回 `UnknownError` / `NotTrusted` 属**预期**，不代表签名缺失。
+
+2026-12-08 本机实测（`feat` 集成态，NSIS 目标）：
+
+```text
+未签名构建      → Status: NotSigned
+自签名构建      → Status: UnknownError
+                  SignerSubject: CN=mise-ui self-signed, O=mise-ui, C=CN
+                  SignerThumbprint: <脚本生成，不入库>
+                  TimeStamperCertificate: DigiCert TSA（已配 timestampUrl）
+产物            → target/release/bundle/nsis/mise-ui_0.0.0_x64-setup.exe（2.14 MiB）
+```
+
+**版本号与文件名**：安装包名取自 `tauri.conf.json` 的 `version`，发布前必须与 release tag 一致（曾因残留 `0.0.0` 产出过 `mise-ui_0.0.0_x64-setup.exe`）。
+
+### 四步复现（M5-03 验收）
+
+| 步骤 | 命令 / 判据 |
+| --- | --- |
+| 1 签名 | `tauri build` 产物带 `SignerCertificate` |
+| 2 发布 | 上传安装包与 `latest.json` 到 Release（先 draft，验收后发布） |
+| 3 更新验签 | 旧版本应用检查更新 → 下载 → 验签通过 → 安装；验签失败必须**拒绝安装**并给出原因 |
+| 4 回滚 | 重新发布上一版本并让客户端再次检查更新，确认能回到旧版本 |
+
+未完成前不要在任何文案里写"已消除 SmartScreen 警告"。
 
 ## 自动更新（Tauri 2）
 
@@ -94,6 +142,17 @@ pnpm test
 - `endpoints` 指向 `https://github.com/<owner>/<repo>/releases/latest/download/latest.json`（stable）；
 - 构建时设置 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；
 - 私钥只放 GitHub Actions Secrets 与离线加密备份；丢失后无法给旧客户端签名新版本。
+
+## 应用自身更新（M5-03，已实现）
+
+代码在 `apps/desktop/src/features/updater/AppUpdateCard.tsx`，理由见 ADR-0032。
+
+- **私钥**：`tauri signer generate -w .mise-ui/updater.key`（已生成，gitignored）。发布时传 `TAURI_SIGNING_PRIVATE_KEY`；CI 放 Secrets。丢失即无法再发更新。
+- **公钥**：`tauri.conf.json` → `plugins.updater.pubkey`，随仓库分发。
+- **工件**：`bundle.createUpdaterArtifacts: true` 让打包同时产出 `*.exe.sig`（NSIS 的更新载荷就是安装器本体）。
+- **latest.json**：发布时上传，`platforms.windows-x86_64.signature` 填 `.sig` 内容，`url` 指向安装器资产。
+- **端点**：`https://github.com/emoyoung/mise-ui/releases/latest/download/latest.json`；插件拒绝 `http://`，本地验证才用 `dangerousInsecureTransportProtocol`（仅测试覆盖配置）。
+- **草稿发布不会生效**：`releases/latest` 只指向已发布版本。
 
 ### `latest.json` 示例
 

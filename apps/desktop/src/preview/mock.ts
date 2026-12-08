@@ -9,13 +9,17 @@
 import type {
   Basket,
   BasketItem,
+  HistoryEvent,
+  InstallMethodReport,
   MiseInfo,
   OutdatedTool,
   PreflightItem,
   PreflightKind,
   PreflightReason,
   PreflightReport,
+  ProjectScan,
   RemoteVersion,
+  ShellIntegrationReport,
   ToolInstall
 } from "../api";
 
@@ -23,6 +27,8 @@ const MISE_BIN = "C:\\Users\\dev\\AppData\\Local\\mise\\bin\\mise.EXE";
 const DATA_DIR = "C:\\Users\\dev\\AppData\\Local\\mise";
 const CONFIG_FILE = "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml";
 const BASKET_PATH = "C:\\Users\\dev\\AppData\\Roaming\\dev.miseui.app\\basket.json";
+const HISTORY_PATH = "C:\\Users\\dev\\AppData\\Roaming\\dev.miseui.app\\history.sqlite3";
+const HISTORY_EXPORT_PATH = "C:\\Users\\dev\\AppData\\Roaming\\dev.miseui.app\\history-export.md";
 
 const info: MiseInfo = {
   binaryPath: MISE_BIN,
@@ -108,6 +114,49 @@ function remoteVersions(tool: string): RemoteVersion[] {
     createdAt: "2026-11-20T00:00:00Z"
   }));
 }
+
+/**
+ * 安装方式证据链的示例（与 `crates/mise-core/src/install_method.rs` 同结构）。
+ * 示例数据固定为「独立安装」，不随本机状态变化。
+ */
+const installMethodReport: InstallMethodReport = {
+  kind: "standalone",
+  evidence: [
+    {
+      kind: "path",
+      detail: `可执行文件位于 mise 官方安装器的默认目录（不能单独证明是独立安装）：${MISE_BIN}`
+    },
+    {
+      kind: "doctor",
+      detail: "doctor 没有安装方式字段（mise 2026.12.4 的 doctor --json 不含该字段）"
+    },
+    { kind: "selfUpdate", detail: "self_update_available = true：mise 允许自更新" }
+  ]
+};
+
+/** shell 集成示例（M4-04）：未激活但 shims 在 PATH，与示例 info 保持一致。 */
+const shellIntegrationReport: ShellIntegrationReport = {
+  shell: null,
+  mode: "shimsOnly",
+  evidence: [
+    {
+      kind: "activated",
+      detail: "activated = false：doctor 没有检测到 mise 的 shell 钩子"
+    },
+    {
+      kind: "shimsOnPath",
+      detail: "shims_on_path = true：doctor 认为 shims 目录在 PATH 里"
+    },
+    {
+      kind: "shimsPath",
+      detail: `doctor 的 paths 第 1 项就是 shims 目录：${DATA_DIR}\\shims`
+    },
+    {
+      kind: "shellName",
+      detail: "doctor 报告的 shell 名是 (unknown)，按「未识别」处理"
+    }
+  ]
+};
 
 const outdatedList: OutdatedTool[] = [
   {
@@ -335,6 +384,121 @@ function classify(basket: Basket, snapshot: ToolInstall[]): PreflightReport {
 
 let basket = initialBasket();
 
+/**
+ * 项目扫描的示例数据（预览专用）：结构与 `crates/mise-core/src/project.rs` 的 `ProjectScan` 一致，
+ * 四态各一例，便于在预览里核对徽标与文案；**不是真实扫描结果**。
+ */
+function projectScan(path: string): ProjectScan | null {
+  // 示例规则：只有包含 demo 的路径才算项目，其余按「没有配置」演示空结果。
+  if (!/demo|mise-ui/i.test(path)) return null;
+
+  const root = "E:\\work\\demo";
+  return {
+    root,
+    files: [
+      { path: `${root}\\mise.toml`, kind: "miseToml" },
+      { path: `${root}\\.tool-versions`, kind: "toolVersions" }
+    ],
+    requests: [
+      { tool: "node", version: "24", raw: 'node = "24"', source: "miseToml", state: "known", note: null },
+      { tool: "java", version: "17", raw: 'java = "17"', source: "miseToml", state: "known", note: null },
+      { tool: "gradle", version: "8.10.2", raw: "gradle 8.10.2", source: "toolVersions", state: "known", note: null },
+      {
+        tool: "python",
+        version: null,
+        raw: 'python = ["3.12", "3.13"]',
+        source: "miseToml",
+        state: "unknown",
+        note: "值不是字符串，也不是含 version 的内联表"
+      }
+    ],
+    diffs: [
+      {
+        tool: "node",
+        requestedVersion: "24",
+        requestRaw: 'node = "24"',
+        source: "miseToml",
+        activeVersion: "24.21.0",
+        installedVersions: ["24.21.0"],
+        state: "satisfied",
+        reason: "activeVersionMatches",
+        command: "mise use node@24"
+      },
+      {
+        tool: "java",
+        requestedVersion: "17",
+        requestRaw: 'java = "17"',
+        source: "miseToml",
+        activeVersion: "temurin-25.0.4+101.0.LTS",
+        installedVersions: ["temurin-17.0.20+101", "temurin-25.0.4+101.0.LTS"],
+        state: "mismatch",
+        reason: "otherVersionActive",
+        command: "mise use java@17"
+      },
+      {
+        tool: "gradle",
+        requestedVersion: "8.10.2",
+        requestRaw: "gradle 8.10.2",
+        source: "toolVersions",
+        activeVersion: null,
+        installedVersions: [],
+        state: "missing",
+        reason: "notInstalled",
+        command: "mise use gradle@8.10.2"
+      },
+      {
+        tool: "python",
+        requestedVersion: null,
+        requestRaw: 'python = ["3.12", "3.13"]',
+        source: "miseToml",
+        activeVersion: "cpython-3.13.0",
+        installedVersions: ["cpython-3.13.0"],
+        state: "unknown",
+        reason: "unsupportedValue",
+        command: null
+      }
+    ],
+    summary: { total: 4, satisfied: 1, mismatch: 1, missing: 1, unknown: 1 }
+  };
+}
+
+/** 示例历史：只演示展示形态，不写文件（页面已标注「示例数据」）。 */
+let historyEvents: HistoryEvent[] = [
+  {
+    at: "2026-12-08T08:12:41Z",
+    kind: "batch",
+    tool: "bun",
+    version: "1.4.4",
+    edition: null,
+    scope: "installOnly",
+    outcome: "cancelled",
+    exitCode: null,
+    message: null
+  },
+  {
+    at: "2026-12-08T08:10:05Z",
+    kind: "install",
+    tool: "maven",
+    version: "3.9.16",
+    edition: null,
+    scope: "global",
+    outcome: "succeeded",
+    exitCode: 0,
+    message: null
+  },
+  {
+    at: "2026-12-08T08:05:33Z",
+    kind: "batch",
+    tool: "gradle",
+    version: "8.10.2",
+    edition: null,
+    scope: "global",
+    outcome: "failed",
+    exitCode: 1,
+    message: "ERROR download failed（示例数据）"
+  }
+];
+
 function delay<T>(value: T, ms = 60): Promise<T> {
   return new Promise((resolve) => window.setTimeout(() => resolve(value), ms));
 }
@@ -403,83 +567,194 @@ async function simulateBatch(items: BasketItem[]) {
   });
 }
 
+/** 示例组合：与内置数据同构，只保留两项，便于看筛选与「已在清单」两种状态。 */
+const PRESET_SAMPLE = {
+  catalog: {
+    schemaVersion: 1,
+    presets: [
+      {
+        id: "web-frontend",
+        name: "前端 Web",
+        category: "web",
+        summary: "示例数据：node 与 pnpm 的常规搭配。",
+        items: [
+          { tool: "node", version: "24.21.0", edition: null },
+          { tool: "pnpm", version: "12.27.0", edition: null }
+        ]
+      },
+      {
+        id: "java-backend",
+        name: "Java 后端",
+        category: "java",
+        summary: "示例数据：JDK 用 temurin 发行版。",
+        items: [
+          { tool: "java", version: "21.0.1", edition: "temurin" },
+          { tool: "maven", version: "3.9.16", edition: null }
+        ]
+      }
+    ]
+  },
+  issues: []
+};
+
+type MockHandler = (args: Record<string, unknown>) => unknown;
+
+/**
+ * 命令 → 桩实现。
+ *
+ * 用对象映射而不是 `switch`：新增命令只是加一行，不必插进别人两行之间。
+ * 三次并行合并都撞在同一个 `switch` 的相邻行上，改成映射后那个冲突点消失。
+ */
+const handlers: Record<string, MockHandler> = {
+  detect_mise: () => delay(info, 120),
+  list_tools: () => delay(tools, 120),
+  list_remote_versions: (args) => {
+    const tool = typeof args.tool === "string" ? args.tool : "";
+    // 没有示例数据的工具按真实失败路径返回，便于在预览里看到「重试」与原因。
+    if (!(tool in REMOTE)) {
+      throw `ERROR ${tool} not found in mise tool registry`;
+    }
+    return delay(remoteVersions(tool), 260);
+  },
+  check_outdated: () => delay(outdatedList, 900),
+  list_presets: () => delay(PRESET_SAMPLE, 140),
+  detect_install_method: () => delay(installMethodReport, 120),
+  detect_shell_integration: () => delay(shellIntegrationReport, 120),
+  load_basket: () => delay({ path: BASKET_PATH, basket }),
+  save_basket: (args) => {
+    basket = normalize(args.basket as Basket);
+    return delay({ path: BASKET_PATH, basket });
+  },
+  preflight_basket: (args) =>
+    delay(classify(args.basket as Basket, args.tools as ToolInstall[]), 200),
+  plan_batch: (args) => {
+    const items = args.items as BasketItem[];
+    const plans = items.map((entry) => planFor(entry));
+    const report = classify({ schemaVersion: 1, items }, tools);
+    return delay(
+      {
+        plans,
+        summary: report.summary,
+        requiresConfirmation: plans.filter((plan) => plan.requiresConfirmation).length,
+        downloads: report.summary.new + report.summary.upgrade,
+        configWrites: report.summary.configWrites
+      },
+      120
+    );
+  },
+  start_batch: (args) => {
+    // 预览里用模拟事件驱动同一条界面状态机：逐项 started → line* → finished → done。
+    void simulateBatch(args.items as BasketItem[]);
+    return delay(undefined);
+  },
+  cancel_batch: () => delay(false),
+  scan_project: (args) => {
+    // 预览里不读本机文件：按路径返回固定的示例扫描结果（或 null = 没有配置）。
+    const path = typeof args.path === "string" ? args.path : "";
+    return delay(projectScan(path), 260);
+  },
+  // 安装/更新（M4-02 / M4-03）：预览只演示界面状态机，不执行任何命令。
+  // 示例固定为「可用」，另有一个 `available=false` 的手动分支可在这里改。
+  plan_mise_install: () => delay(lifecyclePlan("install", true), 160),
+  plan_mise_update: () => delay(lifecyclePlan("update", true), 160),
+  execute_lifecycle: (args) => {
+    const action = args.action === "update" ? "update" : "install";
+    const plan = lifecyclePlan(action, true);
+    return delay(
+      {
+        plan,
+        outcome: {
+          status: "succeeded",
+          exitCode: 0,
+          stdout: `${plan.display} — preview: 这是模拟输出，没有安装或更新任何东西`,
+          stderr: "",
+          durationMs: 1_800,
+          detected: true,
+          versionBefore: action === "update" ? info.version : null,
+          versionAfter: info.version
+        }
+      },
+      1_600
+    );
+  },
+  cancel_lifecycle: () => delay(false),
+  "plugin:event|listen": (args) => {
+    eventListeners.set(String(args.event ?? ""), Number(args.handler ?? 0));
+    return delay(0);
+  },
+  "plugin:event|unlisten": (args) => {
+    eventListeners.delete(String(args.event ?? ""));
+    return delay(0);
+  },
+  plan_install: (args) => delay(planFor(args.item as BasketItem), 60),
+  list_history: (args) => {
+    const limit = typeof args.limit === "number" ? args.limit : 20;
+    return delay(
+      { path: HISTORY_PATH, total: historyEvents.length, events: historyEvents.slice(0, limit) },
+      80
+    );
+  },
+  clear_history: () => {
+    historyEvents = [];
+    return delay({ path: HISTORY_PATH, total: 0, events: [] }, 80);
+  },
+  export_history: () => delay({ path: HISTORY_EXPORT_PATH, count: historyEvents.length }, 120),
+  install_item: (args) => {
+    // 预览里只演示界面状态，不执行任何命令（页面已标注「示例数据」）。
+    const entry = args.item as BasketItem;
+    return delay(
+      {
+        plan: planFor(entry),
+        outcome: {
+          status: "succeeded",
+          exitCode: 0,
+          stdout: `${commandFor(entry)} — preview: 这是模拟输出，没有下载或写入任何东西`,
+          stderr: "",
+          durationMs: 1_400
+        }
+      },
+      1_200
+    );
+  }
+};
+
+/** 安装/更新计划的示例（M4-02 / M4-03）：结构与 `crates/mise-core/src/lifecycle.rs` 一致。 */
+function lifecyclePlan(action: "install" | "update", available: boolean) {
+  const command = action === "install" ? "winget install --id jdx.mise -e" : "mise self-update";
+  const program = action === "install" ? "winget" : "mise";
+  return {
+    action,
+    strategy: available ? (action === "install" ? "winget" : "selfUpdate") : "manual",
+    program: available ? program : null,
+    programPath: available ? `C:\\Users\\dev\\AppData\\Local\\Microsoft\\WindowsApps\\${program}.exe` : null,
+    args: available ? (action === "install" ? ["install", "--id", "jdx.mise", "-e"] : ["self-update"]) : [],
+    display: available ? command : "",
+    available,
+    blockedReason: available ? null : "示例数据：PATH 里没有 winget，因此不给出跑不通的命令",
+    effects:
+      action === "install"
+        ? ["安装 mise 本身；不会安装任何开发工具", "WinGet 会把 mise 的链接目录加入当前用户 PATH（新开的终端才生效）", "不改 mise 的配置文件 config.toml"]
+        : ["只更新 mise 自身；已安装的工具版本不变", "不改 mise 的配置文件 config.toml"],
+    elevation: available && action === "install" ? "maybe" : "none",
+    elevationNote: "示例数据：WinGet 通常不需要管理员，安装器需要提权时会弹 UAC。",
+    modifiesPath: action === "install" && available,
+    rollback: "示例数据：用原安装方式重新装回旧版本；已装的工具版本不受影响。",
+    risks: ["示例数据：网络不可达时下载会中断", "示例数据：安装后当前进程 PATH 不会自动刷新"],
+    docUrl: "https://mise.jdx.dev/getting-started.html",
+    manualNote: available ? null : "示例数据：先安装「应用安装程序」，或按官方文档手动安装。",
+    currentVersion: action === "update" ? info.version : null,
+    debugOverride: false
+  };
+}
+
 /** 与 Tauri 的 `invoke` 同签名；命令名与 Rust 命令层一一对应。 */
 async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
-  switch (command) {
-    case "detect_mise":
-      return delay(info, 120);
-    case "list_tools":
-      return delay(tools, 120);
-    case "list_remote_versions": {
-      const tool = typeof args.tool === "string" ? args.tool : "";
-      // 没有示例数据的工具按真实失败路径返回，便于在预览里看到「重试」与原因。
-      if (!(tool in REMOTE)) {
-        throw `ERROR ${tool} not found in mise tool registry`;
-      }
-      return delay(remoteVersions(tool), 260);
-    }
-    case "check_outdated":
-      return delay(outdatedList, 900);
-    case "load_basket":
-      return delay({ path: BASKET_PATH, basket });
-    case "save_basket":
-      basket = normalize(args.basket as Basket);
-      return delay({ path: BASKET_PATH, basket });
-    case "preflight_basket":
-      return delay(classify(args.basket as Basket, args.tools as ToolInstall[]), 200);
-    case "plan_batch": {
-      const items = args.items as BasketItem[];
-      const plans = items.map((entry) => planFor(entry));
-      const report = classify({ schemaVersion: 1, items }, tools);
-      return delay(
-        {
-          plans,
-          summary: report.summary,
-          requiresConfirmation: plans.filter((plan) => plan.requiresConfirmation).length,
-          downloads: report.summary.new + report.summary.upgrade,
-          configWrites: report.summary.configWrites
-        },
-        120
-      );
-    }
-    case "start_batch": {
-      // 预览里用模拟事件驱动同一条界面状态机：逐项 started → line* → finished → done。
-      void simulateBatch(args.items as BasketItem[]);
-      return delay(undefined);
-    }
-    case "cancel_batch":
-      return delay(false);
-    case "plugin:event|listen": {
-      eventListeners.set(String(args.event ?? ""), Number(args.handler ?? 0));
-      return delay(0);
-    }
-    case "plugin:event|unlisten": {
-      eventListeners.delete(String(args.event ?? ""));
-      return delay(0);
-    }
-    case "plan_install":
-      return delay(planFor(args.item as BasketItem), 60);
-    case "install_item": {
-      // 预览里只演示界面状态，不执行任何命令（页面已标注「示例数据」）。
-      const entry = args.item as BasketItem;
-      return delay(
-        {
-          plan: planFor(entry),
-          outcome: {
-            status: "succeeded",
-            exitCode: 0,
-            stdout: `${commandFor(entry)} — preview: 这是模拟输出，没有下载或写入任何东西`,
-            stderr: "",
-            durationMs: 1_400
-          }
-        },
-        1_200
-      );
-    }
-    default:
-      // 明确失败：预览没有实现的能力不会被静默当成成功。
-      throw `preview mock: 未实现的命令 ${command}`;
+  const handler = handlers[command];
+  if (!handler) {
+    // 明确失败：预览没有实现的能力不会被静默当成成功。
+    throw `preview mock: 未实现的命令 ${command}`;
   }
+  return await handler(args);
 }
 
 const globalWindow = window as unknown as { __TAURI_INTERNALS__?: unknown };
