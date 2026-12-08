@@ -754,12 +754,21 @@ async function main() {
 
   // 端到端：从组合详情加入 1 项 → 清单 +1 → 从清单移除 → 回到原状（M3-04）。
   // 放在这里而不是前面，是为了不改动 --keep-basket 依赖的那份草稿状态。
-  const labelNumber = async () => {
-    const text = await basketLabel();
-    const matched = /(\d+)/.exec(text);
-    return matched ? Number(matched[1]) : -1;
-  };
-  const before = await labelNumber();
+  const readCount = () =>
+    evaluate(`
+      (() => {
+        const text = document.querySelector('.topbar [data-basket-open]')?.textContent ?? '';
+        const matched = /(\\d+)/.exec(text);
+        return matched ? Number(matched[1]) : -1;
+      })()
+    `);
+
+  // 先等清单数量真正可见，再取基线；否则可能读到「安装清单」这种还没有数字的中间态。
+  await waitFor(
+    `/(\\d+)/.test(document.querySelector('.topbar [data-basket-open]')?.textContent ?? '')`,
+    "清单数量可见"
+  );
+  const before = await readCount();
 
   await evaluate(`
     (() => {
@@ -787,15 +796,13 @@ async function main() {
     })()
   `);
   await waitFor("!document.querySelector('[data-preset-detail]')", "加入后详情关闭");
-  await waitFor(
-    `(() => {
-      const text = document.querySelector('.topbar [data-basket-open]')?.textContent ?? '';
-      return /\d+/.test(text) && Number(/\d+/.exec(text)[0]) === ${before + 1};
-    })()`,
-    "组合加入后清单数量 +1"
-  );
   const addedText = await evaluate(
     "document.querySelector('[data-preset-added]')?.textContent ?? ''"
+  );
+  const afterAdd = await readCount();
+  check(
+    afterAdd === before + 1,
+    `组合加入后清单应从 ${before} 变为 ${before + 1}，实际 ${afterAdd}；提示：${addedText}`
   );
   check(/加入 1 项/.test(addedText), `加入提示不正确：${addedText}`);
   check(/不会自动安装/.test(addedText), "加入提示必须说明不会自动安装");
@@ -813,12 +820,10 @@ async function main() {
     })()
   `);
   check(removed, "未找到刚加入的 java 项，无法验证移除");
-  await waitFor(
-    `(() => {
-      const text = document.querySelector('.topbar [data-basket-open]')?.textContent ?? '';
-      return /\d+/.test(text) && Number(/\d+/.exec(text)[0]) === ${before};
-    })()`,
-    "移除后清单数量回到原值"
+  const afterRemove = await readCount();
+  check(
+    afterRemove === before,
+    `移除后清单应回到 ${before}，实际 ${afterRemove}`
   );
   check(await closeBasket(), "无法关闭清单抽屉（M3-04 校验后）");
 
