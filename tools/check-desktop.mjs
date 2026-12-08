@@ -472,6 +472,37 @@ async function main() {
       check(/写入全局配置 1 项/.test(summaryText), `预检汇总未统计配置写入：${summaryText}`);
       console.log(`preflight(installed): ${added[0]?.preflight} | ${added[0]?.command} | ${summaryText}`);
 
+      // 安装计划（M2-04）：只生成计划、不写入；取消后必须不留痕。
+      check(
+        await evaluate("(() => { const b = document.querySelector('[data-basket-install]'); if (!b) return false; b.click(); return true; })()"),
+        "清单项没有「安装这一项」按钮"
+      );
+      await waitFor("!!document.querySelector('[data-install-panel=\"confirm\"]')", "安装计划面板", 15_000);
+      const planText = await evaluate("document.querySelector('[data-install-panel]')?.innerText ?? ''");
+      check(/mise (use --global|install) /.test(planText), `计划未展示命令：${planText}`);
+      check(/写入全局配置/.test(planText), `全局范围未展示写入目标：${planText}`);
+      check(/执行前预检/.test(planText), `计划未展示执行前预检：${planText}`);
+      shots.push(await screenshot("app-install-plan.png"));
+
+      // 计划阶段绝不能写任何东西：取消后回到原样，草稿与预检都还在。
+      check(
+        await evaluate(`
+          (() => {
+            const button = [...document.querySelectorAll('[data-install-panel] button')]
+              .find((item) => item.innerText.trim() === '取消');
+            if (!button) return false;
+            button.click();
+            return true;
+          })()
+        `),
+        "计划面板没有「取消」按钮"
+      );
+      await waitFor("!document.querySelector('[data-install-panel]')", "计划面板关闭", 15_000);
+      check(
+        (await drawerItems())?.length === 1,
+        "取消计划后清单项不应变化"
+      );
+
       const draftPath = await evaluate("document.querySelector('.basket-path')?.innerText ?? ''");
       check(/basket\.json/.test(draftPath), `未展示草稿位置：${draftPath}`);
 
