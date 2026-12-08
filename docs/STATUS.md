@@ -138,6 +138,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - 本机调试注意：仅用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动会出现 WebView2 创建失败（0x80004005）或渲染进程不启动；改用 `--config` 传 `additionalBrowserArgs`，必要时临时加 `--no-sandbox --disable-gpu`。这些参数不得提交。
 - 无键盘焦点陷阱/完整 aria/屏幕阅读器验证；窄窗口未适配（body 最小 960px）。
 - `tauri.conf.json` CSP 为 null；图标为占位资产。
+- `main` 已开启分支保护（2026-12-08）：必须 PR 且 4 项检查通过，禁止强推与删除；`enforce_admins` 已开启，维护者同样走 PR。
 - 未确定 Windows 安装包格式与签名预算；自动更新只有文档。
 
 ## Open decisions
@@ -196,6 +197,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — 启用 `main` 分支保护（4 项必需检查 + PR + 禁强推，管理员同样受限），并用一次文档 PR 验证规则生效。
 - **2026-12-08** — 仓库上线：创建 `emoyoung/mise-ui`（公开），经本地 7897 代理推送；CI 首跑暴露 Linux 下路径测试的平台假设，修复后四作业全绿，M1 关闭；README 增加 CI 徽章与 M1 状态说明。
 - **2026-12-08** — 创建公开仓库 `emoyoung/mise-ui` 并配置 remote；沙箱仅放行 `api.github.com`，`git push` 需在本地终端执行。公开前完成脱敏扫描（用户名路径、工作区路径、令牌前缀 0 命中）。
 - **2026-12-08** — 公开前脱敏：原型数据中的本机路径改为通用占位并重建，16 张截图重新生成；真实应用截图含本机安装路径与用户名相关 PATH，改为本地生成并加入 `.gitignore`，不入库。
