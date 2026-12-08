@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你愿意参与 mise-ui。项目处于 **M0 设计原型**，还没有可安装的正式应用；现在最有价值的贡献是流程评审、Windows 兼容性样本和 M1 任务。
+感谢你愿意参与 mise-ui。项目处于 **M2（安装清单与单工具安装）**：桌面壳已能读取本机 mise 并把选择保存到清单草稿，但还没有可安装的正式版本；现在最有价值的贡献是清单交互评审、Windows 兼容性样本和 M2 任务。
 
 参与即表示同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)；安全问题请走 [SECURITY.md](SECURITY.md)，不要公开提 issue。
 
@@ -105,7 +105,9 @@ pnpm tauri dev
 2. `pnpm tauri dev --config src-tauri/tauri.cdp.conf.json`
 3. `node tools/check-desktop.mjs`
 
-脚本会断言：概览/工具/诊断三页的真实文案、工具表 6 列、安装路径与来源非空、更新检查可完成、控制台 0 错误，并把截图写入 `docs/design/app-*.png`。
+脚本会断言：概览/工具/诊断三页的真实文案、工具表 7 列、安装路径与来源非空、更新检查可完成、清单流程（加入 / 切范围 / 刷新后仍在 / 移除）、控制台 0 错误，并把截图写入 `docs/design/app-*.png`。
+
+清单草稿会被真实写入应用数据目录（Windows：`%APPDATA%\dev.miseui.app\basket.json`），脚本默认在结束时清空；`--keep-basket` 保留一项草稿，配合重启后的 `--expect-item <工具@版本>` 验证恢复。
 
 注意：
 

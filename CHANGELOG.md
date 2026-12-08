@@ -6,6 +6,9 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Added
 
+- 安装清单草稿（M2-01）：工具页每行可「加入清单」，顶栏「安装清单」抽屉可逐项查看、切换范围（安装并设为全局默认 / 仅安装）与移除；草稿跨重启保留，并在抽屉内显示保存路径。
+- 清单草稿读写命令 `load_basket` / `save_basket`：原子写入，读取时归一；草稿损坏时明确报错、保留原文件并停用写入入口，不会静默重置。
+- `tools/check-desktop.mjs` 覆盖清单流程（加入、切范围、刷新后仍在、移除），并支持 `--keep-basket` / `--expect-item` 验证重启恢复。
 - 桌面壳（Tauri 2）只读三页：概览、工具、诊断；数据全部来自本机真实 `mise`，不使用示例数据。
 - 工具页展示版本、配置请求、安装路径、来源与激活状态，支持按工具/版本/路径过滤。
 - 诊断页展示安装方式、可执行文件、数据/配置/缓存/shims 目录、shell 集成状态与 doctor 告警（默认折叠，可展开全文）。
@@ -27,6 +30,7 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Changed
 
+- 工具页新增「清单」列（7 列）；清单抽屉与草稿是当前唯一会写入本机的内容，只写应用数据目录下的 `basket.json`，不执行任何 mise 命令、不写 mise 配置。
 - 安装清单从原型中的独立页签改为全局抽屉，任何页面都能查看与安装。
 - 首启不再默认全选任何预设；预设只在用户主动查看时作为快速带入。
 - mise 自更新按安装方式分派；WinGet 安装不展示无效的 `mise self-update`。

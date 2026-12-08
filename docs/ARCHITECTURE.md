@@ -1,7 +1,7 @@
 # 架构说明
 
-Last updated: 2026-12-07
-Status: 已定方向，M1 待落地
+Last updated: 2026-12-08
+Status: M1 只读切片已落地；M2-01 清单草稿已接入命令层与界面
 
 ## 目标
 
@@ -240,6 +240,29 @@ UI 点击安装
 - 不在用户未确认时修改 shell profile；`mise activate` 只展示/引导。
 - 配置文件备份作为 M5 增强项；不能替代预检。
 
+## 清单草稿（M2-01）
+
+清单草稿是**唯一会被本应用写入的文件**，与 mise 配置无关：不执行任何 mise 命令，不触碰 `mise.toml`。
+
+```text
+前端（乐观推演，规则与 Rust 一致）
+   │  load_basket / save_basket（IPC）
+   ▼
+src-tauri  解析 app_data_dir → basket.json；错误转成结构化 { path, kind, message }
+   ▼
+mise-core::basket  判重键、归一、原子写入（tmp + rename）、损坏报错
+```
+
+约定（ADR-0012 / ADR-0014）：
+
+- 路径：Tauri `app_data_dir()`（Windows 为 `%APPDATA%\dev.miseui.app\basket.json`），核心层不猜目录，路径随结果返回并展示在界面上。
+- 读取：文件不存在 → 空清单；JSON 损坏 → 返回 `kind: "corrupt"`，**保留原文件**；界面进入 blocked 态并停用全部写入入口，直到用户「重新读取」成功。
+- 写入：前端即时更新 → 保存串行化（按点击顺序）→ 成功后以 Rust 回传的归一结果覆盖本地状态；失败则回读磁盘，磁盘是唯一事实。
+- 读取时机：只在应用加载时读取；外部修改需重新读取或重启。
+- 前端不得直接读写文件；草稿路径不作为参数暴露给前端，避免任意路径写入。
+
+当前阶段边界：清单只保存 `tool + version + edition + scope + sources`，不预检、不安装；版本/发行版选择（M2-02）、预检（M2-03）、安装（M2-04）尚未接入。
+
 ## 安全模型
 
 | 风险 | 措施 |
@@ -292,6 +315,7 @@ crates/
     src/raw.rs             mise JSON 反序列化（snake_case）
     src/model.rs           输出模型（camelCase）
     src/parse.rs           JSON → 模型 + 诊断字段组装
+    src/basket.rs          清单模型、判重、归一、草稿原子读写
     tests/fixtures.rs      夹具契约测试
     tests/fixtures/        脱敏后的真实输出
     tests/live.rs          真实 mise 验证（默认 #[ignore]）
@@ -310,8 +334,8 @@ tools/                     校验脚本
 - **错误夹具**：mise 不存在、命令非零退出、JSON 截断、旧版本缺字段、含 BOM/CRLF。
 - **预检单测**：reuse/new/upgrade、发行版未知、重复清单项、大小写路径。
 - **进程测试**：参数数组、取消、stderr、退出码；Windows CI 上可用假 `mise` 脚本。
-- **前端逻辑**：`apps/desktop/src/viewModel.test.ts` 用 Node 内置 `node:test` + `--experimental-strip-types` 直接跑 TS，覆盖安装方式文案、shell 摘要、告警截断、工具扁平化与过滤，不引入 DOM 环境（`pnpm test:ui`）。
-- **前端集成**：`tools/check-desktop.mjs` 通过 CDP 断言真实页面的文案、表格列与更新检查；需要 DOM 级组件测试时再引入 Vitest + Testing Library。
+- **前端逻辑**：`apps/desktop/src/viewModel.test.ts` 用 Node 内置 `node:test` + `--experimental-strip-types` 直接跑 TS，覆盖安装方式文案、shell 摘要、告警截断、工具扁平化与过滤，以及清单判重/范围/排序/摘要（`pnpm test:ui`）。
+- **前端集成**：`tools/check-desktop.mjs` 通过 CDP 断言真实页面的文案、表格列、更新检查与清单流程（加入 → 切范围 → 刷新后仍在 → 移除）；`--keep-basket` 与 `--expect-item <spec>` 用于重启应用后验证草稿恢复。需要 DOM 级组件测试时再引入 Vitest + Testing Library。
 - **桌面壳验证**：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动 `pnpm tauri dev`，用 CDP 断言真实页面文案、表格列与控制台错误数（M1 已按此验证概览/工具/诊断三页）。
 - **发布前**：Windows 真机安装、检测已有 mise、安装一个工具、升级 mise（按安装方式）。
 

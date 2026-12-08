@@ -3,7 +3,7 @@
 [![CI](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml)
 
 > **Unofficial, Windows-first desktop GUI for [mise](https://mise.jdx.dev).**
-> Status: M1 read-only slice — detects mise, lists installed tools and shows diagnostics. It does not install or modify anything yet.
+> Status: M1 read-only slice plus the M2 install-basket draft. It reads your real mise, keeps your tool selections in a local draft, and still does not install, upgrade or write mise config.
 
 mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把「检测 mise、管理工具、挑选版本、统一安装」变成可审阅的图形流程。
 
@@ -32,9 +32,10 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 
 | 项目 | 状态 |
 | --- | --- |
-| 产品方向与交互原型 | 已完成可点击原型，等待评审 |
-| Tauri 应用 | M1-01 脚手架已建立；桌面启动被 MSVC 构建工具阻塞 |
-| 真实 mise 调用 | Rust 核心已有检测代码；Rust 由 mise 安装，待 MSVC 后编译验证 |
+| 产品方向与交互原型 | M0 已签收（2026-12-08），页面结构冻结 |
+| Tauri 应用 | M1 只读三页 + M2-01 清单草稿已落地；CI 四作业全绿 |
+| 真实 mise 调用 | 检测、工具清单、诊断、更新检查均已用本机 mise 验证 |
+| 安装与预检 | 尚未接入（M2-03 / M2-04）；清单只保存选择 |
 | 开源流程与文档 | 已建立，后续每个 PR 维护 |
 | 发布与自动更新 | 流程已定义，尚未配置 |
 
@@ -78,11 +79,11 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 
 ## 参与贡献
 
-项目还在 M0，最有价值的贡献是：
+项目在 M2（安装清单与单工具安装），最有价值的贡献是：
 
-- 评审原型的流程、信息架构与文案；
+- 评审清单抽屉的交互与文案；
 - 提交 Windows 上的 mise 版本/安装方式兼容性样本；
-- 认领路线图中的 M1 任务；
+- 认领路线图中的 M2 任务；
 - 补充英文文档。
 
 开始前请读 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。

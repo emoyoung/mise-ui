@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M2 — 安装清单与单工具安装（M1 已于 2026-12-08 完成）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 15%（清单核心，待命令层与 UI）
+Current milestone: M2 — 安装清单与单工具安装（M2-01 已完成，M2-02 待开工）
+Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 20%（清单草稿闭环，待版本选择与安装）
 
 ## Current state
 
@@ -15,15 +15,20 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 15%（�
 - 诊断页「检查更新」按用户点击调用 `mise outdated --json`，真实返回 2 项可升级（`github:can1357/oh-my-pi` 19.4.5→19.4.7、`pnpm` 12.7.0→12.27.0），不执行升级。
 - 契约层：`cargo test -p mise-core` 33 项全绿（24 单测 + 9 夹具）；真实环境测试 3 项全绿。
 - 前端逻辑测试：`pnpm test:ui` 7 项全绿（安装方式文案、shell 摘要、告警截断、工具扁平化、过滤）。
-- 清单核心（M2-01 部分）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
+- 清单核心（M2-01）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
+- 清单命令层与界面（M2-01 阶段 B）：`load_basket` / `save_basket` 走应用数据目录草稿；工具页每行可「加入清单」（7 列）；顶栏「安装清单」抽屉可逐项切换范围、移除，并显示草稿路径；草稿跨重启恢复（ADR-0014）。
+- 草稿损坏时顶栏提示「需处理」，抽屉说明原因与文件位置并停用写入，工具页「加入清单」全部禁用，原文件不被修改。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
 - GitHub CI 四作业全绿：rust core、web build（含 `pnpm test:ui`）、docs/prototype、desktop shell（windows）。
 - 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程；**M0 已签收，页面结构冻结**。
 
 **不能做什么**
 
-- 不能安装/升级任何工具，不能写配置；M1 只读。
-- 当前沙箱只有经本地 7897 代理才能访问 `github.com`；直接 `git push` 会被拦截，需显式指定代理。
+- 不能安装/升级任何工具，不能写 mise 配置；对 mise 仍是只读。清单只写应用数据目录下的草稿文件。
+- 清单项的版本/发行版当前只能来自工具页已安装版本，不能在抽屉里改；「统一安装」保持禁用。
+- 清单没有「清空全部」与撤销；损坏态没有一键重置（刻意，避免丢用户选择）。
+- 草稿只在应用加载时读取：外部工具改动文件后需「重新读取」或重启才生效。
+- 当前沙箱只有经本地 7897 代理才能访问 `github.com`；直接 `git push` 会被拦截，需显式指定代理；沙箱内没有 `gh` CLI。
 - 无前端组件级测试（DOM 环境）；UI 回归依赖 CDP 脚本与纯逻辑单测。
 - CI 中的 GitHub Actions 仍有 Node 20 弃用告警（仅告警，不影响通过）；需要时统一升级 action 版本。
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
@@ -54,15 +59,61 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **阶段 B（M2-01 收尾）**：`load_basket` / `save_basket` 命令、工具页「加入清单」、清单抽屉显示范围；验证重启后草稿恢复。
-2. 首个功能改动走分支 + PR（`feat/m2-basket-ui`），确认 CI 在 PR 上通过。
-3. **阶段 C（M2-02）**：`ls-remote` 按需加载，版本/发行版选择。
-4. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围）。
+1. **阶段 C（M2-02）**：`ls-remote` 按需加载，工具详情里的版本/发行版选择，并把选择写进清单项（判重键含 edition）。
+2. **合并阶段 B**：推送 `feat/m2-basket-ui` 并开 PR，确认 CI 四作业在 PR 上通过后合并（沙箱内无法推送，需维护者在本地终端执行）。
+3. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围与目标配置路径）。
+4. **阶段 E（M2-05）**：流式日志与取消。
 5. CSP 收紧（`tauri.conf.json` 当前为 `null`），在引入任何外部资源前完成。
 
 ## Verification
 
-2026-12-08 全量验证：
+2026-12-08 阶段 B（M2-01 收尾）验证：
+
+```text
+mise x rust -- cargo fmt --all -- --check
+→ 通过
+
+pnpm test:core   (mise x rust -- cargo test -p mise-core)
+→ 单测 24 passed；夹具 9 passed；0 failed（live 3 项默认 ignored）
+
+pnpm test:ui
+→ node:test 15 passed（新增 8 项：范围文案、判重键/规格、来源合并、发行版分项、
+  空工具名与裁剪、排序、移除/改范围、摘要）
+
+pnpm build
+→ tsc --noEmit + vite build 通过；dist JS 248.09 kB（gzip 76.79 kB）
+
+mise x rust -- cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml
+→ 通过（新增 load_basket / save_basket）
+
+node tools/check-docs.mjs        → docs check ok
+node tools/check-prototype.mjs   → prototype check ok（137.8 KB）
+
+node tools/check-desktop.mjs
+→ tools: 8 行，列 工具/版本/配置请求/安装路径/来源/状态/清单
+→ 清单：加入 1 项 → 范围切到「仅安装」→ 说明立即更新 → 刷新后仍在 → 移除后顶栏计数归零
+→ 「统一安装」保持禁用；草稿路径已展示；控制台错误 0；未捕获异常 0；截图 5 张
+→ desktop check ok
+
+node tools/check-desktop.mjs --keep-basket
+→ basket kept: bun@1.4.5 (installOnly)
+→ 落盘核对：%APPDATA%\dev.miseui.app\basket.json = schemaVersion 1 / scope "installOnly" / sources ["tools"]
+
+退出应用进程后重新 pnpm tauri dev，再跑：
+node tools/check-desktop.mjs --expect-item bun@1.4.5
+→ desktop check ok（草稿、范围与范围说明在重启后完整恢复）
+
+一次性脚本 .mise-ui/corrupt-check.mjs（不入库，验证 ADR-0012/0014 的损坏路径）
+→ 写入截断 JSON 后刷新：顶栏「安装清单 · 需处理」；抽屉提示「清单草稿已损坏 / 已停用写入 / 原文件未被修改」并给出路径
+→ 工具页 8 个「加入清单」全部禁用；磁盘文件字节未变；恢复内容后「重新读取」回到 1 项
+→ corrupt check ok
+
+收尾：node tools/check-desktop.mjs → 草稿清空（items: []）
+```
+
+本机调试备注：本次仍需在本地 CDP 覆盖配置里临时追加 `--no-sandbox --disable-gpu` 才能启动渲染进程（参数不提交，见 Known gaps）。
+
+2026-12-08 全量验证（M1 收口）：
 
 ```text
 pnpm test:core   (mise x rust -- cargo test -p mise-core)
@@ -132,6 +183,11 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Known gaps
 
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
+- 清单项的版本/发行版只能来自工具页已安装版本；`ls-remote` 选择与发行版列表属于 M2-02。
+- 抽屉的全局范围说明展示 `doctor.dirs.config` 目录，未展示具体配置文件名；安装前的目标文件与当前值展示属于 M2-04。
+- 清单没有「清空全部」与撤销；损坏态只能手工修复文件后「重新读取」。
+- 草稿只在应用加载时读取，不监听外部修改。
+- 抽屉未做焦点陷阱（仅 Escape 与点击遮罩关闭）；aria 只到 `role="dialog"` + `aria-modal`。
 - 未激活版本没有 `source`，界面显示 `—`；这是 mise 的真实输出，不要补零值。
 - doctor 告警可能包含数十行 PATH 列表：概览只显示标题行，诊断页折叠全文。
 - 只读更新检查会访问 registry 网络端点，耗时取决于网络；无超时与取消（M2-05 统一处理）。
@@ -169,7 +225,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | M1-04 | 只读概览/工具页 | Done |
 | M1-05 | 诊断/更新检查 | Done |
 | M1-06 | 测试与 CI | Done（四作业全绿，2026-12-08） |
-| M2-01 | 清单数据模型与持久化 | In progress（模型与草稿读写完成；待命令层与 UI） |
+| M2-01 | 清单数据模型与持久化 | Done（2026-12-08；命令层、抽屉与重启恢复已验证） |
 | M2-02 | 工具详情/版本/发行版 | Not started |
 | M2-03 | 预检分类 | Not started |
 | M2-04 | 安装与全局写入 | Not started |
@@ -197,6 +253,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — 阶段 B（M2-01 完成）：新增 `load_basket` / `save_basket` 命令（应用数据目录 + 结构化错误）、工具页「加入清单」（第 7 列）、全局清单抽屉（逐项范围 / 移除 / 草稿路径 / 损坏阻塞）；前端清单逻辑新增 8 项测试（`pnpm test:ui` 15 项全绿）；CDP 实测加入、切范围、刷新与重启恢复、损坏不覆盖；`check-desktop.mjs` 扩展清单断言与 `--keep-basket` / `--expect-item`；写入 ADR-0014。
 - **2026-12-08** — 启用 `main` 分支保护（4 项必需检查 + PR + 禁强推，管理员同样受限），并用一次文档 PR 验证规则生效。
 - **2026-12-08** — 仓库上线：创建 `emoyoung/mise-ui`（公开），经本地 7897 代理推送；CI 首跑暴露 Linux 下路径测试的平台假设，修复后四作业全绿，M1 关闭；README 增加 CI 徽章与 M1 状态说明。
 - **2026-12-08** — 创建公开仓库 `emoyoung/mise-ui` 并配置 remote；沙箱仅放行 `api.github.com`，`git push` 需在本地终端执行。公开前完成脱敏扫描（用户名路径、工作区路径、令牌前缀 0 命中）。
@@ -215,8 +272,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Handoff
 
 ```text
-Last verified: cargo test 33 pass (24 unit + 9 fixture) + live 3 pass; pnpm test:ui 7 pass; pnpm build pass; docs check ok (14); tauri dev renders 3 pages; check-desktop ok (2026-12-08)
-Next: phase B — load_basket/save_basket commands + basket drawer, shipped via feat/m2-basket-ui branch and PR
-Blocked by: none technical; branch protection and signing budget pending owner decision
-Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0013)
+Last verified: cargo fmt --check 通过；cargo test 33 pass (24 unit + 9 fixture)；pnpm test:ui 15 pass；pnpm build pass；cargo check（src-tauri）pass；docs check ok；check-desktop ok（清单流程 + 重启恢复）；损坏路径一次性验证通过（2026-12-08）
+Next: M2-02 — ls-remote 按需加载 + 版本/发行版选择写入清单项
+Blocked by: 分支 feat/m2-basket-ui 已在本地提交，尚未推送/开 PR（沙箱内 git push 需代理、无 gh CLI），需维护者在本地终端推送并评审
+Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0014), docs/ARCHITECTURE.md (清单草稿一节)
 ```
