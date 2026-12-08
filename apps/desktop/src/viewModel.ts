@@ -3,6 +3,9 @@ import type {
   Basket,
   BasketItem,
   InstallMethod,
+  InstallOutcome,
+  InstallPlan,
+  InstallStatus,
   PreflightItem,
   PreflightKind,
   PreflightReport,
@@ -271,6 +274,34 @@ export function preflightSummary(report: PreflightReport): string {
   if (verify > 0) counts.push(`需确认 ${verify}`);
 
   return `共 ${total} 项 · ${counts.join(" · ")}；需要下载 ${fresh + upgrade} 项，写入全局配置 ${configWrites} 项。`;
+}
+
+// ---------------------------------------------------------------------------
+// 安装（M2-04）
+//
+// 计划的构造与执行在 Rust（`crates/mise-core/src/install.rs`，ADR-0018）。
+// 这里只把「跑什么、改哪里、结果如何」讲明白：写在配置文件的哪一份、退出码是多少。
+// ---------------------------------------------------------------------------
+
+export const INSTALL_STATUS_LABEL: Record<InstallStatus, string> = {
+  succeeded: "安装成功",
+  failed: "安装失败"
+};
+
+/** 执行前的一句话计划：命令 + 影响范围。范围必须说清，不能只说「安装」。 */
+export function installPlanNote(plan: InstallPlan): string {
+  const target = plan.writesConfig
+    ? plan.targetConfig
+      ? `写入全局配置 ${plan.targetConfig}`
+      : "写入全局配置（配置文件路径未报告）"
+    : "不写配置：只下载到 mise 数据目录";
+  return `将执行 ${plan.display}；${target}。`;
+}
+
+/** 结果：退出码与用时都要给，失败时不能只说「失败」。 */
+export function installOutcomeNote(outcome: InstallOutcome): string {
+  const code = outcome.exitCode === null ? "退出码未报告" : `退出码 ${outcome.exitCode}`;
+  return `${INSTALL_STATUS_LABEL[outcome.status]} · ${code} · 用时 ${(outcome.durationMs / 1000).toFixed(1)}s`;
 }
 
 // ---------------------------------------------------------------------------

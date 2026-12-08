@@ -113,6 +113,24 @@ fn preflight_basket(
     mise_core::preflight::classify(&basket, &tools)
 }
 
+/// 生成安装计划（不执行）：命令、范围、目标配置文件与执行前预检。
+///
+/// 只读：读 doctor 与 `mise ls` 快照，不写配置、不装工具。
+#[tauri::command]
+fn plan_install(item: mise_core::BasketItem) -> Result<mise_core::InstallPlan, String> {
+    mise_core::plan_install(item).map_err(|error| error.to_string())
+}
+
+/// 执行单个清单项。核心层会在执行前重新读快照并重算预检，
+/// 并在 `confirmed = false` 时拒绝「需确认」的项（ADR-0018）。
+#[tauri::command]
+fn install_item(
+    item: mise_core::BasketItem,
+    confirmed: bool,
+) -> Result<mise_core::InstallResult, String> {
+    mise_core::install_item(item, confirmed).map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -123,7 +141,9 @@ pub fn run() {
             check_outdated,
             load_basket,
             save_basket,
-            preflight_basket
+            preflight_basket,
+            plan_install,
+            install_item
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

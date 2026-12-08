@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>mise-ui · UI 预览（示例数据）</title>
+    <script>
+      // 与 index.html 一致：首帧前写入主题，避免闪白/闪黑。
+      document.documentElement.dataset.theme = window.matchMedia("(prefers-color-scheme: light)").matches
+        ? "light"
+        : "dark";
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!--
+      仅开发用：用示例数据驱动与正式应用完全相同的 React 组件，改代码即时生效。
+      这里的标注是硬要求——预览不调用真实 mise，避免把示例数据误当成真实状态。
+    -->
+    <div style="position: fixed; left: 12px; bottom: 12px; z-index: 9999">
+      <span class="pill amber" id="preview-badge">UI 预览 · 示例数据 · 不调用真实 mise</span>
+    </div>
+    <script type="module" src="/src/preview/main.tsx"></script>
+  </body>
+</html>

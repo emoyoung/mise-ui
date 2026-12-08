@@ -275,7 +275,28 @@ mise-core::basket  判重键、归一、原子写入（tmp + rename）、损坏�
 - 读取时机：只在应用加载时读取；外部修改需重新读取或重启。
 - 前端不得直接读写文件；草稿路径不作为参数暴露给前端，避免任意路径写入。
 
-当前阶段边界：清单保存 `tool + version + edition + scope + sources`，版本/发行版选择已接入（M2-02：工具详情按需调用 `list_remote_versions`，多发行版时要求显式选择，选中项连同 edition 写入清单）；预检已接入（M2-03：只读快照、四态分类，见上一节）；安装执行（M2-04）尚未接入，界面上的「统一安装」仍为禁用占位。
+## 安装执行（M2-04 阶段 A）
+
+单项安装分两步，**计划不写、执行才写**（ADR-0018）：
+
+```text
+plan_install(item)                    install_item(item, confirmed)
+  读 doctor + ls（只读）                 重新读 ls 并重算预检
+  → InstallPlan                          → 需确认且未确认 → InvalidArgument
+     args: ["use","--global","m@1"]      → Command::new(mise).args(args).stdin(null)
+     display / writes_config             → InstallOutcome { status, exit_code, stdout, stderr, duration_ms }
+     target_config / requires_confirmation
+```
+
+约束：
+
+- **参数数组**，不经 shell；`NO_COLOR=1`；输出截断保留尾部（40 行 / 8000 字符），流式日志与取消属 M2-05。
+- **失败不是错误**：非零退出码作为结果回传（含 `stderr` 尾部），只有无法启动进程才是 `Err`。
+- **规格单一来源**：`preflight::spec` 同时供预检预览与执行参数，界面不另拼字符串。
+- **装后刷新**：界面重新 `detect_mise` + `list_tools`，徽标从「新装/升级」变「复用」才算闭环。
+- 批量安装、进度事件、取消（`taskkill /T /F` 或进程组信号）不在本阶段。
+
+当前阶段边界：清单保存 `tool + version + edition + scope + sources`，版本/发行版选择已接入（M2-02），预检已接入（M2-03：只读快照、四态分类），单项安装与全局写入已接入（M2-04 阶段 A）；界面上的「统一安装」仍为禁用占位，归 M2-05。
 
 ## 安全模型
 

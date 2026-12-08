@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Basket, BasketItem, PreflightItem, PreflightReport, ToolInstall } from "./api.ts";
+import type { Basket, BasketItem, InstallPlan, PreflightItem, PreflightReport, ToolInstall } from "./api.ts";
 import {
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
   EMPTY_PREFLIGHT,
+  INSTALL_STATUS_LABEL,
   METHOD_LABEL,
   PREFLIGHT_LABEL,
   PREFLIGHT_TONE,
@@ -19,6 +20,8 @@ import {
   editionSummary,
   filterTools,
   findItem,
+  installOutcomeNote,
+  installPlanNote,
   flattenTools,
   itemSpec,
   methodNote,
@@ -490,4 +493,67 @@ test("preflightIndex keeps different editions of the same version apart", () => 
   assert.equal(index.size, 2);
   assert.equal(index.get("java@25.0.4#temurin")?.edition, "temurin");
   assert.equal(index.get("java@25.0.4#liberica")?.edition, "liberica");
+});
+
+// ---------------------------------------------------------------------------
+// 安装（M2-04）
+//
+// 计划与执行在 Rust；这里锁定「跑什么、改哪里、结果如何」的文案。
+// ---------------------------------------------------------------------------
+
+function installPlan(overrides: Partial<InstallPlan> = {}): InstallPlan {
+  return {
+    tool: "bun",
+    version: "1.4.6",
+    edition: null,
+    scope: "global",
+    spec: "bun@1.4.6",
+    args: ["use", "--global", "bun@1.4.6"],
+    display: "mise use --global bun@1.4.6",
+    writesConfig: true,
+    targetConfig: "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml",
+    preflight: preflightItem({ tool: "bun", version: "1.4.6", kind: "upgrade", reason: "otherVersionInstalled" }),
+    requiresConfirmation: false,
+    ...overrides
+  };
+}
+
+test("installPlanNote names the command and the target config file", () => {
+  const note = installPlanNote(installPlan());
+  assert.ok(note.includes("mise use --global bun@1.4.6"), note);
+  assert.ok(note.includes("写入全局配置"), note);
+  assert.ok(note.includes("config.toml"), note);
+});
+
+test("installPlanNote never implies a config write for install-only scope", () => {
+  const note = installPlanNote(
+    installPlan({ scope: "installOnly", args: ["install", "bun@1.4.6"], display: "mise install bun@1.4.6", writesConfig: false, targetConfig: null })
+  );
+  assert.match(note, /mise install bun@1\.4\.6/);
+  assert.match(note, /不写配置/);
+  assert.doesNotMatch(note, /写入全局配置/);
+});
+
+test("installPlanNote admits an unknown config path instead of guessing", () => {
+  const note = installPlanNote(installPlan({ targetConfig: null }));
+  assert.match(note, /配置文件路径未报告/);
+});
+
+test("installOutcomeNote reports exit code and duration", () => {
+  assert.equal(INSTALL_STATUS_LABEL.succeeded, "安装成功");
+  assert.equal(
+    installOutcomeNote({ status: "succeeded", exitCode: 0, stdout: "", stderr: "", durationMs: 1_400 }),
+    "安装成功 · 退出码 0 · 用时 1.4s"
+  );
+  assert.equal(
+    installOutcomeNote({ status: "failed", exitCode: 2, stdout: "", stderr: "boom", durationMs: 250 }),
+    "安装失败 · 退出码 2 · 用时 0.3s"
+  );
+});
+
+test("installOutcomeNote says the exit code is missing rather than inventing zero", () => {
+  assert.match(
+    installOutcomeNote({ status: "failed", exitCode: null, stdout: "", stderr: "killed", durationMs: 10 }),
+    /退出码未报告/
+  );
 });

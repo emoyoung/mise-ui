@@ -64,6 +64,7 @@ build.mjs       拼成单文件 prototype.html
 ```bash
 pnpm install
 pnpm dev          # 浏览器壳：只显示“需要 Tauri 桌面壳”，不使用假数据
+pnpm preview:ui   # UI 预览：示例数据驱动真实组件，独立端口 1421，改代码即时生效
 pnpm tauri dev    # 桌面壳：调用真实 mise（需要 Rust 与 Windows 构建工具）
 pnpm build        # TypeScript 检查 + 前端构建
 pnpm test:ui      # 前端纯逻辑测试（node:test，无需 DOM）
@@ -112,7 +113,7 @@ pnpm tauri dev
 2. `pnpm tauri dev --config src-tauri/tauri.cdp.conf.json`
 3. `node tools/check-desktop.mjs`
 
-脚本会断言：概览/工具/诊断三页的真实文案、工具表 7 列、安装路径与来源非空、更新检查可完成、清单流程（加入 / 切范围 / 刷新后仍在 / 移除）、控制台 0 错误，并把截图写入 `docs/design/app-*.png`。
+脚本会断言：概览/工具/诊断三页的真实文案、工具表 7 列、安装路径与来源非空、更新检查可完成、清单流程（加入 / 切范围 / 刷新后仍在 / 移除）、预检徽标、安装计划面板（只生成计划、取消不写入）、控制台 0 错误，并把截图写入 `docs/design/app-*.png`。
 
 清单草稿会被真实写入应用数据目录（Windows：`%APPDATA%\dev.miseui.app\basket.json`），脚本默认在结束时清空；`--keep-basket` 保留一项草稿，配合重启后的 `--expect-item <工具@版本>` 验证恢复。
 
