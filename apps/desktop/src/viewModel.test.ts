@@ -1,12 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ToolInstall } from "./api.ts";
+import type { Basket, BasketItem, ToolInstall } from "./api.ts";
 import {
+  EMPTY_BASKET,
   METHOD_LABEL,
+  SCOPES,
+  SCOPE_LABEL,
+  addItem,
+  basketKey,
+  basketSummary,
+  clearBasket,
   filterTools,
+  findItem,
   flattenTools,
+  itemSpec,
   methodNote,
+  removeItem,
+  scopeNote,
+  setItemScope,
   shellSummary,
   warningHeadline
 } from "./viewModel.ts";
@@ -114,4 +126,96 @@ test("filterTools matches tool name, version and source path", () => {
   assert.equal(filterTools(rows, "config.toml").length, 1);
   assert.equal(filterTools(rows, "  ").length, 3);
   assert.equal(filterTools(rows, "python").length, 0);
+});
+
+function item(tool: string, version: string | null, extra: Partial<BasketItem> = {}): BasketItem {
+  return { tool, version, edition: null, scope: "global", sources: ["tools"], ...extra };
+}
+
+test("SCOPE_LABEL covers both scopes and scopeNote states the config impact", () => {
+  assert.deepEqual(SCOPES, ["global", "installOnly"]);
+  assert.deepEqual(Object.keys(SCOPE_LABEL).sort(), ["global", "installOnly"]);
+
+  assert.match(scopeNote("global", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /写入全局配置/);
+  assert.match(scopeNote("global", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /mise\\config/);
+  assert.match(scopeNote("global", null), /未报告配置目录/);
+  assert.match(scopeNote("installOnly", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /不修改任何配置文件/);
+});
+
+test("basketKey and itemSpec distinguish version and edition", () => {
+  assert.equal(basketKey(item("node", "24.21.0")), "node@24.21.0");
+  assert.equal(basketKey(item("node", null)), "node@latest");
+  assert.equal(basketKey(item("java", "25", { edition: "temurin" })), "java@25#temurin");
+  assert.equal(basketKey(item("  node  ", " 24 ")), "node@24");
+
+  assert.equal(itemSpec(item("node", "24.21.0")), "node@24.21.0");
+  assert.equal(itemSpec(item("node", null)), "node@latest");
+  assert.equal(itemSpec(item("java", "25", { edition: "temurin" })), "java@25（temurin）");
+});
+
+test("addItem merges sources for the same tool, version and edition", () => {
+  const first = addItem(EMPTY_BASKET, item("node", "24", { sources: ["tools"] }));
+  const second = addItem(first, item("node", "24", { sources: ["preset:web", "tools"] }));
+
+  assert.equal(second.items.length, 1);
+  assert.deepEqual(second.items[0].sources, ["preset:web", "tools"]);
+  // 原始清单不被修改，便于失败时回退到磁盘状态。
+  assert.deepEqual(first.items[0].sources, ["tools"]);
+});
+
+test("addItem keeps different editions apart and lets the last scope win", () => {
+  const withJava = addItem(EMPTY_BASKET, item("java", "25"));
+  const withEdition = addItem(withJava, item("java", "25", { edition: "temurin" }));
+  assert.equal(withEdition.items.length, 2);
+
+  const switched = addItem(withEdition, item("java", "25", { scope: "installOnly" }));
+  assert.equal(switched.items.length, 2);
+  assert.equal(findItem(switched, { tool: "java", version: "25", edition: null })?.scope, "installOnly");
+  assert.equal(findItem(switched, { tool: "java", version: "25", edition: "temurin" })?.scope, "global");
+});
+
+test("addItem ignores blank tool names and trims values", () => {
+  const unchanged = addItem(EMPTY_BASKET, item("   ", "24"));
+  assert.equal(unchanged, EMPTY_BASKET);
+
+  const trimmed = addItem(EMPTY_BASKET, item("  node  ", " 24 ", { sources: [" tools ", ""] }));
+  assert.equal(trimmed.items[0].tool, "node");
+  assert.equal(trimmed.items[0].version, "24");
+  assert.deepEqual(trimmed.items[0].sources, ["tools"]);
+});
+
+test("basket items are sorted by tool name case-insensitively, then version", () => {
+  let basket: Basket = EMPTY_BASKET;
+  for (const entry of [item("Rust", null), item("bun", "1.4.5"), item("Node", "24"), item("bun", "1.3.0")]) {
+    basket = addItem(basket, entry);
+  }
+
+  assert.deepEqual(
+    basket.items.map((entry) => basketKey(entry)),
+    ["bun@1.3.0", "bun@1.4.5", "Node@24", "Rust@latest"]
+  );
+});
+
+test("removeItem, setItemScope and clearBasket target one key", () => {
+  let basket = addItem(EMPTY_BASKET, item("node", "24"));
+  basket = addItem(basket, item("node", "22"));
+
+  const scoped = setItemScope(basket, "node@22", "installOnly");
+  assert.equal(findItem(scoped, { tool: "node", version: "22", edition: null })?.scope, "installOnly");
+  assert.equal(findItem(scoped, { tool: "node", version: "24", edition: null })?.scope, "global");
+
+  const removed = removeItem(scoped, "node@22");
+  assert.equal(removed.items.length, 1);
+  assert.equal(removeItem(removed, "node@22").items.length, 1);
+
+  assert.equal(clearBasket(removed).items.length, 0);
+});
+
+test("basketSummary reports the scope split so config writes stay visible", () => {
+  assert.equal(basketSummary(EMPTY_BASKET), "还没有选择工具");
+
+  let basket = addItem(EMPTY_BASKET, item("node", "24"));
+  basket = addItem(basket, item("bun", "1.4.5", { scope: "installOnly" }));
+
+  assert.equal(basketSummary(basket), "2 个工具 · 1 个写入全局配置 · 1 个仅安装");
 });
