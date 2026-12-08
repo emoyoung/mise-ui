@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M3 — 推荐组合（M3-01 / M3-02 完成；下一步 M3-03 组合详情选择）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 100%；M3 40%（2/5）；M4 20%（1/5，M4-01）；M5 20%（1/5，M5-01）；裸机复测留 M5-04
+Current milestone: M5 — 交付（M3 5/5、M4 5/5 完成；M5 还剩发布说明、时间戳与更新验签、v0.1.0 发布）
+Overall: M0 100%；M1 100%；设计系统 100%（D-04 随任务进行）；M2 100%；M3 100%（5/5）；M4 100%（5/5）；M5 60%（M5-01/02 完成、M5-03 签名链路、M5-04 安装包+英文文档；剩发布说明、时间戳/更新验签、M5-05）
 
 ## Current state
 
@@ -96,6 +96,22 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **M2 退出条件的裸机复测**：在干净 Windows（只装 mise）上走首启 → 只挑 node → 安装 → `node -v`；本机已装 7 个工具，无法代表全新环境。
 
 ## Verification
+
+2026-12-08 六条分支合并后的**最终集成态**（`integration/m3-m4-m5` = 6992126）：
+
+```text
+cargo fmt --all -- --check → 通过
+cargo test -p mise-core → 158 单测（110 + shell 15 + history 12 + lifecycle 21）+ 10 夹具
+pnpm test:ui → 105 passed / 0 failed
+pnpm --filter @mise-ui/desktop build → 通过（JS 322.56 kB / gzip 96.78 kB）
+node tools/check-design.mjs / check-docs.mjs → ok（24 个 md）
+node tools/check-desktop.mjs --port 9337（identifier=verify-final，vite 1441）→ desktop check ok，11 张截图
+→ 含首启三步、三页文案、工具表 7 列、清单加入/切范围/移除、预检复用与升级、
+  推荐组合分类过滤与详情逐项取消、组合加入后计数 +1 再移除回到原值、
+  诊断页 shell 四态与操作历史卡片、更新计划输出 `lifecycle update: true | mise self-update`
+```
+
+合并共解决 20 处冲突（8 个文件），无逻辑冲突；其中 6 处是 git 把共享的闭合花括号提到冲突区外导致的解析错误，逐个补回而不是删掉相邻块。
 
 2026-12-08 打包与签名（M5-04 / M5-03 第一步）：
 
@@ -606,6 +622,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08（第二波收口）** — 六条分支合并完成：M3-03/04/05、M4-02/03/04/05、M5-02（双平台 CI）、M5-03（自签名链路）、M5-04（NSIS 安装包 + 英文文档）。最终集成态 158 单测 + 105 前端用例 + 真机 11 图全绿。**仍未做**：M5-04 的已知问题与发布说明、M5-03 的时间戳与更新验签/回滚（需先有一次真实发布）、M5-05 发布本身；M4-02/03 的执行路径只验证了拒绝与降级分支，没有真跑安装或更新（按约束）。
 - **2026-12-08（并行第二波）** — 交付 M3-03/04、M4-04、M4-05、壳硬化与打包配置：组合详情支持逐项取消、批量加入只写一次草稿、来源转人话；shell 诊断给出四态与证据且不碰 profile；操作历史落 SQLite（`rusqlite bundled`，新增 C 编译前置，见 CONTRIBUTING）；CSP 收紧并在 `tauri build --no-bundle` 产物上做过正控探针（内联 script/style 被拦、`style` 属性仍可用、IPC custom protocol 未回退）；顺带修掉 `.app` grid 行高导致「滚的是窗口而非内容区」的真实缺陷；`bundle.active=true` + NSIS 按用户安装 + 英文文档。合并态新增：core 145 单测、UI 88 用例（含并行流各自新增）。
 - **2026-12-08** — 并行开发落地并集成收口：三条工作树同时推进（`feat/m3-presets` 做 M3-01/M3-02、`feat/m4-lifecycle` 做 M4-01、`feat/m5-project-scan` 做 M5-01），每棵树独立端口与 identifier（1431/9325、1432/9326、1433/9327），只读验证并行、写入验证未触发。集成在本地 `integration/m3-m4-m5` 上按 m3 → m4 → m5 顺序合并，9 处冲突全是注册点与末尾追加块，无逻辑冲突。合并态：110 单测 + 10 夹具、75 前端用例、真机 10 图全绿。顺手修掉两处结构性成本：`preview/mock.ts` 的命令分发由 `switch` 改为按名注册的映射（三次合并都撞同一处），顶栏与侧栏的阶段文案收敛为 `APP_PHASE` 常量（M2 完成后两处都还写着 M2）。文档补齐 ADR-0022 / 0023 / 0024 / 0025 与 PRODUCT、ROADMAP、CHANGELOG。
 - **2026-12-08** — 前端结构重构（ADR-0021）：`App.tsx` 2094 → 519 行，页面拆到 `pages/`、功能组件拆到 `features/`、通用卡片拆到 `components/`、跨页类型集中到 `appTypes.ts`；新增 `ErrorBoundary`（渲染异常降级为可重载、可复制诊断的卡片，不再白屏）与通用 `.actions` 组件类；写 ADR-0021 与 `docs/notes/PARALLEL-WORK.md`（工作树/端口/identifier/文档单写者），同步 ARCHITECTURE 目录与 AGENTS 目录约定；`tsc + vite build` 通过、`pnpm test:ui` 52 项全绿、`check-design` ok、`docs/design/build.mjs` 重建样式指南；`check-desktop` 真机两轮均 ok（默认 identifier 与隔离 identifier 各一次）。
@@ -667,7 +684,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ```text
 Last verified: 2026-12-08 — 集成态（integration/m3-m4-m5）cargo test 110 单测 + 10 夹具；pnpm test:ui 75 pass；tsc/build、check-design、check-docs ok；check-desktop --port 9328 ok（10 图，含推荐组合页断言）
 Next: M3-03 组合详情选择（默认全选可逐项取消、组合内可改版本/发行版），随后 M3-04 合并去重
-Blocked by: 无（网络已通：`git -c http.proxy=http://127.0.0.1:7897` 可推送，PR #12~#15 已建）。仍缺：裸机复测需要一台只装 mise 的 Windows；M4-02 需要一台可 WinGet 安装的机器
+Next: M5-04 补已知问题与发布说明 → M5-03 配 `timestampUrl` 并做一次 draft release 走通验签/回滚 → M5-05 v0.1.0
+Blocked by: 无网络阻塞（`git -c http.proxy=http://127.0.0.1:7897` 可推送）。外部依赖：受信任签名证书（SignPath 申请中）、一台只装 mise 的 Windows 做裸机复测、一台 WinGet 机器验证 M4-02 真装
 Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/notes/PARALLEL-WORK.md（若继续多树并行）, docs/DECISIONS.md（ADR-0025 项目四态 / ADR-0024 组合是数据 / ADR-0022 安装方式证据 / ADR-0021 前端分层）, docs/design/DESIGN-SYSTEM.md
 ```
 
