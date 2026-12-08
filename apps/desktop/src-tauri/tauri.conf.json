@@ -28,14 +28,26 @@
     }
   },
   "bundle": {
-    "active": false,
-    "targets": "all",
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "mise-ui (unofficial)",
+    "shortDescription": "A desktop UI for mise",
+    "longDescription": "Unofficial desktop interface for mise: detect it, review installed tools, install from a single basket, and read project requirements without writing config.",
+    "category": "DeveloperTool",
+    "copyright": "MIT licensed. Not affiliated with mise or jdx.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "SimpChinese"],
+        "displayLanguageSelector": true
+      }
+    }
   }
 }

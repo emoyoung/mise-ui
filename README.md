@@ -3,7 +3,7 @@
 [![CI](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml)
 
 > **Unofficial, Windows-first desktop GUI for [mise](https://mise.jdx.dev).**
-> Status: M1 read-only slice plus the M2 install-basket draft. It reads your real mise, keeps your tool selections in a local draft, and still does not install, upgrade or write mise config.
+> Status: read-only pages, one install basket with preflight and batch install, first-run onboarding, recommended presets and a read-only project page. English summary: [README.en.md](README.en.md).
 
 mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把「检测 mise、管理工具、挑选版本、统一安装」变成可审阅的图形流程。
 
@@ -36,9 +36,11 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 | Tauri 应用 | M1 只读三页 + M2 清单/预检 + 单项与批量安装（M2-01~M2-05）已落地；CI 四作业全绿 |
 | 真实 mise 调用 | 检测、工具清单、诊断、更新检查均已用本机 mise 验证 |
 | 设计系统 | Magpie 骨架 + shadcn 视觉已固定为规则与令牌，由 CI 校验（2026-12-08） |
-| 安装与预检 | 预检（复用/新装/升级/需确认）、单项安装、批量安装 + 流式日志 + 取消均已接入；首启流程待 M2-06 |
+| 安装与预检 | 预检（复用/新装/升级/需确认）、单项安装、批量安装 + 流式日志 + 取消、首启真实流程均已接入 |
+| 推荐组合 | 数据驱动（M3-01/02/03）：分类浏览、详情逐项挑选、加入清单不自动安装 |
+| 项目页 | 只读扫描 `mise.toml` / `.tool-versions`，四态差异 + 可复制命令（M5-01） |
 | 开源流程与文档 | 已建立，后续每个 PR 维护 |
-| 发布与自动更新 | 流程已定义，尚未配置 |
+| 打包与签名 | NSIS 目标已配置；签名先用自签名跑通链路（ADR-0026） |
 
 详见 [项目状态](docs/STATUS.md) 与 [路线图](docs/ROADMAP.md)。
 
