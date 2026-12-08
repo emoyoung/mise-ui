@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # 允许对任意分支手动跑一次：多平台构建在没有开 PR 的分支上也要能验证（M5-02）。
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -100,6 +102,45 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: desktop
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build frontend
+        run: pnpm build
+      - name: Check Tauri shell
+        run: cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+  # M5-02：macOS / Linux 能不能编。Windows 的壳已经在 desktop 作业里验证过，
+  # 这里补另外两个平台——本机没有 macOS，只能靠 runner。
+  # 只做到「能编译链接」，运行时检测/工具清单仍需真机，见 STATUS 的 Known gaps。
+  desktop-cross:
+    name: desktop shell (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.7.0
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      # Tauri v2 在 Linux 上依赖 WebKitGTK 4.1 与 appindicator；缺了会在链接阶段失败。
+      - name: Install Linux webkit dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Cache cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-cross-${{ matrix.os }}
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Build frontend

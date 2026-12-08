@@ -109,7 +109,7 @@ Status: M0 已签收；M1 完成（CI 全绿）；设计系统 D-01~D-03 完成�
 | ID | 任务 | 状态 | 验收 |
 | --- | --- | --- | --- |
 | M5-01 | 项目扫描（只读） | Done（2026-12-08；四态 + 来源优先级 + 复制命令，ADR-0025） | 识别 `mise.toml`/`.tool-versions`；显示差异；不写 |
-| M5-02 | macOS/Linux 构建 | Not started | CI 构建；基础检测/工具清单可用 |
+| M5-02 | macOS/Linux 构建 | In progress（CI 双平台 `cargo check` 已加；运行时检测待真机） | CI 构建；基础检测/工具清单可用 |
 | M5-03 | 签名与自动更新 | Not started | 自签名跑通「签名→发布→验签→回滚」；同步申请 SignPath（ADR-0026） |
 | M5-04 | Beta 包与文档 | Not started | NSIS 安装包、已知问题、贡献指南、发布说明、英文 README/CONTRIBUTING（ADR-0026） |
 | M5-05 | v0.1.0 发布 | Not started | 发布清单全绿；真机 smoke test |
