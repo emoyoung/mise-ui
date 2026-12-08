@@ -8,6 +8,9 @@ import type {
   InstallPlan,
   PreflightItem,
   PreflightReport,
+  ProjectDiff,
+  ProjectRequest,
+  ProjectScan,
   RegistryTool,
   ToolInstall
 } from "./api.ts";
@@ -21,6 +24,10 @@ import {
   METHOD_LABEL,
   PREFLIGHT_LABEL,
   PREFLIGHT_TONE,
+  PROJECT_COPY_NOTE,
+  PROJECT_SOURCE_LABEL,
+  PROJECT_STATE_LABEL,
+  PROJECT_STATE_TONE,
   SCOPES,
   SCOPE_LABEL,
   addItem,
@@ -48,6 +55,11 @@ import {
   preflightIndex,
   preflightNote,
   preflightSummary,
+  projectActionable,
+  projectDiffNote,
+  projectRequestLabel,
+  projectRootHint,
+  projectSummaryText,
   registryMatches,
   registrySummary,
   removeItem,
@@ -788,3 +800,185 @@ test("onboardingBasketNote separates picking from installing", () => {
   assert.match(note, /确认/, "加入清单不等于安装，完成页必须说清");
 });
 
+
+// ---------------------------------------------------------------------------
+// 项目扫描（M5-01）
+//
+// 识别与四态判定在 Rust（`crates/mise-core/src/project.rs`，ADR-0023）；
+// 这里锁定界面文案：结论必须带解释，「复制」不等于「执行」。
+// ---------------------------------------------------------------------------
+
+function projectDiff(overrides: Partial<ProjectDiff> = {}): ProjectDiff {
+  return {
+    tool: "node",
+    requestedVersion: "24",
+    requestRaw: 'node = "24"',
+    source: "miseToml",
+    activeVersion: "24.21.0",
+    installedVersions: ["24.21.0"],
+    state: "satisfied",
+    reason: "activeVersionMatches",
+    command: "mise use node@24",
+    ...overrides
+  };
+}
+
+function projectScanOf(diffs: ProjectDiff[], requests: ProjectRequest[] = []): ProjectScan {
+  const count = (state: ProjectDiff["state"]) => diffs.filter((diff) => diff.state === state).length;
+  return {
+    root: "/work/demo",
+    files: [{ path: "/work/demo/mise.toml", kind: "miseToml" }],
+    requests,
+    diffs,
+    summary: {
+      total: diffs.length,
+      satisfied: count("satisfied"),
+      mismatch: count("mismatch"),
+      missing: count("missing"),
+      unknown: count("unknown")
+    }
+  };
+}
+
+test("project labels and tones cover all four states", () => {
+  assert.deepEqual(PROJECT_STATE_LABEL, {
+    satisfied: "已满足",
+    mismatch: "有差异",
+    missing: "未安装",
+    unknown: "不确定"
+  });
+  assert.equal(PROJECT_STATE_TONE.satisfied, "green");
+  assert.equal(PROJECT_STATE_TONE.mismatch, "amber");
+  // 「不确定」是信息而不是错误：红色只留给错误与阻塞态。
+  assert.equal(PROJECT_STATE_TONE.unknown, "out");
+  assert.deepEqual(Object.keys(PROJECT_SOURCE_LABEL).sort(), ["miseToml", "toolVersions"]);
+});
+
+test("projectDiffNote says a satisfied request needs nothing", () => {
+  const note = projectDiffNote(projectDiff());
+  assert.match(note, /当前激活的 24\.21\.0/);
+  assert.match(note, /无需处理/);
+});
+
+test("projectDiffNote names both requested and active versions on a mismatch", () => {
+  const note = projectDiffNote(
+    projectDiff({ state: "mismatch", reason: "otherVersionActive", activeVersion: "22.5.0" })
+  );
+  assert.match(note, /项目要求 24/);
+  assert.match(note, /当前激活的是 22\.5\.0/);
+});
+
+test("projectDiffNote explains installed-but-not-active without inventing a version", () => {
+  const note = projectDiffNote(
+    projectDiff({ state: "mismatch", reason: "notActivated", activeVersion: null })
+  );
+  assert.match(note, /已装 24\.21\.0/);
+  assert.match(note, /没有激活/);
+  assert.match(note, /mise use/);
+});
+
+test("projectDiffNote reports missing tools and undownloaded versions differently", () => {
+  const missing = projectDiffNote(
+    projectDiff({ tool: "gradle", state: "missing", reason: "notInstalled", installedVersions: [], activeVersion: null })
+  );
+  assert.match(missing, /本机还没有 gradle/);
+
+  const notDownloaded = projectDiffNote(
+    projectDiff({ state: "missing", reason: "notDownloaded", installedVersions: [], activeVersion: null })
+  );
+  assert.match(notDownloaded, /没有下载到本机/);
+});
+
+test("projectDiffNote refuses to guess for aliases and unreadable values", () => {
+  const alias = projectDiffNote(
+    projectDiff({ requestedVersion: "latest", state: "unknown", reason: "versionAlias" })
+  );
+  assert.match(alias, /别名（latest）/);
+  assert.match(alias, /离线无法判断/);
+
+  const unsupported = projectDiffNote(
+    projectDiff({
+      requestedVersion: null,
+      state: "unknown",
+      reason: "unsupportedValue",
+      requestRaw: 'python = ["3.12", "3.13"]',
+      command: null
+    })
+  );
+  assert.match(unsupported, /无法解析成版本字符串/);
+  assert.match(unsupported, /python = \["3\.12", "3\.13"\]/);
+});
+
+test("projectDiffNote never calls an edition mismatch satisfied", () => {
+  const note = projectDiffNote(
+    projectDiff({ state: "unknown", reason: "editionDiffers", installedVersions: ["temurin-17.0.20+101"] })
+  );
+  assert.match(note, /其它发行版/);
+  assert.match(note, /无法确认是否满足/);
+});
+
+test("projectActionable skips satisfied items and items without a command", () => {
+  const actionable = projectActionable([
+    projectDiff(),
+    projectDiff({ tool: "gradle", state: "missing", reason: "notInstalled" }),
+    projectDiff({ tool: "python", state: "unknown", reason: "unsupportedValue", command: null })
+  ]);
+  assert.deepEqual(
+    actionable.map((diff) => diff.tool),
+    ["gradle"]
+  );
+});
+
+test("projectSummaryText counts four states and the work to do", () => {
+  const text = projectSummaryText(
+    projectScanOf([
+      projectDiff(),
+      projectDiff({ tool: "java", state: "mismatch", reason: "otherVersionActive" }),
+      projectDiff({ tool: "gradle", state: "missing", reason: "notInstalled" }),
+      projectDiff({ tool: "python", state: "unknown", reason: "unsupportedValue" })
+    ])
+  );
+  assert.match(text, /共 4 项/);
+  assert.match(text, /已满足 1/);
+  assert.match(text, /有差异 1/);
+  assert.match(text, /未安装 1/);
+  assert.match(text, /不确定 1/);
+  assert.match(text, /需要处理 2 项/);
+});
+
+test("projectSummaryText says an empty config has no requests", () => {
+  assert.match(projectSummaryText(projectScanOf([])), /没有读到任何工具请求/);
+});
+
+test("projectRequestLabel explains unreadable requests instead of showing a version", () => {
+  assert.equal(
+    projectRequestLabel({
+      tool: "python",
+      version: null,
+      raw: 'python = ["3.12"]',
+      source: "miseToml",
+      state: "unknown",
+      note: "值不是字符串"
+    }),
+    "值不是字符串"
+  );
+  assert.equal(
+    projectRequestLabel({
+      tool: "node",
+      version: "24",
+      raw: 'node = "24"',
+      source: "miseToml",
+      state: "known",
+      note: null
+    }),
+    "24"
+  );
+});
+
+test("project copy hint pins the project root and the project-level scope", () => {
+  assert.match(projectRootHint("/work/demo"), /\/work\/demo/);
+  assert.match(projectRootHint("/work/demo"), /项目根目录执行/);
+  assert.match(PROJECT_COPY_NOTE, /复制不等于执行/);
+  assert.match(PROJECT_COPY_NOTE, /项目级写入/);
+  assert.doesNotMatch(PROJECT_COPY_NOTE, /全局默认/);
+});

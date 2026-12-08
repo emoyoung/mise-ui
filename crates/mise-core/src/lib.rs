@@ -17,6 +17,7 @@ pub mod batch;
 pub mod edition;
 pub mod install;
 pub mod preflight;
+pub mod project;
 pub mod stream;
 pub mod ui_state;
 
@@ -33,6 +34,10 @@ pub use model::{
 };
 pub use preflight::{
     PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
+};
+pub use project::{
+    ProjectConfig, ProjectDiff, ProjectDiffReason, ProjectDiffState, ProjectFile, ProjectRequest,
+    ProjectRequestState, ProjectScan, ProjectSourceKind, ProjectSummary,
 };
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;

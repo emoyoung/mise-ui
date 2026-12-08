@@ -7,7 +7,7 @@ import type {
   ToolInstall
 } from "./api";
 
-export type View = "overview" | "tools" | "diagnostics";
+export type View = "overview" | "tools" | "diagnostics" | "project";
 
 /**
  * 首启引导的状态。`null` = 不显示（已完成引导或仍在读取）。
@@ -76,5 +76,11 @@ export const VIEW_META: Record<View, { label: string; title: string; lead: strin
     title: "诊断与环境",
     lead: "安装方式、shell 集成与配置来源都只做解释；不修改 profile，不执行更新。",
     badge: "只读"
+  },
+  project: {
+    label: "项目",
+    title: "项目配置",
+    lead: "读取项目根的 mise.toml 与 .tool-versions，对照当前激活的版本；只读、不写文件，命令只可复制。",
+    badge: "只读项目"
   }
 };

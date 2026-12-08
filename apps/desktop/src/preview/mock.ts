@@ -15,6 +15,7 @@ import type {
   PreflightKind,
   PreflightReason,
   PreflightReport,
+  ProjectScan,
   RemoteVersion,
   ToolInstall
 } from "../api";
@@ -335,6 +336,84 @@ function classify(basket: Basket, snapshot: ToolInstall[]): PreflightReport {
 
 let basket = initialBasket();
 
+/**
+ * 项目扫描的示例数据（预览专用）：结构与 `crates/mise-core/src/project.rs` 的 `ProjectScan` 一致，
+ * 四态各一例，便于在预览里核对徽标与文案；**不是真实扫描结果**。
+ */
+function projectScan(path: string): ProjectScan | null {
+  // 示例规则：只有包含 demo 的路径才算项目，其余按「没有配置」演示空结果。
+  if (!/demo|mise-ui/i.test(path)) return null;
+
+  const root = "E:\\work\\demo";
+  return {
+    root,
+    files: [
+      { path: `${root}\\mise.toml`, kind: "miseToml" },
+      { path: `${root}\\.tool-versions`, kind: "toolVersions" }
+    ],
+    requests: [
+      { tool: "node", version: "24", raw: 'node = "24"', source: "miseToml", state: "known", note: null },
+      { tool: "java", version: "17", raw: 'java = "17"', source: "miseToml", state: "known", note: null },
+      { tool: "gradle", version: "8.10.2", raw: "gradle 8.10.2", source: "toolVersions", state: "known", note: null },
+      {
+        tool: "python",
+        version: null,
+        raw: 'python = ["3.12", "3.13"]',
+        source: "miseToml",
+        state: "unknown",
+        note: "值不是字符串，也不是含 version 的内联表"
+      }
+    ],
+    diffs: [
+      {
+        tool: "node",
+        requestedVersion: "24",
+        requestRaw: 'node = "24"',
+        source: "miseToml",
+        activeVersion: "24.21.0",
+        installedVersions: ["24.21.0"],
+        state: "satisfied",
+        reason: "activeVersionMatches",
+        command: "mise use node@24"
+      },
+      {
+        tool: "java",
+        requestedVersion: "17",
+        requestRaw: 'java = "17"',
+        source: "miseToml",
+        activeVersion: "temurin-25.0.4+101.0.LTS",
+        installedVersions: ["temurin-17.0.20+101", "temurin-25.0.4+101.0.LTS"],
+        state: "mismatch",
+        reason: "otherVersionActive",
+        command: "mise use java@17"
+      },
+      {
+        tool: "gradle",
+        requestedVersion: "8.10.2",
+        requestRaw: "gradle 8.10.2",
+        source: "toolVersions",
+        activeVersion: null,
+        installedVersions: [],
+        state: "missing",
+        reason: "notInstalled",
+        command: "mise use gradle@8.10.2"
+      },
+      {
+        tool: "python",
+        requestedVersion: null,
+        requestRaw: 'python = ["3.12", "3.13"]',
+        source: "miseToml",
+        activeVersion: "cpython-3.13.0",
+        installedVersions: ["cpython-3.13.0"],
+        state: "unknown",
+        reason: "unsupportedValue",
+        command: null
+      }
+    ],
+    summary: { total: 4, satisfied: 1, mismatch: 1, missing: 1, unknown: 1 }
+  };
+}
+
 function delay<T>(value: T, ms = 60): Promise<T> {
   return new Promise((resolve) => window.setTimeout(() => resolve(value), ms));
 }
@@ -449,6 +528,11 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
     }
     case "cancel_batch":
       return delay(false);
+    case "scan_project": {
+      // 预览里不读本机文件：按路径返回固定的示例扫描结果（或 null = 没有配置）。
+      const path = typeof args.path === "string" ? args.path : "";
+      return delay(projectScan(path), 260);
+    }
     case "plugin:event|listen": {
       eventListeners.set(String(args.event ?? ""), Number(args.handler ?? 0));
       return delay(0);
