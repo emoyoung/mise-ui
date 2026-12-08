@@ -66,7 +66,7 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **开 PR 评审**：`feat/m2-basket-ui` 已推送（含 M2-01 清单、设计系统、M2-02 版本/发行版共 9 个提交），待在网页开 PR 并确认 CI 四作业在 PR 上通过；仓库无 `gh` CLI 与令牌，需在浏览器操作。
+1. **合并 PR #2**：`feat/m2-basket-ui` 已开 PR（https://github.com/emoyoung/mise-ui/pull/2），CI 四作业全绿（run `47980906790`：rust core 16s、web build 14s、docs/prototype 10s、desktop shell 3m7s）；待合并方式确认后 squash 合并并同步 `main`。
 2. **阶段 D（M2-03）**：预检分类 reuse / new / upgrade，发行版未知时不得误判 reuse（ADR-0002/0007）。
 3. **阶段 D（M2-04）**：单个工具安装与全局写入；安装前展示范围与目标配置文件路径，写入前后各展示一次。
 4. **阶段 E（M2-05）**：流式日志与取消，并给 `list_remote_versions` 补超时/取消（当前无缓存、无超时）。
@@ -343,6 +343,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Session log
 
 - **2026-12-08** — 设计系统落地（D-01~D-03）：新增 `apps/desktop/src/ui/`（tokens/base/components）替换原 280 行单文件样式；正文 9–11px 提升到 13/14px、12px 为下限；颜色改为 OKLCH 语义令牌并支持明暗双主题（跟随系统）；新增 `docs/design/DESIGN-SYSTEM.md`、`styleguide.html`（由产品 CSS 构建）与 `tools/check-design.mjs`（进 CI 与 `pnpm check`）；写 ADR-0015；原型视觉冻结、不回写。
+- **2026-12-08** — PR #2 建立：`gh` 已装但不在 PATH（`E:\workspace\Program Files\GitHub CLI\gh.exe`）；首建后 GitHub 报 `CONFLICTING` 且 `pull_request` 工作流不触发，根因是 `origin/main` 与本分支基底 `7d13e78` 同内容不同 SHA（PR #1 rebase 痕迹），merge base 落在两者之前导致同一段文档被两边"各自新增"。以 `git merge origin/main` + 保留超集侧的 `STATUS.md` 解决（未强推），`mergeStateStatus` 转 `CLEAN`，四项检查随后全绿。
 - **2026-12-08** — M2-02 完成：工具详情抽屉（点击工具名打开）显示已安装版本并带发行版标签；「加载可安装版本」按需调用 `list_remote_versions`，加载前不访问远端；多发行版时出下拉并说明「该工具有 N 个发行版」（只列前 6 + 总数），选定后才列出该发行版版本（限 40 条 + 总数），失败给原因与重试；`ToolVersion` 同样补派生 `edition`，加入清单的判重与展示都带发行版。实测 java 53 发行版 / 4142 版本；`check-desktop.mjs` 扩展详情流程、单元格横向溢出与失败回传断言（6 张截图，控制台 0 错误）。
 - **2026-12-08** — M2-02 命令层：暴露 `list_remote_versions`（按需、只读、失败原样回传）；实测 `ls-remote --json` 只有 `version`/`created_at`，发行版编码在前缀且 `jdk` 不在 registry，故界面开工前需先定前缀解析规则与判重键（已入 Open decisions）；`cargo fmt --check` 与 `cargo check` 通过。
 - **2026-12-08** — 修正分支布局：阶段 B 的 4 个提交此前落在本地 `main` 上（`main` 已开分支保护，无法直接推送）；已 cherry-pick 至 `feat/m2-basket-ui`（基底 `7d13e78`，与 `origin/main` 同树），内容与旧 `main` HEAD 零差异，分支相对远端为 4 ahead / 0 behind（推送为 fast-forward、无需强推）；本地 `main` 已 `reset --hard origin/main`，恢复干净同步。此前 Handoff 的“已在本地提交，尚未推送”与实情不符，本次一并纠正。
