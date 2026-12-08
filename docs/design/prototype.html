@@ -1471,7 +1471,7 @@ h1 { font-size: 20px; line-height: 1.2; font-weight: 650; letter-spacing: -.015e
             <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-alert"/></svg></span><div><div class="check-title">Shell 未启用 activate</div><div class="check-sub">Shims 可用，但项目级版本切换需要在 PowerShell 中启用 activate</div><div class="code-line"><code class="mono">mise activate pwsh</code><button class="icon-btn sm" data-copy="mise activate pwsh"><svg class="ic"><use href="#i-copy"/></svg></button></div></div><span class="pill">建议</span></div>
             <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">配置文件</div><div class="check-sub">已加载 1 个全局配置：<span class="mono">~/.config/mise/config.toml</span></div></div><span class="pill green">通过</span></div>
             <div class="check-row"><span class="status-ico amber"><svg class="ic"><use href="#i-globe"/></svg></span><div><div class="check-title">网络</div><div class="check-sub">未配置代理；GitHub release 下载可能较慢或失败</div></div><button class="btn sm" data-page-jump="settings" data-set-target="network">配置</button></div>
-            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">数据目录</div><div class="check-sub"><span class="mono">E:\workspace\Env\Mise\data</span> · 可写</div></div><span class="pill green">通过</span></div>
+            <div class="check-row"><span class="status-ico green"><svg class="ic"><use href="#i-check"/></svg></span><div><div class="check-title">数据目录</div><div class="check-sub"><span class="mono">C:\Users\dev\AppData\Local\mise\data</span> · 可写</div></div><span class="pill green">通过</span></div>
           </section>
         </section>
 
@@ -1486,8 +1486,8 @@ h1 { font-size: 20px; line-height: 1.2; font-weight: 650; letter-spacing: -.015e
                 <div class="set-row"><div><div class="set-label">安装方式</div><div class="set-desc">由 WinGet 管理，mise 自更新被禁用</div></div><span class="pill">WinGet</span></div>
                 <div class="set-row"><div><div class="set-label">更新</div><div class="set-desc">当前 2026.12.4 · 最新 2026.12.6（检查时间 10:24）</div></div><div class="actions"><button class="btn sm" data-toast="检查 mise 更新（原型）">检查</button><button class="btn sm primary" data-toast="运行 winget upgrade jdx.mise（原型）">使用 WinGet 升级</button></div></div>
                 <div class="set-row"><div><div class="set-label">自动检查更新</div><div class="set-desc">启动时检查 mise 与工具更新，发现后只在托盘提示</div></div><button class="switch on" data-switch aria-label="自动检查更新"></button></div>
-                <div class="set-row"><div><div class="set-label">配置文件</div><div class="set-desc mono">E:\workspace\Env\Mise\config\config.toml</div></div><button class="icon-btn sm" data-copy="E:\workspace\Env\Mise\config\config.toml" aria-label="复制路径"><svg class="ic"><use href="#i-copy"/></svg></button></div>
-                <div class="set-row"><div><div class="set-label">数据目录</div><div class="set-desc mono">E:\workspace\Env\Mise\data</div></div><button class="btn sm" data-toast="打开目录（原型）">打开</button></div>
+                <div class="set-row"><div><div class="set-label">配置文件</div><div class="set-desc mono">C:\Users\dev\AppData\Local\mise\config\config.toml</div></div><button class="icon-btn sm" data-copy="C:\Users\dev\AppData\Local\mise\config\config.toml" aria-label="复制路径"><svg class="ic"><use href="#i-copy"/></svg></button></div>
+                <div class="set-row"><div><div class="set-label">数据目录</div><div class="set-desc mono">C:\Users\dev\AppData\Local\mise\data</div></div><button class="btn sm" data-toast="打开目录（原型）">打开</button></div>
                 <div class="set-row"><div><div class="set-label">缓存</div><div class="set-desc">2.3 GB · 包含下载缓存与旧版本元数据</div></div><button class="btn sm" data-toast="清理下载缓存（原型）">清理</button></div>
                 <div class="set-row"><div><div class="set-label">诊断</div><div class="set-desc">导出环境信息、doctor 输出与脱敏日志</div></div><button class="btn sm" data-toast="导出诊断包（原型）">导出</button></div>
               </section>
@@ -1647,7 +1647,7 @@ h1 { font-size: 20px; line-height: 1.2; font-weight: 650; letter-spacing: -.015e
           <div class="kv"><span>版本</span><b class="mono">2026.12.4</b></div>
           <div class="kv"><span>安装方式</span><b>WinGet · 自更新不可用</b></div>
           <div class="kv"><span>可执行文件</span><b class="mono">…\WinGet\Packages\jdx.mise\mise.exe</b></div>
-          <div class="kv"><span>数据目录</span><b class="mono">E:\workspace\Env\Mise\data</b></div>
+          <div class="kv"><span>数据目录</span><b class="mono">C:\Users\dev\AppData\Local\mise\data</b></div>
         </div>
         <div class="notice">检测到 WinGet 安装。升级 mise 时会调用 <span class="mono">winget upgrade</span>，而不是 <span class="mono">mise self-update</span>。</div>
         <button class="link-btn" id="onbMissingToggle">没有检测到 mise？查看一键安装流程</button>
@@ -1893,8 +1893,8 @@ const CONFIG = {
     method: "WinGet",
     selfUpdate: false,
     binary: "C:\\Users\\dev\\AppData\\Local\\Microsoft\\WinGet\\Packages\\jdx.mise\\mise.exe",
-    dataDir: "E:\\workspace\\Env\\Mise\\data",
-    configDir: "E:\\workspace\\Env\\Mise\\config",
+    dataDir: "C:\\Users\\dev\\AppData\\Local\\mise\\data",
+    configDir: "C:\\Users\\dev\\AppData\\Local\\mise\\config",
     shell: "PowerShell 7",
     activated: false,
     shimsOnPath: true,

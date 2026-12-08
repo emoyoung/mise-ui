@@ -94,7 +94,16 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 → overview: 本机 mise
 → tools: 8 行，列 工具/版本/配置请求/安装路径/来源/状态
 → 更新检查返回 2 项；控制台错误 0；未捕获异常 0
-→ desktop check ok；截图 docs/design/app-{overview,tools,diagnostics,update-check}.png
+→ desktop check ok；截图写入本机 docs/design/app-*.png（含真实路径，已 gitignore，不入库）
+```
+
+公开前脱敏（2026-12-08）：
+
+```text
+docs/design/src/{index.html,overlays.html,js/data.js} 与 prototype.html
+→ 本机 mise 数据/配置目录统一改为 `C:\Users\dev\AppData\Local\mise\*`
+→ 16 张原型截图按脱敏后的数据重新生成；4 张交互态截图核对无本机路径后保留
+→ 扫描已跟踪文本文件：本机用户名目录、E 盘工作区路径、令牌前缀均 0 命中
 ```
 
 关键修复证据（修复前失败、修复后通过）：
@@ -173,6 +182,7 @@ node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
 
 ## Session log
 
+- **2026-12-08** — 公开前脱敏：原型数据中的本机路径改为通用占位并重建，16 张截图重新生成；真实应用截图含本机安装路径与用户名相关 PATH，改为本地生成并加入 `.gitignore`，不入库。
 - **2026-12-08** — M0 签收：产品负责人确认六条产品方向与页面结构冻结；同时决定仓库公开、产品名沿用 `mise-ui`、项目页只读并可复制命令（ADR-0013）；写入签收记录与下一阶段计划（阶段 A–G）。
 - **2026-12-08** — M2-01 核心：`Basket`/`BasketItem`/`Scope` 与草稿读写（判重键 tool+version+edition、来源合并、原子写入、损坏报错、读取归一），新增 11 项测试使核心 33 项全绿；写入 ADR-0012。
 - **2026-12-08** — M1-06 前端逻辑测试：抽出 `viewModel.ts`（安装方式文案、shell 摘要、告警截断、工具扁平化/过滤），用 Node 内置 `node:test` + `--experimental-strip-types` 跑 7 项测试，CI web 作业加入 `pnpm test:ui`；重构后重跑 CDP 三页回归通过。

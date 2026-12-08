@@ -58,6 +58,7 @@ Magpie 风格的 mise 桌面界面原型。深色默认，支持浅色；所有�
 | [preview-tray.png](./preview-tray.png) | 托盘面板 |
 | [preview-settings.png](./preview-settings.png) | 设置 |
 | [preview-project.png](./preview-project.png) | 只读项目页 |
+| [preview-tool-node.png](./preview-tool-node.png) | 工具详情（Node） |
 
 截图由 Playwright/CDP 在 1440×1000 下生成；如果界面变化，必须重生成并更新本表。
 
@@ -65,12 +66,14 @@ Magpie 风格的 mise 桌面界面原型。深色默认，支持浅色；所有�
 
 `apps/desktop` 是真实 Tauri 应用，不复用原型代码，只继承布局与设计令牌。M1 只有三个只读页面，数据全部来自本机 `mise` CLI，不使用示例数据：
 
-| 图 | 页面 | 真实数据来源 |
+| 页面 | 内容 | 真实数据来源 |
 | --- | --- | --- |
-| [app-overview.png](./app-overview.png) | 概览：版本、安装方式、shell 集成、工具计数、doctor 告警摘要 | `mise --version`、`mise doctor --json`、`mise ls --json` |
-| [app-tools.png](./app-tools.png) | 工具：版本、配置请求、安装路径、来源、激活状态，可按关键字过滤 | `mise ls --json` |
-| [app-diagnostics.png](./app-diagnostics.png) | 诊断：安装方式、可执行文件、目录、shell、配置文件；告警默认折叠 | `mise doctor --json` |
-| [app-update-check.png](./app-update-check.png) | 更新检查：用户点击后调用，展示当前/最新/发布页 | `mise outdated --json`（访问网络） |
+| 概览 | 版本、安装方式、shell 集成、工具计数、doctor 告警摘要 | `mise --version`、`mise doctor --json`、`mise ls --json` |
+| 工具 | 版本、配置请求、安装路径、来源、激活状态，可按关键字过滤 | `mise ls --json` |
+| 诊断 | 安装方式、可执行文件、目录、shell、配置文件；告警默认折叠 | `mise doctor --json` |
+| 更新检查 | 用户点击后调用，展示当前/最新/发布页 | `mise outdated --json`（访问网络） |
+
+**截图不随仓库分发**：真实数据会带出本机安装路径与用户名，属于公开仓库的硬约束。本地验证时由脚本写入 `docs/design/app-*.png`（已加入 `.gitignore`），只在个人环境查看；M5-04 用干净环境重生成后再考虑公开。
 
 约束：
 

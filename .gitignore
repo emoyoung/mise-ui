@@ -11,3 +11,5 @@ coverage/
 target/
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/target/
+docs/design/app-*.png
+.idea/
