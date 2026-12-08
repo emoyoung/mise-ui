@@ -10,6 +10,9 @@
 .app {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  /* 行高必须被窗口高度约束：auto 行会让整页（含顶栏）随内容长高，
+     结果滚的是窗口而不是 .content，顶栏会被滚出视野。 */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
   background: var(--background);
 }
@@ -19,6 +22,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
   padding: var(--space-3);
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar);
@@ -138,6 +143,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .topbar {
@@ -218,6 +224,7 @@ h1 {
 }
 
 /* ---------- 窄窗口 ---------- */
+/* 1100px：侧栏收窄、统计卡与键值表降列。 */
 @media (max-width: 1100px) {
   .app {
     grid-template-columns: 200px minmax(0, 1fr);
@@ -229,5 +236,58 @@ h1 {
 
   .kv {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 900px（窗口最小宽度）：侧栏再收窄、顶栏换行、内容区减内边距。
+   表格不挤压——`.table-wrap` 已经有 overflow-x，改由横向滚动承担。 */
+@media (max-width: 900px) {
+  .app {
+    grid-template-columns: 176px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    padding: var(--space-2);
+  }
+
+  .brand {
+    flex-wrap: wrap;
+    padding-bottom: var(--space-3);
+  }
+
+  /* 176px 放不下「标记 + 名称 + UNOFFICIAL」一行：让免责标签换到第二行，
+     而不是把产品名拆成「mise / ui」。 */
+  .brand .unofficial {
+    margin-left: 0;
+  }
+
+  .topbar {
+    height: auto;
+    min-height: var(--topbar-height);
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+
+  .content {
+    padding: var(--space-5) var(--space-4) var(--space-10);
+  }
+
+  .page-head {
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .card-head {
+    flex-wrap: wrap;
+  }
+
+  .card-head .search,
+  .card-head .input {
+    width: 100%;
   }
 }

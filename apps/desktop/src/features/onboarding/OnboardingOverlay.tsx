@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Basket, BasketItem } from "../../api";
 import type { LoadState, OnboardingStep } from "../../appTypes";
 import {
@@ -7,6 +7,7 @@ import {
   onboardingBasketNote,
   platformFamily
 } from "../../viewModel";
+import { useDialogFocus } from "../../focus";
 import { OnboardingPick } from "./OnboardingPick";
 
 const ONBOARDING_STEPS: { key: OnboardingStep; label: string }[] = [
@@ -51,14 +52,9 @@ export function OnboardingOverlay({
   const family = useMemo(() => platformFamily(navigator.userAgent), []);
   const guidance = useMemo(() => installGuidance(family), [family]);
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // 焦点陷阱 + 背景 inert；换步骤时把焦点放回面板顶部，读屏会重播新标题。
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocus(panelRef, { onEscape: onClose, resetKey: step });
 
   const copyCommand = useCallback(async () => {
     if (!guidance.command) return;
@@ -73,10 +69,13 @@ export function OnboardingOverlay({
   return (
     <div className="overlay onboarding" data-onboarding={step}>
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className="onb-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="onbTitle"
+        aria-describedby="onbLead"
         data-onboarding-step={step}
       >
         <div className="onb-head">
@@ -104,7 +103,7 @@ export function OnboardingOverlay({
           {step === "detect" && (
             <>
               <h2 id="onbTitle">先确认 mise 的状态</h2>
-              <p className="onb-lead">
+              <p className="onb-lead" id="onbLead">
                 这个应用不代理 mise：检测、安装工具都调用你本机的 mise CLI。所以第一步只看它有没有、是什么版本。
               </p>
               {recovered && (
@@ -199,7 +198,7 @@ export function OnboardingOverlay({
           {step === "done" && (
             <>
               <h2 id="onbTitle">引导完成</h2>
-              <p className="onb-lead">{onboardingBasketNote(basket.items.length)}</p>
+              <p className="onb-lead" id="onbLead">{onboardingBasketNote(basket.items.length)}</p>
               <ul className="notes">
                 <li>
                   <span className="mono strong">预检</span>

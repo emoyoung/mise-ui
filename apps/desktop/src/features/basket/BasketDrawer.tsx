@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { BasketItem, BatchPlan, InstallPlan, Scope } from "../../api";
 import type { BasketState, InstallPanel, PreflightState } from "../../appTypes";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../../viewModel";
 import { BatchPanelView } from "../install/BatchPanelView";
 import { InstallPanelView } from "../install/InstallPanelView";
+import { useDialogFocus } from "../../focus";
 
 export function BasketDrawer({
   state,
@@ -66,6 +68,15 @@ export function BasketDrawer({
   onCloseBatch: () => void;
   onBrowseTools: () => void;
 }) {
+  // 焦点陷阱与背景 inert：面板在「批次 / 清单」之间切换时重新把焦点放回面板。
+  const panelRef = useRef<HTMLElement | null>(null);
+  const batchVisible = batch.status !== "idle";
+  useDialogFocus(panelRef, {
+    active: open,
+    onEscape: onClose,
+    resetKey: open ? (batchVisible ? `batch:${batch.status}` : "basket") : undefined
+  });
+
   if (!open) return null;
 
   // 批次进行中时抽屉只显示批次：执行期间不允许改清单，避免「看到的项」和「正在跑的项」不一致。
@@ -78,15 +89,18 @@ export function BasketDrawer({
         }}
       >
         <aside
+          ref={panelRef}
+          tabIndex={-1}
           className="drawer basket-drawer"
           role="dialog"
           aria-modal="true"
           aria-labelledby="batchTitle"
+          aria-describedby="batchSub"
         >
           <div className="drawer-head">
             <div>
               <div className="drawer-title" id="batchTitle">统一安装</div>
-              <div className="drawer-sub">
+              <div className="drawer-sub" id="batchSub">
                 {batch.status === "running"
                   ? `第 ${Math.min(batch.index + 1, batch.total)} / ${batch.total} 项`
                   : "串行执行，逐项输出；随时可以取消"}
@@ -131,11 +145,19 @@ export function BasketDrawer({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <aside className="drawer basket-drawer" role="dialog" aria-modal="true" aria-labelledby="basketTitle">
+      <aside
+        ref={panelRef}
+        tabIndex={-1}
+        className="drawer basket-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="basketTitle"
+        aria-describedby="basketSub"
+      >
         <div className="drawer-head">
           <div>
             <div className="drawer-title" id="basketTitle">安装清单</div>
-            <div className="drawer-sub">
+            <div className="drawer-sub" id="basketSub">
               {state.status === "ready" ? basketSummary(state.basket) : "所有选择都集中在这里，统一安装"}
             </div>
           </div>

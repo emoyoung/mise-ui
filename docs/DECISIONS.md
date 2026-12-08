@@ -773,3 +773,83 @@ M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项�
 **Evidence**
 2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
 
+---
+
+## ADR-0028 — 桌面壳硬化：CSP 最小可用策略、原生焦点陷阱、窄窗口断点
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+`docs/STATUS.md` 的跨切面缺口里挂着三条（CSP 为 `null`、抽屉没有焦点陷阱、`body` 最小宽度 960px）。它们不属于任何里程碑，但都会在其他功能之前变成返工成本：CSP 一旦在引入外部资源后才补，就会被迫放宽；焦点与窄窗口越晚做，要改的组件越多。三件事的具体约束：
+
+1. **CSP**：应用只用 Tauri IPC（`withGlobalTauri: false`），不加载远程脚本/样式/字体，图片只有本地与 `data:`。真正的未知只有一处——Tauri v2 的 IPC 在 WebView2 上到底走什么 URL。凭记忆写 `connect-src` 会把 IPC 悄悄降级到 `postMessage` 回退路径（只打一条 console.warn，不会让断言变红）。
+2. **焦点**：三个浮层（清单抽屉、工具详情、首启引导）只有 Escape 与点击遮罩关闭；`aria` 只到 `role="dialog"` + `aria-modal`。Tab 可以把焦点走到背景，读屏也没有可读描述。
+3. **窄窗口**：`body { min-width: 960px }` + 窗口 `minWidth: 1024`，用户在 900 宽的窗口里只会看到横向裁切。
+
+**Decision**
+
+### 1. CSP（写入 `apps/desktop/src-tauri/tauri.conf.json` 的 `app.security.csp`）
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'
+```
+
+逐条理由：
+
+| 指令 | 取值 | 为什么 |
+| --- | --- | --- |
+| `default-src` | `'self'` | 兜底。所有资源（脚本、样式、字体、图片）都来自打包产物里的相对路径。 |
+| `script-src` | `'self'` | 只有 `/assets/index-*.js` 一个外链模块。`dist/index.html` 里那段「首帧前写 `data-theme`」的内联脚本由 Tauri 在**构建期**算 sha256 并追加到这条指令（`tauri-codegen` 的 `inject_script_hashes`），所以不需要 `'unsafe-inline'`。 |
+| `style-src` | `'self'` | 只有 `/assets/index-*.css` 一个外链样式；不注入 `<style>`，样式表里也没有 `url()` 外链。 |
+| `style-src-attr` | `'unsafe-inline'` | **唯一放宽项**：批量安装进度条用 React 内联 `style` 写宽度百分比（`BatchPanelView.tsx` 的 `<span style={{ width }}>`）。放在 `style-src-attr` 而不是 `style-src`，是为了只放开「元素上的样式属性」，仍然禁止注入 `<style>` 块与远程样式表；样式注入不构成脚本执行面。 |
+| `img-src` | `'self' data:` | favicon 与图标走同源；`data:` 留给后续可能的占位图/内联图标。 |
+| `font-src` | `'self'` | 只用系统字体栈，没有 `@font-face`；留着是为了将来放本地字体时不至于连 `default-src` 一起放宽。 |
+| `connect-src` | `ipc: http://ipc.localhost` | **实测得出**，不是记忆：Tauri 的 `convertFileSrc(cmd, 'ipc')` 在 Windows 上返回 `http://ipc.localhost/<cmd>`（`tauri-2.13.0/scripts/core.js` 里 `osName === 'windows' ? ${protocolScheme}://${protocol}... `），其余平台是 `ipc://localhost`；`ipc:` 覆盖后者。缺这条不会报错，只会让 IPC 静默回退到 `postMessage`，所以必须显式写。 |
+| `object-src` | `'none'` | 应用里没有任何 `<object>`/`<embed>`；关掉历史插件面。 |
+| `base-uri` | `'self'` | 防止注入的 `<base>` 改掉相对路径解析目标。 |
+| `form-action` | `'none'` | 没有表单提交（搜索框在本地过滤，不发请求）。 |
+| `frame-ancestors` | `'none'` | 桌面窗口不该被嵌入；配合 `aria-modal` 之外的「不可被第三方内嵌」保障。 |
+
+- `dangerousDisableAssetCspModification` 保持默认（`false`）：一旦设为 `true`，内联脚本的 sha256 不会再被注入，`script-src 'self'` 会立刻打掉主题脚本，首帧会闪白/闪黑。这条「不要改成 true」是 ADR 的一部分，不是建议。
+- 不引入 `remoteIp`/`devUrl` 相关例外：dev 模式（`devUrl`）由 Vite 提供页面，Tauri 不注入 CSP，因此**CSP 只在打包产物上生效**，验证必须走 `tauri build --no-bundle` + 运行 exe，不能拿 `tauri dev` 的结论冒充。
+
+### 2. 焦点陷阱与 aria（`apps/desktop/src/focus.ts`，零依赖）
+
+- **不引入 `focus-trap-react`**：需要的行为只有三件（移入、循环、还原），用原生 `<dialog>` 会改结构，用依赖会为一屏加一个包。
+- **`useDialogFocus(panelRef, { active, onEscape, resetKey })`**：
+  - 打开时记录 `document.activeElement`，把焦点放到面板本身（面板 `tabIndex={-1}`）——先让读屏播报标题，而不是直接落在「统一安装」这种有副作用的按钮上；
+  - `keydown` 捕获阶段处理 `Tab`/`Shift+Tab`：焦点在最后一个可聚焦元素上继续 Tab → 回到第一个；不在面板内 → 拉回第一个；
+  - `Escape` 由该 hook 统一分发到各组件的 `onClose`（工具详情此前没有 Escape，本次补齐；App 里原来为清单抽屉单独挂的 window 监听已删除，避免双份语义）；
+  - 关闭时移除 inert 并把焦点还原到触发按钮（触发按钮已被卸载时跳过）。
+- **背景不可聚焦用 `inert`，不用 `aria-hidden`**：`inert` 同时阻止指针、Tab 与可访问性树，`aria-hidden` 只隐藏读屏但仍可 Tab 进去，还需要额外兜代码。实现上把「面板祖先链之外的同级节点」逐个标记 inert——这样嵌在 `.card` 里的工具详情不会把自己的容器冻住（如果只写 `.main` 一个祖先，抽屉会跟着一起失效）。
+- **aria 补齐**：三个面板都有 `aria-labelledby` 指向面板标题、`aria-describedby` 指向副标题/导语（新增 `basketSub` / `batchSub` / `toolSub` / `onbLead`），关闭按钮全部有 `aria-label`（「关闭安装清单」「关闭工具详情」「关闭引导」）。首启换步骤时 `resetKey` 变化会把焦点放回面板，读屏会重播新标题。
+- **不动 CDP 钩子**：`data-basket-*`、`data-onb-*`、`data-install-panel`、`data-batch-panel` 与 `.btn` / `.drawer` / `.overlay` 类名一个都没改；`inert` 只加在背景节点上，且程序化 `.click()` 不受影响（`check-desktop.mjs` 全程用可信/程序化点击，实测未变红）。
+
+### 3. 窄窗口
+
+- 去掉 `body { min-width: 960px }`；窗口 `minWidth` 1024 → **900**、`minHeight` 680 → **640**（不改这两个数，用户根本拖不到 900）。
+- 断点只加在已有的两个媒体查询里（`styles.css`，页面骨架层，符合「页面级样式只允许在 `styles.css` 的骨架部分」）：
+  - `≤1100px`：侧栏 200px、统计卡 2 列、键值表 1 列（原有）；
+  - `≤900px`：侧栏 176px；顶栏 `height: auto` + 换行（阶段标记、清单、重新检测不再互相挤压）；页面头改为纵向；内容区左右内边距收到 `--space-4`；`.card-head` 允许换行且其中的 `.search`/`.input` 占满一行。
+- **表格不挤压**：`.table-wrap` 已有 `overflow-x: auto`，`.tools-table` 的 `min-width: 880px` 保持不变——窄窗口下横向滚动，而不是把 7 列压成不可读。
+- 全部用现有令牌（`--space-*`、`--topbar-height`），没有新增颜色/字号；没有新增 CSS 文件，故不需要新组件类。
+
+**Consequences**
+- CSP 是「白名单已经关到最小」的状态：往后要加远程资源（字体、图片、更新检查的端点）必须先改 ADR 再改配置，不能顺手加 `https:`。`connect-src` 只有 IPC，若将来前端直接 `fetch` 远端（现在没有，全部走 Rust 命令）会立刻被拦——这是期望的行为。
+- IPC 一旦真有 CSP 违规会**静默降级**成 `postMessage`（只 warn），所以验证不能只看「有没有红色错误」，还要确认没有那条 warn；这一点写进 `docs/notes/shell-hardening.md`。
+- `style-src-attr 'unsafe-inline'` 是唯一的放宽，且只覆盖元素样式属性；如果以后要去掉，得先把进度条宽度改成 CSS 变量+`<progress>`，属于可选优化，不影响安全基线。
+- 焦点陷阱按「面板祖先链之外全部 inert」实现，代价是打开浮层期间背景的 hover 样式也不响应（预期行为）；列表页的滚动条仍可滚（inert 不锁滚动），这属于后续 enhancment，不在本次范围。
+- 窄窗口下侧栏最窄 176px，`nav-item` 文字仍为 13px；再窄（<900）不在支持范围，由窗口 `minWidth` 兜住。
+
+**Alternatives**
+- CSP 里直接写 `connect-src 'self' ipc: http://ipc.localhost https:`：省事，但等于放开了任意 HTTPS 外联；拒绝。
+- `script-src 'self' 'unsafe-inline'`：会同时放过注入的内联脚本，而 Tauri 已经能在构建期给内联脚本算 hash；拒绝。
+- `style-src 'self' 'unsafe-inline'`（而不是 `style-src-attr`）：范围更大，且没必要；拒绝。
+- 用 `focus-trap-react` / Radix Dialog：一行搞定，但为一个浮层引入依赖，且要重写现有结构；拒绝（与 ADR-0021「零新依赖」一致）。
+- 用 `aria-hidden` 代替 `inert`：读屏能隐藏但 Tab 仍可进入背景，需要再写一套兜底；拒绝。
+- 把浮层 portal 到 `document.body` 再 inert 整个 `.app`：更"标准"，但会改变现有 DOM 层级（`check-desktop` 的 `.content` 读取、CSS 层叠都要复验）；本次用「祖先链之外 inert」达到同样效果，改动面最小。
+- 窄窗口下把侧栏收成图标条：需要新增图标资产与 tooltip，超出本次范围；先收窄，图标化留给托盘/导航改版。
+
+**Evidence**
+见 `docs/notes/shell-hardening.md`：CSP 在生产资源路径（`tauri build --no-bundle` 产物 + WebView2）实测，含 `connect-src` 缺失时的 warn 对照；焦点/aria 的键盘走查与 CDP 断言；900×700 与 1280×800 截图核对项。

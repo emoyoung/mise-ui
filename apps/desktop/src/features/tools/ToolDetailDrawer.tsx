@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   errorText,
   listRemoteVersions,
@@ -14,6 +14,7 @@ import {
   findItem,
   needsEditionChoice
 } from "../../viewModel";
+import { useDialogFocus } from "../../focus";
 
 const REMOTE_ROW_LIMIT = 40;
 /** 下拉框里「默认发行版」选项的值：`<option value="">` 已被「请选择」占用。 */
@@ -48,6 +49,8 @@ export function ToolDetailDrawer({
   const [remote, setRemote] = useState<RemoteState>({ status: "idle" });
   // undefined = 还没选；null = 默认发行版（无前缀）。
   const [edition, setEdition] = useState<string | null | undefined>(undefined);
+  const panelRef = useRef<HTMLElement | null>(null);
+  useDialogFocus(panelRef, { onEscape: onClose });
 
   const load = useCallback(async () => {
     setRemote({ status: "loading" });
@@ -74,13 +77,21 @@ export function ToolDetailDrawer({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="toolTitle">
+      <aside
+        ref={panelRef}
+        tabIndex={-1}
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="toolTitle"
+        aria-describedby="toolSub"
+      >
         <div className="drawer-head">
           <div>
             <div className="drawer-title" id="toolTitle">
               <span className="mono">{tool.name}</span>
             </div>
-            <div className="drawer-sub">
+            <div className="drawer-sub" id="toolSub">
               {tool.versions.length} 个已安装版本；可安装版本按需请求，不自动访问远端。
             </div>
           </div>

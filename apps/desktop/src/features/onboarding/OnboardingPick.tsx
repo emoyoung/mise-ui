@@ -57,7 +57,7 @@ export function OnboardingPick({
   return (
     <>
       <h2 id="onbTitle">挑一个工具开始</h2>
-      <p className="onb-lead">
+      <p className="onb-lead" id="onbLead">
         列表来自本机 <span className="mono">mise registry</span>，不是打包好的套餐；可以只挑一个，也可以跳过。
       </p>
 
