@@ -893,6 +893,80 @@ td.path,
   margin-top: var(--space-2);
 }
 
+/* 批量安装：计划清单 + 进度条 + 滚动日志。 */
+.batch-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.batch-plan-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.batch-plan-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+}
+
+.batch-plan-row:first-child {
+  border-top: 0;
+}
+
+.batch-plan-spec {
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.batch-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.batch-bar {
+  height: 6px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.batch-bar span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.2s ease;
+}
+
+.batch-log {
+  max-height: 280px;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 /* ============ 工具详情（版本 / 发行版） ============ */
 .tool-open {
   padding-left: 0;

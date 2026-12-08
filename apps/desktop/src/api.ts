@@ -154,7 +154,7 @@ export interface InstallPlan {
   requiresConfirmation: boolean;
 }
 
-export type InstallStatus = "succeeded" | "failed";
+export type InstallStatus = "succeeded" | "failed" | "cancelled";
 
 export interface InstallOutcome {
   status: InstallStatus;
@@ -168,6 +168,40 @@ export interface InstallResult {
   plan: InstallPlan;
   outcome: InstallOutcome;
 }
+
+/** 批量计划：逐项计划 + 汇总；确认前只读。 */
+export interface BatchPlan {
+  plans: InstallPlan[];
+  summary: PreflightSummary;
+  requiresConfirmation: number;
+  downloads: number;
+  configWrites: number;
+}
+
+/**
+ * 批量执行的推送事件（Tauri 事件 `install://batch`）。
+ * 顺序固定：started → line* → finished，整批结束时 done；无法开始时只发 failed。
+ */
+export type BatchEvent =
+  | { kind: "started"; index: number; total: number; spec: string; command: string }
+  | { kind: "line"; index: number; stream: "stdout" | "stderr"; line: string }
+  | {
+      kind: "finished";
+      index: number;
+      spec: string;
+      status: InstallStatus;
+      exitCode: number | null;
+      durationMs: number;
+    }
+  | {
+      kind: "done";
+      cancelled: boolean;
+      succeeded: number;
+      failed: number;
+      cancelledItems: number;
+      skipped: number;
+    }
+  | { kind: "failed"; message: string };
 
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -228,6 +262,21 @@ export async function planInstall(item: BasketItem): Promise<InstallPlan> {
  */
 export async function installItem(item: BasketItem, confirmed = true): Promise<InstallResult> {
   return invoke<InstallResult>("install_item", { item, confirmed });
+}
+
+/** 批量计划（只读）：逐项命令 + 项数 / 需确认数 / 写配置次数。 */
+export async function planBatch(items: BasketItem[]): Promise<BatchPlan> {
+  return invoke<BatchPlan>("plan_batch", { items });
+}
+
+/** 启动批量安装：立即返回，进度与日志通过 Tauri 事件推送。 */
+export async function startBatch(items: BasketItem[], confirmed: boolean): Promise<void> {
+  return invoke<void>("start_batch", { items, confirmed });
+}
+
+/** 取消当前批次：核心层会终止整棵进程树，剩余项标为未执行。 */
+export async function cancelBatch(): Promise<boolean> {
+  return invoke<boolean>("cancel_batch");
 }
 
 export function errorText(error: unknown): string {

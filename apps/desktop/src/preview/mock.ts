@@ -339,6 +339,70 @@ function delay<T>(value: T, ms = 60): Promise<T> {
   return new Promise((resolve) => window.setTimeout(() => resolve(value), ms));
 }
 
+// ---- 最小事件桥：让预览走真实的事件驱动路径（listen 注册 + 后端推送） ----
+const eventListeners = new Map<string, number>();
+const eventCallbacks = new Map<number, (event: { event: string; id: number; payload: unknown }) => void>();
+let nextCallbackId = 1;
+
+function registerCallback(callback: unknown): number {
+  const id = nextCallbackId++;
+  eventCallbacks.set(
+    id,
+    callback as (event: { event: string; id: number; payload: unknown }) => void
+  );
+  return id;
+}
+
+function dispatchEvent(target: string, payload: unknown) {
+  const handlerId = eventListeners.get(target);
+  if (handlerId === undefined) return;
+  const callback = eventCallbacks.get(handlerId);
+  callback?.({ event: target, id: handlerId, payload });
+}
+
+/** 预览里的批量执行：逐项推事件，节奏放慢便于观察界面。 */
+async function simulateBatch(items: BasketItem[]) {
+  const plans = items.map((entry) => planFor(entry));
+  const total = plans.length;
+
+  for (let index = 0; index < total; index += 1) {
+    const plan = plans[index];
+    dispatchEvent("install://batch", {
+      kind: "started",
+      index,
+      total,
+      spec: plan.spec,
+      command: plan.display
+    });
+    for (const line of [
+      `preview: 准备 ${plan.spec}`,
+      "preview: 下载与解压（模拟，不产生任何文件）",
+      "preview: 校验完成"
+    ]) {
+      await delay(undefined, 240);
+      dispatchEvent("install://batch", { kind: "line", index, stream: "stdout", line });
+    }
+    await delay(undefined, 200);
+    dispatchEvent("install://batch", {
+      kind: "finished",
+      index,
+      spec: plan.spec,
+      status: "succeeded",
+      exitCode: 0,
+      durationMs: 1_200
+    });
+  }
+
+  dispatchEvent("install://batch", {
+    kind: "done",
+    cancelled: false,
+    succeeded: total,
+    failed: 0,
+    cancelledItems: 0,
+    skipped: 0
+  });
+}
+
 /** 与 Tauri 的 `invoke` 同签名；命令名与 Rust 命令层一一对应。 */
 async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   switch (command) {
@@ -363,6 +427,36 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
       return delay({ path: BASKET_PATH, basket });
     case "preflight_basket":
       return delay(classify(args.basket as Basket, args.tools as ToolInstall[]), 200);
+    case "plan_batch": {
+      const items = args.items as BasketItem[];
+      const plans = items.map((entry) => planFor(entry));
+      const report = classify({ schemaVersion: 1, items }, tools);
+      return delay(
+        {
+          plans,
+          summary: report.summary,
+          requiresConfirmation: plans.filter((plan) => plan.requiresConfirmation).length,
+          downloads: report.summary.new + report.summary.upgrade,
+          configWrites: report.summary.configWrites
+        },
+        120
+      );
+    }
+    case "start_batch": {
+      // 预览里用模拟事件驱动同一条界面状态机：逐项 started → line* → finished → done。
+      void simulateBatch(args.items as BasketItem[]);
+      return delay(undefined);
+    }
+    case "cancel_batch":
+      return delay(false);
+    case "plugin:event|listen": {
+      eventListeners.set(String(args.event ?? ""), Number(args.handler ?? 0));
+      return delay(0);
+    }
+    case "plugin:event|unlisten": {
+      eventListeners.delete(String(args.event ?? ""));
+      return delay(0);
+    }
     case "plan_install":
       return delay(planFor(args.item as BasketItem), 60);
     case "install_item": {
@@ -391,6 +485,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
 const globalWindow = window as unknown as { __TAURI_INTERNALS__?: unknown };
 globalWindow.__TAURI_INTERNALS__ = {
   invoke,
-  transformCallback: () => 0,
+  transformCallback: registerCallback,
+  unregisterCallback: (id: number) => eventCallbacks.delete(id),
   convertFileSrc: (path: string) => path
 };

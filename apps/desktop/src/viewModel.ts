@@ -2,6 +2,8 @@
 import type {
   Basket,
   BasketItem,
+  BatchEvent,
+  BatchPlan,
   InstallMethod,
   InstallOutcome,
   InstallPlan,
@@ -285,7 +287,8 @@ export function preflightSummary(report: PreflightReport): string {
 
 export const INSTALL_STATUS_LABEL: Record<InstallStatus, string> = {
   succeeded: "安装成功",
-  failed: "安装失败"
+  failed: "安装失败",
+  cancelled: "已取消"
 };
 
 /** 执行前的一句话计划：命令 + 影响范围。范围必须说清，不能只说「安装」。 */
@@ -302,6 +305,147 @@ export function installPlanNote(plan: InstallPlan): string {
 export function installOutcomeNote(outcome: InstallOutcome): string {
   const code = outcome.exitCode === null ? "退出码未报告" : `退出码 ${outcome.exitCode}`;
   return `${INSTALL_STATUS_LABEL[outcome.status]} · ${code} · 用时 ${(outcome.durationMs / 1000).toFixed(1)}s`;
+}
+
+// ---------------------------------------------------------------------------
+// 批量安装（M2-05）
+//
+// 编排与取消在 Rust（`crates/mise-core/src/{batch,stream}.rs`，ADR-0019）。
+// 这里把推送事件折成界面状态：计划 → 确认 → 运行（滚动日志）→ 汇总。
+// ---------------------------------------------------------------------------
+
+export type BatchLogLine = { stream: "stdout" | "stderr"; line: string };
+
+export type BatchDone = {
+  cancelled: boolean;
+  succeeded: number;
+  failed: number;
+  cancelledItems: number;
+  skipped: number;
+  /** 失败项的计划，用于「重试失败项」——重试仍走同一条计划/执行路径。 */
+  failedPlans: InstallPlan[];
+};
+
+export type BatchState =
+  | { status: "idle" }
+  | { status: "planning" }
+  | { status: "confirm"; plan: BatchPlan }
+  | {
+      status: "running";
+      plans: InstallPlan[];
+      total: number;
+      /** 当前（或最近）一项的下标与规格。 */
+      index: number;
+      spec: string;
+      logs: BatchLogLine[];
+      failedPlans: InstallPlan[];
+      cancelRequested: boolean;
+    }
+  | { status: "done"; result: BatchDone }
+  | { status: "error"; message: string };
+
+export const EMPTY_BATCH: BatchState = { status: "idle" };
+/** 日志只保留尾部：安装输出可能是几百行下载进度。 */
+export const MAX_BATCH_LOG_LINES = 300;
+
+export function batchStarted(plan: BatchPlan): BatchState {
+  return {
+    status: "running",
+    plans: plan.plans,
+    total: plan.plans.length,
+    index: 0,
+    spec: "",
+    logs: [],
+    failedPlans: [],
+    cancelRequested: false
+  };
+}
+
+function appendLog(logs: BatchLogLine[], entry: BatchLogLine): BatchLogLine[] {
+  const next = [...logs, entry];
+  return next.length > MAX_BATCH_LOG_LINES ? next.slice(next.length - MAX_BATCH_LOG_LINES) : next;
+}
+
+/** 事件 → 状态。未知阶段或未在运行时收到行事件，都不改写状态（防乱序事件把界面带偏）。 */
+export function applyBatchEvent(state: BatchState, event: BatchEvent): BatchState {
+  if (event.kind === "failed") {
+    return { status: "error", message: event.message };
+  }
+  if (event.kind === "done") {
+    const failedPlans = state.status === "running" ? state.failedPlans : [];
+    return {
+      status: "done",
+      result: {
+        cancelled: event.cancelled,
+        succeeded: event.succeeded,
+        failed: event.failed,
+        cancelledItems: event.cancelledItems,
+        skipped: event.skipped,
+        failedPlans
+      }
+    };
+  }
+  if (state.status !== "running") return state;
+
+  if (event.kind === "started") {
+    return {
+      ...state,
+      index: event.index,
+      total: event.total,
+      spec: event.spec,
+      logs: appendLog(state.logs, { stream: "stdout", line: `▶ ${event.command}` })
+    };
+  }
+
+  if (event.kind === "line") {
+    return { ...state, logs: appendLog(state.logs, { stream: event.stream, line: event.line }) };
+  }
+
+  const plan = state.plans[event.index];
+  const failedPlans =
+    event.status === "failed" && plan ? [...state.failedPlans, plan] : state.failedPlans;
+  const label =
+    event.status === "succeeded"
+      ? `✓ ${event.spec} 完成`
+      : event.status === "cancelled"
+        ? `■ ${event.spec} 已取消`
+        : `✗ ${event.spec} 失败（退出码 ${event.exitCode ?? "未报告"}）`;
+  return {
+    ...state,
+    failedPlans,
+    logs: appendLog(state.logs, {
+      stream: event.status === "failed" ? "stderr" : "stdout",
+      line: label
+    })
+  };
+}
+
+/** 确认前的汇总：数量、下载与写配置次数必须一眼可见。 */
+export function batchPlanNote(plan: BatchPlan): string {
+  const { summary } = plan;
+  const parts = [`共 ${summary.total} 项`];
+  if (summary.reuse) parts.push(`复用 ${summary.reuse}`);
+  if (summary.new) parts.push(`新装 ${summary.new}`);
+  if (summary.upgrade) parts.push(`升级 ${summary.upgrade}`);
+  if (summary.verify) parts.push(`需确认 ${summary.verify}`);
+  return `${parts.join(" · ")}；需要下载 ${plan.downloads} 项，写入全局配置 ${plan.configWrites} 项。`;
+}
+
+/** 需确认项在这批里必须被讲明白，不能让它混在「开始执行」里。 */
+export function batchConfirmNote(plan: BatchPlan): string {
+  if (plan.requiresConfirmation === 0) {
+    return "确认后开始执行；执行中可随时取消。";
+  }
+  return `其中 ${plan.requiresConfirmation} 项的预检结论是「需确认」；确认后整批执行，执行中可随时取消。`;
+}
+
+export function batchResultNote(result: BatchDone): string {
+  const head = result.cancelled ? "已取消" : result.failed > 0 ? "部分完成" : "全部完成";
+  const parts = [`成功 ${result.succeeded}`];
+  if (result.failed) parts.push(`失败 ${result.failed}`);
+  if (result.cancelledItems) parts.push(`取消 ${result.cancelledItems}`);
+  if (result.skipped) parts.push(`未执行 ${result.skipped}`);
+  return `${head}：${parts.join(" · ")}。`;
 }
 
 // ---------------------------------------------------------------------------

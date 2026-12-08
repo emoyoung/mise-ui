@@ -489,7 +489,7 @@ async function main() {
         await evaluate(`
           (() => {
             const button = [...document.querySelectorAll('[data-install-panel] button')]
-              .find((item) => item.innerText.trim() === '取消');
+              .find((item) => (item.textContent ?? '').trim() === '取消');
             if (!button) return false;
             button.click();
             return true;
@@ -503,13 +503,45 @@ async function main() {
         "取消计划后清单项不应变化"
       );
 
+      // 批量安装（M2-05）：先出计划；取消后不执行任何一项。
+      check(
+        await evaluate("(() => { const b = document.querySelector('[data-batch-start]'); if (!b) return false; b.click(); return true; })()"),
+        "清单抽屉没有「统一安装」按钮"
+      );
+      await waitFor("!!document.querySelector('[data-batch-panel=\"confirm\"]')", "批量计划面板", 20_000);
+      const batchPlanText = await evaluate("document.querySelector('[data-batch-panel]')?.innerText ?? ''");
+      check(/共 1 项/.test(batchPlanText), `批量计划未显示项数：${batchPlanText}`);
+      check(/mise (use --global|install) /.test(batchPlanText), `批量计划未列出命令：${batchPlanText}`);
+      check(/确认执行/.test(batchPlanText), `批量计划缺少确认入口：${batchPlanText}`);
+      shots.push(await screenshot("app-batch-plan.png"));
+      check(
+        await evaluate(`
+          (() => {
+            const button = [...document.querySelectorAll('[data-batch-panel] button')]
+              .find((item) => (item.textContent ?? '').trim() === '取消');
+            if (!button) return false;
+            button.click();
+            return true;
+          })()
+        `),
+        "批量计划没有「取消」按钮"
+      );
+      await waitFor("!document.querySelector('[data-batch-panel]')", "批量计划关闭", 15_000);
+      check((await drawerItems())?.length === 1, "取消批量计划后清单项不应变化");
+
       const draftPath = await evaluate("document.querySelector('.basket-path')?.innerText ?? ''");
       check(/basket\.json/.test(draftPath), `未展示草稿位置：${draftPath}`);
 
-      const installDisabled = await evaluate(`
-        [...document.querySelectorAll('.drawer-foot button')].some((button) => button.disabled)
+      const batchButton = await evaluate(`
+        (() => {
+          const button = document.querySelector('[data-batch-start]');
+          if (!button) return null;
+          return { text: (button.textContent ?? '').trim(), disabled: button.disabled };
+        })()
       `);
-      check(installDisabled, "「统一安装」应保持禁用：安装能力尚未接入");
+      check(Boolean(batchButton), "清单抽屉没有「统一安装」入口");
+      check(/1 项/.test(batchButton?.text ?? ""), `「统一安装」未显示项数：${batchButton?.text}`);
+      check(batchButton?.disabled === false, "清单里有项时「统一安装」应可点击");
       shots.push(await screenshot("app-basket.png"));
 
       // 切换范围：说明必须立即更新。

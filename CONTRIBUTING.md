@@ -113,7 +113,7 @@ pnpm tauri dev
 2. `pnpm tauri dev --config src-tauri/tauri.cdp.conf.json`
 3. `node tools/check-desktop.mjs`
 
-脚本会断言：概览/工具/诊断三页的真实文案、工具表 7 列、安装路径与来源非空、更新检查可完成、清单流程（加入 / 切范围 / 刷新后仍在 / 移除）、预检徽标、安装计划面板（只生成计划、取消不写入）、控制台 0 错误，并把截图写入 `docs/design/app-*.png`。
+脚本会断言：概览/工具/诊断三页的真实文案、工具表 7 列、安装路径与来源非空、更新检查可完成、清单流程（加入 / 切范围 / 刷新后仍在 / 移除）、预检徽标、安装计划面板（只生成计划、取消不写入）、批量计划面板（项数 / 命令 / 取消后清单不变）、控制台 0 错误，并把截图写入 `docs/design/app-*.png`。
 
 清单草稿会被真实写入应用数据目录（Windows：`%APPDATA%\dev.miseui.app\basket.json`），脚本默认在结束时清空；`--keep-basket` 保留一项草稿，配合重启后的 `--expect-item <工具@版本>` 验证恢复。
 
