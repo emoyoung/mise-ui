@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M2 — 安装清单、单工具安装与预检（M2-01 / M2-02 / M2-03 已完成；下一步 M2-04 安装与全局写入；设计系统 D-01~D-03 已完成）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 约 60%（清单 + 版本/发行版 + 只读预检已完成，待安装执行）
+Current milestone: M2 — 安装清单、预检与单项安装（M2-01~M2-04 阶段 A 完成；下一步 M2-05 批量/日志/取消；设计系统 D-01~D-03 已完成）
+Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 约 75%（清单 + 版本/发行版 + 只读预检 + 单项安装与全局写入已完成，待批量与日志）
 
 ## Current state
 
@@ -23,6 +23,9 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 - 预检分类（M2-03）：清单抽屉逐项显示「复用 / 新装 / 升级 / 需确认」徽标、判定原因与命令预览（`mise use --global …` / `mise install …`），顶部汇总「各项数量 / 需要下载几项 / 写入全局配置几项」。分类是 `crates/mise-core/src/preflight.rs` 的纯函数，命令层 `preflight_basket(basket, tools)` 只接收前端已有的 `mise ls` 快照，**不调用任何 mise 子命令**（ADR-0017）。
 - 预检的两条硬约束已在真机断言：工具页加入的已装版本判为 `reuse`；工具详情里加入的远端版本绝不判为 `reuse`（实测 `java@corretto-27.0.1.1.4` → `upgrade`）。范围从全局切到仅安装时，命令从 `mise use --global …` 变为 `mise install …`，汇总的「写入全局配置」随之变为 0。
 - 不确定性有独立出口：发行版不符 / 清单项缺发行版信息 / 目标版本低于已装版本 / 未指定版本 → `需确认`，并给出原因，不会被说成复用或升级。
+- 单项安装（M2-04 阶段 A）：清单每项「安装这一项」→ 计划（命令 / 是否写配置 / 目标配置文件 / 执行前预检）→ 确认 → 执行 → 结果（退出码、用时、输出尾部）；成功后自动重读快照。`install_item` 执行前自己重读 `ls`，`requires_confirmation` 的项在核心层拦截未确认调用（ADR-0018）。
+- 真机已验证：`maven@3.9.16` 全局写入成功（退出码 0、0.2s，计划面板显示目标 `E:\workspace\Env\Mise\config\config.toml`，输出 `tools: maven@3.9.16`）；`bun@1.4.4` 判为「需确认（版本回退）」并被要求确认，确认后因应用进程未走代理而下载失败，失败结果与 stderr 正确回传（见 Known gaps）。
+- 开发预览：`pnpm preview:ui`（端口 1421）用示例数据驱动同一套 React 组件，改代码即时生效；不调用 mise、不写草稿，页面固定标注「示例数据」。与 `tauri dev`（1420）互不影响。
 - 样式指南 `docs/design/styleguide.html` 由产品 CSS 构建生成（`node docs/design/build.mjs`），展示令牌、字阶、间距与全部组件，可直接复制标记。
 - 规范文档 `docs/design/DESIGN-SYSTEM.md`（规则）与 ADR-0015（取舍）；`tools/check-design.mjs` 进入 `pnpm check` 与 CI。
 - 界面可读性：正文字号由 9–11px 提升到 13/14px，12px 为下限；表格、卡片、按钮、徽章、抽屉按统一组件重做。
@@ -32,7 +35,8 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 
 **不能做什么**
 
-- 不能安装/升级任何工具，不能写 mise 配置；对 mise 仍是只读。清单只写应用数据目录下的草稿文件，预检只读已有快照。
+- 只能逐项安装：没有批量「统一安装」、没有流式日志、不能取消一次正在执行的安装（M2-05）。升级/卸载工具、`mise upgrade` 都还未接入。
+- 安装输出只保留尾部（40 行 / 8000 字符）；失败时最前面的错误可能被裁掉，M2-05 的流式日志才有完整记录。
 - 预检结论只对当前 `mise ls` 快照成立（启动或上次「重新检测」时读取）；外部安装/卸载后需「重新检测」才会更新。
 - 「需确认」的项还没有确认流程：M2-04 要设计「确认后继续 / 移除」的入口，当前只做解释。
 - 预检的版本比较只看数字核心：`1.0.0-beta.2` 与 `1.0.0` 视为不同版本而非「更低」，也不排序预发布。
@@ -72,13 +76,49 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **M2-04 单个工具安装与全局写入**：执行前重新预检并展示范围与目标配置文件路径，写入前后各展示一次；为「需确认」项设计确认入口。命令参数用数组（`mise install <spec>` / `mise use --global <spec>`），不拼 shell。
-2. **M2-05 流式日志与取消**，并给 `list_remote_versions` 补超时/取消。
-3. **M2-06 首启接入真实流程**：未装 mise → 引导；已装 → 挑工具；不强制预设。
-4. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
+1. **M2-05 批量安装、流式日志与取消**：把「统一安装」接成串行队列，进度/日志用事件推送（`install://log`、`install://item`、`install://done`），取消要终止进程树；顺带给 `list_remote_versions` 补超时/取消。
+2. **M2-06 首启接入真实流程**：未装 mise → 引导；已装 → 挑工具；不强制预设。
+3. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
+4. **应用内下载验证补一次**：本机 GitHub 需要代理，应用进程未配代理；下次验证时用 `HTTP(S)_PROXY` 启动 `tauri dev` 跑通「真实下载 → 复用」闭环（注意：装 pnpm 版本会改变 `pnpm` 自身，验证后要还原）。
 5. **清理 CI 观感**：`pnpm/action-setup@v6` 在 Windows 上仍比 v4 慢 10–17s，可选试验 corepack；非必需。
 
 ## Verification
+
+2026-12-08 M2-04 阶段 A（单项安装与全局写入）验证：
+
+```text
+mise x rust -- cargo fmt --all -- --check → 通过
+mise x rust -- cargo test -p mise-core
+→ 单测 47 passed（新增 6 项安装用例：全局/仅安装的 args 与目标文件、
+  target_config 缺文件退化为目录、verify 需确认、未确认被拒、输出截断）
+→ 夹具 10 passed；0 failed
+
+pnpm test:ui
+→ node:test 37 passed（新增 5 项：计划文案含命令与目标配置、仅安装不写配置、
+  未知配置路径不猜、结果含退出码与用时、缺失退出码不编造）
+
+pnpm build → tsc + vite 通过；CSS 24.60 kB / JS 260.76 kB
+node tools/check-design.mjs → design check ok（颜色字面量 0、字号下限 12px）
+node tools/check-docs.mjs → docs check ok
+
+真机（WebView2，CDP）：node tools/check-desktop.mjs
+→ 安装计划面板：显示 mise use --global … / 写入全局配置 / 执行前预检
+→ 取消计划后清单项不变（计划阶段零写入）
+→ preflight(installed): reuse · 共 1 项 · 复用 1；写入全局配置 1 项
+→ 截图 7 张；控制台错误 0；desktop check ok
+
+真机手动（一次性脚本，不入库）：
+→ maven@3.9.16（全局）：计划显示目标 E:\workspace\Env\Mise\config\config.toml；
+   结果「安装成功 · 退出码 0 · 用时 0.2s」，输出 tools: maven@3.9.16
+→ bun@1.4.4（仅安装）：预检「需确认（版本回退）」→ 确认后 mise 下载失败
+   （应用进程未走代理），结果正确回传 exit code 与 stderr，无崩溃
+→ 环境已复原：config.toml 与备份 sha256 一致（dae38f13…）；bun 仍只有 1.4.5；
+   验证用的 pnpm@12.27.0 / bun@1.4.4 已 mise uninstall
+
+CLI 佐证（同一命令、带代理）：
+HTTP_PROXY/HTTPS_PROXY mise install pnpm@12.27.0 → 12.9s 成功装好
+（说明应用内失败是网络环境而非实现问题）
+```
 
 2026-12-08 M2-03（预检分类）验证：
 
@@ -345,7 +385,12 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - CI 的 Windows 作业仍是墙钟上限（缓存命中后 105s，其中 `cargo check` 25s、缓存恢复 17s、`pnpm/action-setup` 19–27s）。改动依赖会让缓存失效并回到 ~167s。
 - **缓存按 ref 隔离**：PR 上建立的缓存作用域是 `refs/pull/N/merge`，合并后 `main` 不能复用，会先重建一次（实测 164s）再恢复常态（2026-12-08 已确认 main 后续运行 111s）。这不是缺陷，是 GitHub 的缓存模型；排查"合并后变慢"时先看 `Cache cargo registry and target` 步骤是否只有 2s（未命中）。
 - **预检只对快照成立**：分类吃的是启动或上次「重新检测」时的 `mise ls`，外部装/卸后结论会过期；界面已写明依据，但没有自动失效标记。
-- **「需确认」还没有确认流程**：`verify` 项目前只能解释原因；M2-04 需要「确认后继续 / 从清单移除」的入口，否则用户只能重加一遍。
+- **应用内真实下载未在本机验证**：本机访问 GitHub 需代理，应用进程未配置代理，`mise install <新版本>` 会失败（同一命令在 CLI 配代理后 12.9s 成功）。这是环境限制，不是实现缺陷；下一次验证用 `HTTP(S)_PROXY` 启动 `tauri dev`。
+- **安装不可取消、无流式日志**：一次安装是阻塞式命令 + 尾部输出（40 行 / 8000 字符）；M2-05 才提供进度事件与取消。
+- **批量安装未接入**：「统一安装」仍禁用并标注 M2-05；当前只能逐项安装。
+- **安装后不自动清空清单**：装完仍保留该项（徽标变「复用」），是否自动移除留待与 M2-05 的批量语义一起定。
+- **装 pnpm 自身会改变开发用的 pnpm**：`mise install pnpm@X` 会让 `pnpm` 别名指向新版本；若安装中断，别名可能指向半个目录，导致 `pnpm` 启动挂起（本次实测踩到，`mise uninstall pnpm@X` 后恢复）。验证 pnpm 相关改动时必须先确认别名指向。
+- **「需确认」还没有完整确认流程**：核心层会拦截未确认的执行、界面会说明原因并要求点「确认安装」，但没有「确认后不再提示 / 从清单移除」的选择；完整的确认交互留待 M2-05 的批量语义一起做。
 - **版本比较是启发式**：只比数字核心（去发行版前缀、预发布与构建后缀、裁尾零），`1.0.0-beta.2` 与 `1.0.0` 视为「另一个版本」而不是更低；无法解析时不排序也不宣称更高。
 - **复用只看 `install_path`**：mise 的 `installed` 字段与路径理论上可能不同步，当前以路径为准（ADR-0017）；若将来出现「installed=true 且无路径」，会被判为新装而不是复用。
 - 文档类改动仍会触发整轮 CI（含 Windows 105s）：因为这些作业是 `main` 的必需检查，用 `paths-ignore` 跳过会让 PR 卡在"等待检查"。这是刻意取舍。
@@ -403,7 +448,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | M2-01 | 清单数据模型与持久化 | Done（2026-12-08；命令层、抽屉与重启恢复已验证） |
 | M2-02 | 工具详情/版本/发行版 | Done（2026-12-08；按需加载、发行版下拉、加入清单与失败回传均真机验证） |
 | M2-03 | 预检分类 | Done（2026-12-08；纯函数四态、只读离线，深/浅两主题真机断言通过） |
-| M2-04 | 安装与全局写入 | Not started |
+| M2-04 | 安装与全局写入 | Done（2026-12-08 阶段 A；计划→确认→执行，单项安装与全局写入真机验证） |
 | M2-05 | 流式日志与取消 | Not started |
 | M2-06 | 首启接入真实流程 | Not started |
 | M3-01 | 组合数据模型与校验 | Not started |
@@ -428,6 +473,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — M2-04 阶段 A 完成：新增 `crates/mise-core/src/install.rs`（`plan` / `execute`、`InstallPlan` / `InstallOutcome`、输出截断）与命令 `plan_install` / `install_item`；清单项「安装这一项」→ 计划面板（命令、是否写配置、目标配置文件、执行前预检）→ 确认 → 结果（退出码 / 用时 / 输出尾部）→ 自动重读快照；「需确认」项在核心层拦截未确认调用；新增开发预览 `pnpm preview:ui`（端口 1421，示例数据 + HMR，不调用 mise）；写 ADR-0018，更新 PRODUCT / ARCHITECTURE / ROADMAP / CHANGELOG / README / design README / CONTRIBUTING；`cargo test` 47 单测 + 10 夹具、`pnpm test:ui` 37 项全绿；真机 maven 全局写入成功、bun 版本回退走「需确认 + 失败回传」路径，环境已复原。
 - **2026-12-08** — PR #5（M2-03 预检）合并：`gh pr merge 5 --squash --delete-branch` → `main` 于 `44b6ad4`；PR 上四作业全绿（docs 5s / rust core 21s / web 17s / desktop 1m26s），远端分支已删并 `git remote prune`；合并后 main 的首次运行仍需重建 rust 缓存（见「缓存按 ref 隔离」）。
 - **2026-12-08** — M2-03 完成：新增 `crates/mise-core/src/preflight.rs`（`classify` 纯函数、`PreflightKind` 四态、八种原因码、命令预览；版本比较只比数字核心并复用 `edition::version_part`）与命令 `preflight_basket(basket, tools)`（快照由前端传入，不调用任何 mise 子命令）；清单抽屉逐项显示徽标 / 原因 / 命令与顶部汇总；写 ADR-0017，更新 PRODUCT 术语（Verify）、ARCHITECTURE 预检契约、README 与 CHANGELOG；`cargo test` 41 单测 + 10 夹具、`pnpm test:ui` 32 项全绿，深浅两主题真机 `check-desktop` 均通过（远端 `java@corretto-27.0.1.1.4` → upgrade，已装 `bun@1.4.5` → reuse）。
 - **2026-12-08** — 设计系统落地（D-01~D-03）：新增 `apps/desktop/src/ui/`（tokens/base/components）替换原 280 行单文件样式；正文 9–11px 提升到 13/14px、12px 为下限；颜色改为 OKLCH 语义令牌并支持明暗双主题（跟随系统）；新增 `docs/design/DESIGN-SYSTEM.md`、`styleguide.html`（由产品 CSS 构建）与 `tools/check-design.mjs`（进 CI 与 `pnpm check`）；写 ADR-0015；原型视觉冻结、不回写。
@@ -480,16 +526,17 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - 验收要写进 STATUS 的 Verification，并扩展 `check-desktop.mjs`（现有脚本已覆盖清单、预检与工具详情）。
 
 ```text
-Last verified: 2026-12-08 — cargo test 51 pass（41 单测 + 10 夹具）；pnpm test:ui 32 pass；pnpm build 通过；check-design ok；真机 check-desktop 在深色与浅色两主题均 ok（预检：远端 java@corretto-27.0.1.1.4 → upgrade，已装 bun@1.4.5 → reuse，仅安装范围命令变 mise install）；PR #2/#3/#4 已合并（main 上 CI 四作业全绿，run 47990738915 墙钟 111s），PR #5（M2-03）squash 到 44b6ad4 并四作业全绿
-Next: M2-04 单个工具安装与全局写入（执行前重新预检 + 展示范围与目标配置路径）
+Last verified: 2026-12-08 — cargo test 57 pass（47 单测 + 10 夹具）；pnpm test:ui 37 pass；pnpm build 通过；check-design / check-docs ok；真机 check-desktop ok（预检徽标 + 安装计划面板 + 取消零写入，7 张截图，控制台 0 错误）；真机手动：maven 全局写入成功（退出码 0）、bun 版本回退走「需确认」并在下载失败时正确回传；环境已复原（config.toml sha 未变、无多余工具版本）
+Next: M2-05 批量安装 + 流式日志 + 取消（把「统一安装」接成串行队列，事件推送进度，取消终止进程树）
 Blocked by: 无
-Read first: docs/STATUS.md（本节 + Verification）, docs/DECISIONS.md（ADR-0017 预检 / ADR-0016 发行版 / ADR-0012、0014 清单 / ADR-0015 设计系统）, docs/ARCHITECTURE.md（预检与状态分类、配置写入）, docs/design/DESIGN-SYSTEM.md
+Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/DECISIONS.md（ADR-0018 单项安装 / ADR-0017 预检 / ADR-0012、0014 清单）, docs/ARCHITECTURE.md（安装执行与预检两节、配置写入）, docs/design/DESIGN-SYSTEM.md
 ```
 
 ### 结构与边界速查
 
-- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿（原子写入、损坏报错）；`preflight.rs` 预检分类（纯函数，不调命令、不写文件）。**对 mise 只读。**
-- `apps/desktop/src-tauri/src/lib.rs` — 命令层：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `load_basket` / `save_basket` / `preflight_basket`。
+- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿（原子写入、损坏报错）；`preflight.rs` 预检分类（纯函数）；`install.rs` 安装计划与执行（计划不写入、执行才写）。
+- `apps/desktop/src-tauri/src/lib.rs` — 命令层：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `load_basket` / `save_basket` / `preflight_basket` / `plan_install` / `install_item`。
+- `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据，页面固定标注「示例数据」；不进生产构建，不调用 mise、不写草稿。
 - `apps/desktop/src/` — `App.tsx`（页面 + 清单抽屉 + 工具详情）、`viewModel.ts`（纯逻辑，可被 node:test 直接跑）、`api.ts`（命令类型与调用）。
 - `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。
 - `tools/` — `check-docs` / `check-design` / `check-prototype` / `check-desktop`（CDP 真机验收）。
