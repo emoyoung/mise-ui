@@ -1045,3 +1045,155 @@ td.path,
 .tools-table td.path {
   max-width: none;
 }
+
+/* ============ 首次启动引导 ============ */
+/* 一次性引导层：居中卡片，三步（检测 / 挑选 / 完成），可随时关闭或跳过。 */
+.overlay.onboarding {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.onb-card {
+  display: flex;
+  flex-direction: column;
+  width: 640px;
+  max-width: 100%;
+  max-height: 88vh;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+.onb-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.onb-brand {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+}
+
+.onb-steps {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.onb-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.onb-step i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-style: normal;
+  line-height: 1;
+}
+
+.onb-step.on {
+  color: var(--primary);
+  font-weight: var(--weight-medium);
+}
+
+.onb-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5);
+}
+
+.onb-body h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+.onb-lead {
+  margin-top: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+}
+
+.onb-body > p,
+.onb-body > dl,
+.onb-body > ul {
+  margin-top: var(--space-3);
+}
+
+.onb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.onb-body .search {
+  width: 100%;
+}
+
+.onb-list {
+  max-height: 300px;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.onb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.onb-row-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+/* 名称与描述各占一行：registry 的名称可以很长，混排会被后端字符串挤断。 */
+.onb-name,
+.onb-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.onb-desc {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.onboarding-reopen {
+  margin-top: var(--space-2);
+}

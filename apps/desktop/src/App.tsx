@@ -10,8 +10,11 @@ import {
   isMiseMissing,
   isTauri,
   listRemoteVersions,
+  listRegistry,
   listTools,
   loadBasket,
+  loadUiState,
+  markOnboardingDone,
   planBatch,
   planInstall,
   preflightBasket,
@@ -26,6 +29,7 @@ import {
   type MiseInfo,
   type OutdatedTool,
   type PreflightReport,
+  type RegistryTool,
   type RemoteVersion,
   type Scope,
   type ToolInstall
@@ -53,14 +57,20 @@ import {
   filterTools,
   findItem,
   flattenTools,
+  installGuidance,
   installOutcomeNote,
   installPlanNote,
   itemSpec,
   methodNote,
   needsEditionChoice,
+  onboardingBasketNote,
+  platformFamily,
   preflightIndex,
   preflightNote,
   preflightSummary,
+  registryMatches,
+  registrySummary,
+  REGISTRY_LIMIT,
   removeItem,
   scopeNote,
   setItemScope,
@@ -71,6 +81,15 @@ import {
 } from "./viewModel";
 
 type View = "overview" | "tools" | "diagnostics";
+
+/**
+ * 首启引导的状态。`null` = 不显示（已完成引导或仍在读取）。
+ *
+ * 这与「mise 是否安装」是两件事：未装 mise 时首屏仍由检测态负责，
+ * 所以即使标记为已完成，缺 mise 的用户依然看得到完整引导（ADR-0020）。
+ */
+type OnboardingStep = "detect" | "pick" | "done";
+type OnboardingState = { step: OnboardingStep; recovered: boolean } | null;
 
 type ReadyState = { info: MiseInfo; tools: ToolInstall[]; toolsError: string | null };
 
@@ -116,8 +135,8 @@ const VIEW_META: Record<View, { label: string; title: string; lead: string; badg
   overview: {
     label: "概览",
     title: "本机 mise",
-    lead: "先确认 mise 在哪、什么版本、怎么装的；单项安装可在安装清单里先看计划再执行，批量与日志属 M2-05。",
-    badge: "只读"
+    lead: "先确认 mise 在哪、什么版本、怎么装的；挑好工具后，统一安装会先出计划、再执行，执行中有真实日志且可取消。",
+    badge: "只读检测"
   },
   tools: {
     label: "工具",
@@ -144,6 +163,9 @@ export default function App() {
   const [preflight, setPreflight] = useState<PreflightState>({ status: "idle" });
   const [install, setInstall] = useState<InstallPanel | null>(null);
   const [batch, setBatch] = useState<BatchState>(EMPTY_BATCH);
+  const [onboarding, setOnboarding] = useState<OnboardingState>(null);
+  // 首启判定是异步的：界面与验收脚本都需要区分「还在读」和「确认不显示」。
+  const [onboardingLoaded, setOnboardingLoaded] = useState(false);
   // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
   const saveChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -200,6 +222,37 @@ export default function App() {
   useEffect(() => {
     void readBasket();
   }, [readBasket]);
+
+  // 首启判定：只有「没看过引导」才显示。读取失败也按首次启动处理——
+  // 代价只是多看一次引导，不会阻塞任何功能（ADR-0020）。
+  useEffect(() => {
+    if (!isTauri()) {
+      setOnboardingLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    loadUiState()
+      .then((draft) => {
+        if (cancelled) return;
+        if (!draft.state.onboardingDone) setOnboarding({ step: "detect", recovered: draft.recovered });
+        setOnboardingLoaded(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setOnboarding({ step: "detect", recovered: false });
+        setOnboardingLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** 关闭引导并记录「已看过」；记录失败只影响下次是否再显示，不打断当前操作。 */
+  const closeOnboarding = useCallback(() => {
+    setOnboarding(null);
+    if (!isTauri()) return;
+    markOnboardingDone().catch(() => {});
+  }, []);
 
   // 预检：清单或 `mise ls` 快照变化后重新计算。命令只接收已有快照，
   // 不调用任何 mise 子命令，因此不会联网也不会写配置（ADR-0017）。
@@ -419,7 +472,10 @@ export default function App() {
         : `安装清单 · ${basketCount}`;
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      data-onboarding-state={!onboardingLoaded ? "loading" : onboarding ? onboarding.step : "hidden"}
+    >
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">&gt;_</span>
@@ -442,8 +498,15 @@ export default function App() {
           <button className="nav-item" disabled>项目 · M5</button>
         </nav>
         <div className="sidebar-foot">
-          <div className="readonly-pill">M2 · 单项安装</div>
-          <p>写入配置前一定先展示计划；批量安装、升级与日志尚未接入。</p>
+          <div className="readonly-pill">M2 · 清单与批量安装</div>
+          <p>写配置前一定先展示计划；批量安装可取消，取消不算失败。</p>
+          <button
+            className="btn sm ghost onboarding-reopen"
+            data-onboarding-open
+            onClick={() => setOnboarding({ step: "detect", recovered: false })}
+          >
+            重新查看引导
+          </button>
         </div>
       </aside>
 
@@ -451,7 +514,7 @@ export default function App() {
         <header className="topbar">
           <div className="crumb">工作台 <span>/</span> {meta.label}</div>
           <div className="topbar-actions">
-            <span className="phase">M2 单项安装</span>
+            <span className="phase">M2 安装清单</span>
             <button className="btn" data-basket-open onClick={() => setBasketOpen(true)}>
               {basketLabel}
             </button>
@@ -515,7 +578,399 @@ export default function App() {
           setView("tools");
         }}
       />
+
+      {onboarding && (
+        <OnboardingOverlay
+          step={onboarding.step}
+          recovered={onboarding.recovered}
+          state={state}
+          basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
+          basketWritable={basket.status === "ready"}
+          onStep={(step) => setOnboarding((current) => (current ? { ...current, step } : current))}
+          onRetryDetect={() => void load()}
+          onAdd={addToBasket}
+          onOpenTools={() => {
+            closeOnboarding();
+            setView("tools");
+          }}
+          onOpenBasket={() => {
+            closeOnboarding();
+            setBasketOpen(true);
+          }}
+          onClose={closeOnboarding}
+        />
+      )}
     </div>
+  );
+}
+
+const ONBOARDING_STEPS: { key: OnboardingStep; label: string }[] = [
+  { key: "detect", label: "检测" },
+  { key: "pick", label: "挑选" },
+  { key: "done", label: "完成" }
+];
+
+/**
+ * 首次启动引导（M2-06）：检测 → 挑选 → 完成。
+ *
+ * 三条产品约束写在这里，改动前先读：
+ * 1. **未装 mise 也能走完引导**：检测步骤给出当前平台的命令（只展示与复制，不执行）；
+ * 2. **已装 mise 不重复安装**：检测到就直接进入挑选，绝不跑 `winget`/`brew`；
+ * 3. **不强制预设**：挑选列表来自 `mise registry`，可以跳过，也可以只挑一个工具。
+ */
+function OnboardingOverlay({
+  step,
+  recovered,
+  state,
+  basket,
+  basketWritable,
+  onStep,
+  onRetryDetect,
+  onAdd,
+  onOpenTools,
+  onOpenBasket,
+  onClose
+}: {
+  step: OnboardingStep;
+  recovered: boolean;
+  state: LoadState;
+  basket: Basket;
+  basketWritable: boolean;
+  onStep: (step: OnboardingStep) => void;
+  onRetryDetect: () => void;
+  onAdd: (item: BasketItem) => void;
+  onOpenTools: () => void;
+  onOpenBasket: () => void;
+  onClose: () => void;
+}) {
+  const family = useMemo(() => platformFamily(navigator.userAgent), []);
+  const guidance = useMemo(() => installGuidance(family), [family]);
+  const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const copyCommand = useCallback(async () => {
+    if (!guidance.command) return;
+    try {
+      await navigator.clipboard.writeText(guidance.command);
+      setCopied("ok");
+    } catch {
+      setCopied("fail");
+    }
+  }, [guidance.command]);
+
+  return (
+    <div className="overlay onboarding" data-onboarding={step}>
+      <div
+        className="onb-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onbTitle"
+        data-onboarding-step={step}
+      >
+        <div className="onb-head">
+          <span className="brand-mark">&gt;_</span>
+          <span className="onb-brand">mise ui</span>
+          <span className="pill">首次启动</span>
+          <ol className="onb-steps">
+            {ONBOARDING_STEPS.map((entry, index) => (
+              <li
+                key={entry.key}
+                className={`onb-step${entry.key === step ? " on" : ""}`}
+                data-onb-step={entry.key}
+              >
+                <i>{index + 1}</i>
+                <span>{entry.label}</span>
+              </li>
+            ))}
+          </ol>
+          <button className="icon-btn" data-onb-close aria-label="关闭引导" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <div className="onb-body">
+          {step === "detect" && (
+            <>
+              <h2 id="onbTitle">先确认 mise 的状态</h2>
+              <p className="onb-lead">
+                这个应用不代理 mise：检测、安装工具都调用你本机的 mise CLI。所以第一步只看它有没有、是什么版本。
+              </p>
+              {recovered && (
+                <p className="warning note-line">
+                  首启记录读不出来（文件可能已损坏），已按首次启动处理；原文件未被修改。
+                </p>
+              )}
+
+              {state.status === "loading" && <p className="muted">正在检测 mise…</p>}
+              {state.status === "browser" && (
+                <p className="muted">首启引导需要桌面壳才能检测本机 mise；浏览器预览里不提供假数据。</p>
+              )}
+              {state.status === "error" && (
+                <>
+                  <p className="error-text">{state.message}</p>
+                  <div className="onb-actions">
+                    <button className="btn" onClick={onRetryDetect}>重试检测</button>
+                  </div>
+                </>
+              )}
+
+              {state.status === "missing" && (
+                <>
+                  <p>本机没有找到 mise。装好之后回来点一次「重新检测」即可，不必重启应用。</p>
+                  <dl className="kv">
+                    <div><dt>推荐方式</dt><dd>{guidance.method}</dd></div>
+                    <div>
+                      <dt>命令</dt>
+                      <dd className="mono">{guidance.command || "见官方安装文档"}</dd>
+                    </div>
+                  </dl>
+                  <p className="muted note-line">{guidance.note}</p>
+                  <div className="onb-actions">
+                    <button
+                      className="btn"
+                      data-onb-copy
+                      disabled={!guidance.command}
+                      onClick={() => void copyCommand()}
+                    >
+                      {copied === "ok" ? "已复制" : "复制命令"}
+                    </button>
+                    <button className="btn primary" data-onb-redetect onClick={onRetryDetect}>
+                      重新检测
+                    </button>
+                    <button className="btn ghost" data-onb-later onClick={onClose}>
+                      稍后处理
+                    </button>
+                  </div>
+                  {copied === "fail" && (
+                    <p className="warning note-line">复制失败：请手动选中上面的命令再复制。</p>
+                  )}
+                  <p className="muted note-line">
+                    复制不等于执行：本版本不会替你调用包管理器；一键安装与权限说明属于 M4-02。
+                  </p>
+                  <p className="muted note-line">
+                    检测结果：<span className="mono">{state.message}</span>
+                  </p>
+                </>
+              )}
+
+              {state.status === "ready" && (
+                <>
+                  <dl className="kv">
+                    <div><dt>版本</dt><dd className="mono">{state.info.version}</dd></div>
+                    <div><dt>安装方式</dt><dd>{METHOD_LABEL[state.info.installMethod]}</dd></div>
+                    <div><dt>可执行文件</dt><dd className="mono path" title={state.info.binaryPath}>{state.info.binaryPath}</dd></div>
+                  </dl>
+                  <p>已经装好 mise，不需要重复安装。下一步挑工具：选择只写进本机清单，安装前还会再确认一次计划。</p>
+                  <div className="onb-actions">
+                    <button className="btn primary" data-onb-next onClick={() => onStep("pick")}>
+                      挑选工具
+                    </button>
+                    <button className="btn ghost" data-onb-skip onClick={onClose}>
+                      跳过，直接进工作台
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {step === "pick" && (
+            <OnboardingPick
+              basket={basket}
+              basketWritable={basketWritable}
+              onAdd={onAdd}
+              onNext={() => onStep("done")}
+              onClose={onClose}
+            />
+          )}
+
+          {step === "done" && (
+            <>
+              <h2 id="onbTitle">引导完成</h2>
+              <p className="onb-lead">{onboardingBasketNote(basket.items.length)}</p>
+              <ul className="notes">
+                <li>
+                  <span className="mono strong">预检</span>
+                  <span className="muted">清单里每项都会标出复用 / 新装 / 升级 / 需确认，并说明原因。</span>
+                </li>
+                <li>
+                  <span className="mono strong">执行</span>
+                  <span className="muted">统一安装串行执行，日志来自真实 mise 输出，随时可以取消。</span>
+                </li>
+                <li>
+                  <span className="mono strong">范围</span>
+                  <span className="muted">默认「安装并设为全局默认」会写全局配置；只想下载就切到「仅安装」。</span>
+                </li>
+              </ul>
+              <div className="onb-actions">
+                {basket.items.length > 0 && (
+                  <button className="btn primary" data-onb-open-basket onClick={onOpenBasket}>
+                    查看安装清单 · {basket.items.length}
+                  </button>
+                )}
+                <button className="btn" data-onb-browse onClick={onOpenTools}>
+                  继续挑工具
+                </button>
+                <button className="btn ghost" data-onb-finish onClick={onClose}>
+                  进入工作台
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type RegistryState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; tools: RegistryTool[] };
+
+/**
+ * 挑选工具：数据来自 `mise registry --json`（上千条），按名字/别名/可执行文件过滤。
+ *
+ * 这里加入清单的版本是「未指定」——由 mise 解析最新版；具体版本与发行版在清单或工具详情里改。
+ * 不在这里塞版本选择，避免出现第二套版本逻辑（工具详情已经有一份）。
+ */
+function OnboardingPick({
+  basket,
+  basketWritable,
+  onAdd,
+  onNext,
+  onClose
+}: {
+  basket: Basket;
+  basketWritable: boolean;
+  onAdd: (item: BasketItem) => void;
+  onNext: () => void;
+  onClose: () => void;
+}) {
+  const [registry, setRegistry] = useState<RegistryState>({ status: "loading" });
+  const [query, setQuery] = useState("");
+
+  const load = useCallback(async () => {
+    setRegistry({ status: "loading" });
+    try {
+      const tools = await listRegistry();
+      setRegistry({ status: "ready", tools });
+    } catch (error) {
+      setRegistry({ status: "error", message: errorText(error) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const matched = useMemo(() => {
+    if (registry.status !== "ready") return [];
+    return registryMatches(registry.tools, query, Number.MAX_SAFE_INTEGER);
+  }, [registry, query]);
+  const rows = matched.slice(0, REGISTRY_LIMIT);
+
+  return (
+    <>
+      <h2 id="onbTitle">挑一个工具开始</h2>
+      <p className="onb-lead">
+        列表来自本机 <span className="mono">mise registry</span>，不是打包好的套餐；可以只挑一个，也可以跳过。
+      </p>
+
+      <label className="field">
+        <span className="field-label">搜索工具</span>
+        <input
+          className="search"
+          data-onb-search
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="例如 node、python、java"
+          aria-label="搜索工具"
+        />
+      </label>
+
+      {registry.status === "loading" && <p className="muted">正在读取 mise registry…</p>}
+      {registry.status === "error" && (
+        <>
+          <p className="error-text">{registry.message}</p>
+          <div className="onb-actions">
+            <button className="btn" onClick={() => void load()}>重试</button>
+          </div>
+        </>
+      )}
+
+      {registry.status === "ready" && (
+        <>
+          <p className="muted note-line" data-onb-registry-summary>
+            {registrySummary(matched.length, rows.length, query)}
+          </p>
+          <ul className="onb-list" data-onb-registry>
+            {rows.map((tool) => {
+              const inBasket = Boolean(
+                findItem(basket, { tool: tool.short, version: null, edition: null })
+              );
+              return (
+                <li className="onb-row" key={tool.short}>
+                  <div className="onb-row-main">
+                    <span className="mono strong onb-name" title={tool.short}>{tool.short}</span>
+                    {tool.description && (
+                      <span className="muted onb-desc" title={tool.description}>
+                        {tool.description}
+                      </span>
+                    )}
+                  </div>
+                  {inBasket ? (
+                    <span className="muted">已在清单</span>
+                  ) : (
+                    <button
+                      className="btn sm"
+                      data-onb-add={tool.short}
+                      disabled={!basketWritable}
+                      onClick={() =>
+                        onAdd({
+                          tool: tool.short,
+                          version: null,
+                          edition: null,
+                          scope: "global",
+                          sources: ["onboarding"]
+                        })
+                      }
+                    >
+                      加入清单
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {matched.length === 0 && (
+            <p className="muted">没有可显示的工具；可以直接跳过，稍后在工具页手动输入名字。</p>
+          )}
+          <p className="muted note-line">
+            这里记录的是「最新版本」；要固定版本或选发行版，加入清单后在工具详情里改。
+          </p>
+        </>
+      )}
+
+      <div className="onb-actions">
+        <button className="btn ghost" data-onb-later onClick={onClose}>
+          稍后再说
+        </button>
+        <button className="btn primary" data-onb-next onClick={onNext}>
+          下一步
+        </button>
+      </div>
+      <p className="muted note-line">
+        清单里已有 {basket.items.length} 项；点「下一步」查看完成说明，不会自动安装。
+      </p>
+    </>
   );
 }
 
@@ -1631,7 +2086,7 @@ function DiagnosticsPage({ state }: { state: ReadyState }) {
           </div>
         )}
         {outdated.status === "done" && outdated.list.length > 0 && (
-          <p className="muted note-line">升级入口在 M2/M4 接入；这里只报告现状。</p>
+          <p className="muted note-line">升级入口属于 M4；这里只报告现状。</p>
         )}
       </section>
     </>

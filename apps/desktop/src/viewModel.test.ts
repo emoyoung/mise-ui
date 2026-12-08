@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Basket, BasketItem, BatchPlan, InstallPlan, PreflightItem, PreflightReport, ToolInstall } from "./api.ts";
+import type {
+  Basket,
+  BasketItem,
+  BatchPlan,
+  InstallPlan,
+  PreflightItem,
+  PreflightReport,
+  RegistryTool,
+  ToolInstall
+} from "./api.ts";
 import {
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
@@ -30,12 +39,17 @@ import {
   installOutcomeNote,
   installPlanNote,
   flattenTools,
+  installGuidance,
   itemSpec,
   methodNote,
   needsEditionChoice,
+  onboardingBasketNote,
+  platformFamily,
   preflightIndex,
   preflightNote,
   preflightSummary,
+  registryMatches,
+  registrySummary,
   removeItem,
   scopeNote,
   setItemScope,
@@ -707,3 +721,70 @@ test("applyBatchEvent caps the log so a chatty installer cannot freeze the UI", 
   assert.equal(state.logs.length, MAX_BATCH_LOG_LINES);
   assert.ok(state.logs[state.logs.length - 1].line.endsWith(String(MAX_BATCH_LOG_LINES + 39)));
 });
+
+// ---------------------------------------------------------------------------
+// 首次启动（M2-06）
+// ---------------------------------------------------------------------------
+
+const registry: RegistryTool[] = [
+  { short: "node", description: "Node.js", backends: ["core"], bins: ["node"], aliases: [] },
+  { short: "bun", description: "Bun", backends: ["core"], bins: ["bun"], aliases: [] },
+  { short: "python", description: "Python", backends: ["core"], bins: ["python"], aliases: ["py"] },
+  { short: "nodejs", description: null, backends: ["core"], bins: ["node"], aliases: [] },
+  { short: "temurin", description: "Eclipse Temurin JDK", backends: ["core"], bins: ["java"], aliases: ["jdk"] }
+];
+
+test("platformFamily maps the three supported desktops and refuses to guess", () => {
+  assert.equal(platformFamily("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), "windows");
+  assert.equal(platformFamily("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"), "macos");
+  assert.equal(platformFamily("Mozilla/5.0 (X11; Linux x86_64)"), "linux");
+  assert.equal(platformFamily("SomeEmbeddedBrowser/1.0"), "unknown");
+});
+
+test("installGuidance never hands out a guessed command", () => {
+  assert.equal(installGuidance("windows").command, "winget install --id jdx.mise -e");
+  assert.equal(installGuidance("macos").command, "brew install mise");
+  assert.equal(installGuidance("linux").command, "curl https://mise.run | sh");
+
+  const unknown = installGuidance("unknown");
+  assert.equal(unknown.command, "", "未知平台不给命令，只指向官方文档");
+  assert.match(unknown.note, /mise\.jdx\.dev/);
+});
+
+test("installGuidance spells out the permission and terminal consequences", () => {
+  assert.match(installGuidance("windows").note, /UAC/);
+  assert.match(installGuidance("windows").note, /新开一个终端/);
+});
+
+test("registryMatches ranks exact and prefix hits above incidental matches", () => {
+  const prefix = registryMatches(registry, "node");
+  assert.equal(prefix[0].short, "node", "完全命中排第一");
+  assert.equal(prefix[1].short, "nodejs", "前缀命中排第二");
+  assert.ok(!prefix.some((tool) => tool.short === "bun"));
+});
+
+test("registryMatches searches aliases and bins so users can type what they know", () => {
+  assert.ok(registryMatches(registry, "jdk").some((tool) => tool.short === "temurin"));
+  assert.ok(registryMatches(registry, "java").some((tool) => tool.short === "temurin"));
+  assert.ok(registryMatches(registry, "py").some((tool) => tool.short === "python"));
+});
+
+test("registryMatches treats an empty query as a plain alphabetical slice", () => {
+  const all = registryMatches(registry, "", 3);
+  assert.deepEqual(all.map((tool) => tool.short), ["bun", "node", "nodejs"]);
+});
+
+test("registrySummary states how many matches are hidden", () => {
+  assert.match(registrySummary(1200, 24, ""), /共 1200 个/);
+  assert.match(registrySummary(1200, 24, ""), /先显示 24 个/);
+  assert.match(registrySummary(0, 0, "zzz"), /没有匹配「zzz」/);
+  assert.match(registrySummary(3, 3, "node"), /匹配「node」的 3 个工具/);
+});
+
+test("onboardingBasketNote separates picking from installing", () => {
+  assert.match(onboardingBasketNote(0), /清单还是空的/);
+  const note = onboardingBasketNote(3);
+  assert.match(note, /已有 3 项/);
+  assert.match(note, /确认/, "加入清单不等于安装，完成页必须说清");
+});
+

@@ -1,8 +1,8 @@
 //! mise 的只读适配层。
 //!
 //! 职责边界：定位并调用 `mise` CLI，把 JSON 解析成稳定的只读模型。
-//! **不执行任何写操作**（install / use / upgrade / 修改配置文件），
-//! 写入能力属于后续里程碑，且必须经过预检与范围确认。
+//! **不执行任何 mise 写操作**（install / use / upgrade / 修改 mise 配置）；
+//! 唯一的写入是应用自身的数据（清单草稿、界面状态），位于应用数据目录，见 ADR-0012 / ADR-0020。
 //!
 //! 命名约定：mise 输出为 snake_case，交给前端的模型为 camelCase，
 //! 两者在 `raw` / `model` 中分离，见 `docs/DECISIONS.md`。
@@ -18,6 +18,7 @@ pub mod edition;
 pub mod install;
 pub mod preflight;
 pub mod stream;
+pub mod ui_state;
 
 use std::fmt;
 
@@ -34,6 +35,7 @@ pub use preflight::{
     PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
 };
 pub use stream::{CancelFlag, Runner, StreamOutcome};
+pub use ui_state::UiState;
 
 /// 远端版本查询的上限： 会走网络，没有上限就会无限等。
 const REMOTE_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
