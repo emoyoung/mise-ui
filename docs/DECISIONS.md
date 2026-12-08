@@ -1,6 +1,6 @@
 # 决策记录（ADR）
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 本文件记录**已接受**的产品与架构决策。新决策只追加，不重写历史；被取代时标注 `Superseded by ADR-XXXX`。
 
@@ -221,6 +221,58 @@ v0.1 只扫描并展示项目请求的工具/版本与差异，不写项目配�
 **Alternatives**
 - 只写 README：状态会迅速过期；拒绝。
 - 只靠 issue/PR：新会话无法快速恢复上下文；拒绝。
+
+---
+
+## ADR-0010 — 输入 DTO 与输出模型分离（snake_case / camelCase）
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M1 脚手架把 `ToolVersion` 同时当作「反序列化 mise JSON 的结构」和「序列化给前端的结构」，并标注了 `rename_all = "camelCase"`。真实 `mise ls --json` 使用 snake_case（`requested_version`、`install_path`），结果这些字段永远解析为 `None`：单测暴露 1 例失败，界面上的「配置请求 / 安装路径 / 来源」会静默变成 `—`。
+
+**Decision**
+分两层：
+
+- `crates/mise-core/src/raw.rs`：只负责反序列化，字段名为 mise 的 snake_case，可选字段用 `#[serde(default)]`；
+- `crates/mise-core/src/model.rs`：只负责输出，统一 `rename_all = "camelCase"`，通过 `From<Raw*>` 转换。
+
+解析函数集中在 `parse.rs`，由 `mise_core::contract` 对外暴露给夹具测试；命令执行在 `binary.rs`，两者不互相依赖。
+
+**Consequences**
+- 契约变更只影响一层，测试可以直接对夹具断言（`tests/fixtures.rs`）。
+- 增加少量样板代码（每个 raw 结构一个 `From`），换来确定性。
+- 序列化格式（camelCase）与 mise 输入格式（snake_case）不再共享一个 derive 属性。
+
+**Alternatives**
+- 给字段加 `serde(alias = "...")` 双向兼容：改动最小，但一个结构体继续承担两种语义，日后仍会误改；拒绝。
+- 让前端直接消费 snake_case：与 TS 命名风格冲突，且把 CLI 契约泄漏到 UI；拒绝。
+
+---
+
+## ADR-0011 — 只读的更新检查必须由用户显式触发
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M1-05 需要展示「有没有可升级项」，但 `mise outdated --json` 会访问 registry 网络端点。仓库硬约束要求网络请求必须说明目标并可控，同时不得引入遥测。
+
+**Decision**
+- `mise outdated --json` 只在用户点击「检查更新」时执行，不在启动或切换页面时自动运行；
+- 界面明确写出「会访问 mise registry 网络端点」「不执行升级」；
+- 结果只读展示（当前/最新/发布页），升级入口留到 M2/M4；
+- 不新增任何自建网络请求与上报。
+
+**Consequences**
+- 首次打开诊断页没有网络流量；用户可预测。
+- 需要为慢网络提供「检查中」状态，但不做自动重试。
+- 若未来要加自动检查，必须新增 ADR 并提供开关。
+
+**Alternatives**
+- 启动时预取：体验好但不可预测，且违反网络约束；拒绝。
+- 完全不提供检查：M1-05 无法验收「更新检查」的可见性；拒绝。
 
 ---
 

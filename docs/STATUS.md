@@ -1,116 +1,93 @@
 # 项目状态
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 Current milestone: M1 — Windows 只读垂直切片（In progress；M0 评审未签收）
-Overall: M0 约 85%；M1 约 35%（脚手架与前端构建通过，Rust 已用 mise 安装；Tauri 链接被 MSVC 阻塞）
+Overall: M0 约 85%；M1 约 75%（三只读页已在真实桌面壳跑通；剩 Windows CI 实跑与前端测试）
 
 ## Current state
 
 **能做什么**
 
-- 打开 `docs/design/prototype.html`，走通：检测 mise → 跳过/挑选工具 → 安装清单 → 预检 → 模拟统一安装 → 完成。
-- 从推荐组合逐项勾选、改版本/发行版、加入统一清单；不要求全部安装。
-- 查看工具页、环境页、托盘面板、设置、只读项目页、操作面板、亮/暗主题。
-- M1 脚手架：`pnpm build` 通过；浏览器壳明确提示需要 Tauri，不使用假数据。
-- Rust 通过 mise 安装成功：rust 1.100.1、cargo/rustc、rustup 1.29.3。
-- Rust `mise-core` 已有只读检测/工具列表代码与单元测试；rustfmt 与 `cargo metadata` 通过。
-- Tauri 配置、命令层、React 只读页已接好；Tauri CLI 2.13.0 可用，`pnpm tauri info` 已能识别 mise 管理的 Rust。
+- `pnpm tauri dev` 启动桌面壳，读取本机真实 mise，走通三个只读页：
+  - 概览：版本 2026.12.4、平台、安装方式（独立安装）、shell 集成、7 工具 / 8 版本 / 7 激活、doctor 告警摘要。
+  - 工具：8 行「版本 / 配置请求 / 安装路径 / 来源 / 状态」，可按工具、版本、来源过滤。
+  - 诊断：安装方式与理由、可执行文件、数据/配置/缓存/shims 目录、shell、配置文件、告警全文（默认折叠）。
+- 诊断页「检查更新」按用户点击调用 `mise outdated --json`，真实返回 2 项可升级（`github:can1357/oh-my-pi` 19.4.5→19.4.7、`pnpm` 12.7.0→12.27.0），不执行升级。
+- 契约层：`cargo test -p mise-core` 22 项全绿（13 单测 + 9 夹具）；真实环境测试 3 项全绿。
+- 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
+- 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程。
 
 **不能做什么**
 
-- 还不能在桌面壳里运行：链接器解析到 Git 的 `link.exe`，缺 MSVC C++ Build Tools/Windows SDK。
-- 用户已选择 **先不安装 MSVC**；因此 `cargo check`、`tauri dev` 和 Rust 测试无法完成。
 - 不能安装/升级任何工具，不能写配置；M1 只读。
-- 安装包、自动更新、托盘尚未实现。
-- 原型里的路径、版本、日志、检测结果均为示例数据。
-- 项目页只读且为原型，不解析真实项目。
+- 无前端单元测试框架（Vitest 未引入）；UI 回归依赖 CDP 脚本。
+- Windows CI 作业已写入 `ci.yml`，但尚未在 GitHub 上实跑。
+- 托盘、安装包、自动更新未实现；`bundle.active=false`。
+- 项目页仍为原型，不解析真实项目。
 
 ## Next actions
 
-1. **M1-01** 安装 MSVC Build Tools/Windows SDK（命令见 `CONTRIBUTING.md`）后：`cargo test -p mise-core && pnpm tauri dev`；未安装前保持 Blocked。
-2. **M1-02** 工具链可用后，用真实 mise 验证定位/doctor 解析与错误状态。
-3. **M1-03** 捕获 `doctor/ls/ls-remote/registry/outdated` 夹具，建立类型与容错解析。
-4. **M0-05/M0-06** 产品负责人评审原型并签收 M0。
-5. **M1-04** 把 M1 只读页扩展到工具/诊断；不接写操作。
+1. **M1-06** 推送后确认 `desktop (windows)` 作业通过；补前端测试（Vitest + mock IPC）。
+2. **M1-01** CI 通过后关闭：本地 `pnpm tauri dev` 已启动并渲染三页，仅剩 CI 构建证据。
+3. **M0-05/M0-06** 产品负责人评审原型并签收 M0（可与 M1 并行）。
+4. **M2-01** 开始安装清单数据模型：tool + version + edition + scope，本地 JSON 草稿。
+5. 收紧 `tauri.conf.json` 的 CSP（当前 `null`），在引入任何外部资源前完成。
 
 ## Verification
 
-最后一次验证（2026-12-07，原型）：
+2026-12-08 全量验证：
 
 ```text
-node docs/design/build.mjs
-→ prototype.html: 137.7 KB（单文件，无外部依赖）
+pnpm test:core   (mise x rust -- cargo test -p mise-core)
+→ 单测 13 passed；夹具 9 passed；0 failed
 
-node tools/check-prototype.mjs
-→ prototype check ok (137.7 KB, 1 inline script block)
-
-node tools/check-docs.mjs
-→ docs check ok (14 markdown files, links verified)
-
-CDP 浏览器流程（file:// 原型，1440×1000 + 1280×800）
-→ 首启步骤 1/2/3 前进/后退正常
-→ 未检测到 mise：WinGet 命令与安装按钮可见
-→ 单工具 + 仅安装：1 项 → 清单 → 完成；范围显示“仅安装”
-→ 预设只选 Gradle：1/4 → 加入清单；没有“必须全部安装”门槛
-→ 步骤 2 点“暂时跳过”：回到概览，清单为空
-→ 快速带入 Web 组合：4 项；分类过滤 JVM：1 项
-→ 加入工具抽屉 → 清单计数 1 → 安装 → 完成后计数 0、清单清空
-→ 环境页 Java 过滤：1 张卡
-→ 控制台错误：0
-→ 1280×800：内容区可滚动，首启卡片完整；截图在 1440×1000 生成
-```
-
-最终截图（15 张，含未检测到 mise）已生成并在 [docs/design/README.md](design/README.md) 列出。M0-05 仍标记 In progress，因为产品负责人尚未确认流程。
-
-M1 脚手架（2026-12-07）：
-
-```text
-pnpm install
-→ lockfile 生成；esbuild 构建脚本已批准（pnpm-workspace.yaml allowBuilds）
+pnpm test:live   (--test live -- --ignored)
+→ 3 passed
+→ detect: mise.EXE / 2026.12.4 windows-x64 / Standalone / shell=(unknown) / warnings=1
+→ tools: 7 个工具 8 个版本，requested_version 与 install_path 全部非空
+→ registry: 1084 条
 
 pnpm build
-→ tsc --noEmit + vite build 通过；32 modules；dist ~231 KB JS
+→ tsc --noEmit + vite build 通过；dist JS 239.11 kB（gzip 74.17 kB）
 
-pnpm tauri --version
-→ tauri-cli 2.13.0
+node tools/check-docs.mjs
+→ docs check ok（14 markdown files, links verified）
 
-mise use -g rust@stable
-→ mise 安装 rust 1.100.1；cargo/rustc/rustup 可用（rustup 1.29.3）
-→ 全局 mise 配置新增 rust
+node docs/design/build.mjs && node tools/check-prototype.mjs
+→ prototype.html 137.7 KB；prototype check ok
 
-cargo fmt --all -- --check
-→ 通过（首次格式化后）
+cargo check（apps/desktop/src-tauri）
+→ 通过（补齐 icons/ 后）
 
-cargo metadata --no-deps --format-version 1
-→ 通过；workspace 包含 mise-ui 与 mise-core
+pnpm tauri dev（标准启动，无调试参数）
+→ 窗口标题 mise-ui，响应正常；msedgewebview2 renderer 进程 6 个
 
-cargo check --manifest-path crates/mise-core/Cargo.toml
-→ 失败：link.exe 解析到 Git 的 link，缺少 MSVC C++ Build Tools/Windows SDK
-→ 用户选择 defer，不安装 VS Build Tools
-
-pnpm tauri info
-→ WebView2 158.0.4370.61
-→ rustc/cargo/rustup 均可检测（通过 mise x rust 执行 Tauri CLI）
-→ 唯一环境阻塞：缺 Visual Studio/MSVC 与 Windows SDK；Tauri CSP: unset
-
-CDP 打开 http://127.0.0.1:1420/
-→ 浏览器壳显示“需要桌面壳”，无假数据；控制台 0 错误（favicon 已补）
+node tools/check-desktop.mjs（CDP，需本地 cdp 覆盖配置）
+→ overview: 本机 mise
+→ tools: 8 行，列 工具/版本/配置请求/安装路径/来源/状态
+→ 更新检查返回 2 项；控制台错误 0；未捕获异常 0
+→ desktop check ok；截图 docs/design/app-{overview,tools,diagnostics,update-check}.png
 ```
 
-桌面壳尚未运行；M1-01 仍 In progress/Blocked，等待 MSVC 构建工具。
+关键修复证据（修复前失败、修复后通过）：
+
+```text
+修复前：cargo test -p mise-core → parses_ls_json_with_optional_fields FAILED
+        left: None, right: Some("latest")
+修复后：mise ls --json 的 requested_version / install_path / source 全部解析成功
+        （夹具断言 + live 测试双重覆盖）
+```
 
 ## Known gaps
 
-- 原型使用示例数据，尚未验证真实 mise 的 `outdated --json` 字段与 `use/upgrade` 标志。
-- 原型未实现键盘焦点陷阱、完整 aria、屏幕阅读器验证。
-- 未做移动/窄窗口适配；1280×800 靠内容区滚动，未验证更小窗口。
-- 托盘图标为示意，未设计正式品牌资产。
-- 未确定 Windows 安装包格式与代码签名预算。
-- Rust 已由 mise 管理；Windows Tauri 链接还缺 MSVC C++ Build Tools/Windows SDK（用户已选择暂不安装）。
-- Tauri 桌面壳未启动验证；`tauri.conf.json` 的 CSP 暂为 null，M1-04 前收紧。
-- Tauri bundle 暂关闭；图标、安装包、签名未配置。
-- Rust 单元测试与 `cargo check` 因链接器未运行；只完成了 rustfmt 与 manifest 验证。
-- 自动更新、签名、回滚流程只有文档，没有实现。
+- `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
+- 未激活版本没有 `source`，界面显示 `—`；这是 mise 的真实输出，不要补零值。
+- doctor 告警可能包含数十行 PATH 列表：概览只显示标题行，诊断页折叠全文。
+- 只读更新检查会访问 registry 网络端点，耗时取决于网络；无超时与取消（M2-05 统一处理）。
+- 本机调试注意：仅用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动会出现 WebView2 创建失败（0x80004005）或渲染进程不启动；改用 `--config` 传 `additionalBrowserArgs`，必要时临时加 `--no-sandbox --disable-gpu`。这些参数不得提交。
+- 无键盘焦点陷阱/完整 aria/屏幕阅读器验证；窄窗口未适配（body 最小 960px）。
+- `tauri.conf.json` CSP 为 null；图标为占位资产。
+- 未确定 Windows 安装包格式与签名预算；自动更新只有文档。
 
 ## Open decisions
 
@@ -121,39 +98,66 @@ CDP 打开 http://127.0.0.1:1420/
 | 代码签名证书 | 公开 beta 前购买 | 维护者/预算 |
 | 清单草稿持久化 | 先本地 JSON | 架构 |
 | 项目页 v0.1 是否支持复制命令 | 只读 + 复制命令，不写入 | 产品 |
+| 图标资产来源 | 当前为 `>_` 占位；Beta 前替换品牌资产 | 产品/设计 |
+| 前端测试框架 | Vitest + mock IPC（M1-06 决定） | 架构 |
 | 英文文档时机 | MVP 前补 README/CONTRIBUTING 摘要 | 维护者 |
 
 ## Task snapshot
 
-| ID | 状态 |
-| --- | --- |
-| M0-01 产品原则与术语 | Done |
-| M0-02 信息架构与流程 | Done |
-| M0-03 可交互原型 | Done |
-| M0-04 开源流程文档 | Done |
-| M0-05 截图与评审 | In progress |
-| M0-06 M0 签收 | Not started |
-| M1-01 Tauri/React 脚手架 | Blocked (MSVC) |
-| M1-02…M1-06 | Not started |
-| M2-01…M2-06 | Not started |
-| M3-01…M3-05 | Not started |
-| M4-01…M4-05 | Not started |
-| M5-01…M5-05 | Not started |
+| ID | 任务 | 状态 |
+| --- | --- | --- |
+| M0-01 | 产品原则与术语 | Done |
+| M0-02 | 信息架构与流程 | Done |
+| M0-03 | 可交互原型 | Done |
+| M0-04 | 开源流程文档 | Done |
+| M0-05 | 截图与评审 | In progress（截图已完成，等产品确认流程） |
+| M0-06 | M0 签收 | Not started |
+| M1-01 | Tauri/React 脚手架 | In progress（本地已启动并渲染；缺 CI 实跑证据） |
+| M1-02 | mise 定位与能力探测 | Done |
+| M1-03 | JSON 契约与夹具 | Done |
+| M1-04 | 只读概览/工具页 | Done |
+| M1-05 | 诊断/更新检查 | Done |
+| M1-06 | 测试与 CI | In progress（Rust 测试与夹具完成；前端测试待补；Windows 作业未实跑） |
+| M2-01 | 清单数据模型与持久化 | Not started |
+| M2-02 | 工具详情/版本/发行版 | Not started |
+| M2-03 | 预检分类 | Not started |
+| M2-04 | 安装与全局写入 | Not started |
+| M2-05 | 流式日志与取消 | Not started |
+| M2-06 | 首启接入真实流程 | Not started |
+| M3-01 | 组合数据模型与校验 | Not started |
+| M3-02 | 分类与组合列表 | Not started |
+| M3-03 | 组合详情选择 | Not started |
+| M3-04 | 合并到统一清单 | Not started |
+| M3-05 | 首启快速带入（可选） | Not started |
+| M4-01 | 安装方式检测 | Not started |
+| M4-02 | mise 安装引导 | Not started |
+| M4-03 | 按方式更新 | Not started |
+| M4-04 | shell 集成诊断 | Not started |
+| M4-05 | 操作历史与诊断导出 | Not started |
+| M5-01 | 项目扫描（只读） | Not started |
+| M5-02 | macOS/Linux 构建 | Not started |
+| M5-03 | 签名与自动更新 | Not started |
+| M5-04 | Beta 包与文档 | Not started |
+| M5-05 | v0.1.0 发布 | Not started |
+
+跨切面缺口（不单列任务）：`tauri.conf.json` CSP 为 `null`、无托盘、`bundle.active=false`、无签名与更新通道、无键盘焦点陷阱/aria、未适配窄窗口、英文文档缺失、图标为占位资产。
 
 完整验收标准见 [ROADMAP.md](ROADMAP.md)。
 
 ## Session log
 
-- **2026-12-07** — M1-01 脚手架：pnpm workspace、React/TS、Tauri 配置、Rust `mise-core` 只读检测；前端构建通过；Rust 已通过 mise 安装；Tauri 脚本改为 `mise x rust`，CLI 能识别 Rust；链接仍被 MSVC 阻塞，用户选择先不安装。
-- **2026-12-07** — 生成最终截图（15 张，含未检测到 mise），验证单工具/仅安装、组合单项、跳过首启、统一清单；控制台 0 错误，文档/链接检查通过；待产品评审。
+- **2026-12-08** — M1 只读切片落地：契约按 raw/model 分层修复 snake_case 漏解析（22 项测试全绿）；补图标后 `cargo check` 通过；新增工具页与诊断页（含折叠告警、只读更新检查）；CDP 实测三页真实数据、控制台 0 错误；新增 `tools/check-desktop.mjs` 与 Windows CI 作业。
+- **2026-12-08** — 复核进度：MSVC Build Tools 2022 + Windows SDK 已装，Rust 可编译；`cargo test` 暴露契约缺陷；`cargo check` 因缺 `icons/icon.ico` 失败。
+- **2026-12-07** — M1-01 脚手架：pnpm workspace、React/TS、Tauri 配置、Rust `mise-core` 只读检测；前端构建通过；Tauri 脚本改为 `mise x rust`。
+- **2026-12-07** — 生成最终原型截图（15 张），验证单工具/仅安装、组合单项、跳过首启、统一清单；待产品评审。
 - **2026-12-07** — 确定工具优先/预设非套餐/统一清单；完成 Magpie 风格原型改造、开源流程文档基线。
-- **2026-12-07** — 基于本机 `mise 2026.12.4` 验证 JSON 契约；发现 WinGet 安装的 `self_update_available=false`，据此确定按安装方式更新。
+- **2026-12-07** — 基于本机 `mise 2026.12.4` 验证 JSON 契约。
 
 ## Handoff
 
 ```text
-Last verified: prototype 137.7 KB; pnpm build pass; Rust 1.100.1 via mise; cargo fmt/metadata pass; browser CDP 0 errors (2026-12-07)
-Next: install MSVC Build Tools/SDK, then cargo test + pnpm tauri dev; otherwise continue M1 frontend-only work
-Blocked by: MSVC Build Tools (owner deferred); M0 owner review
-Read first: docs/STATUS.md, docs/ROADMAP.md, docs/ARCHITECTURE.md, AGENTS.md
+Last verified: cargo test 22 pass + live 3 pass; pnpm build pass; docs check ok (14); tauri dev renders 3 pages; check-desktop ok, 0 console errors (2026-12-08)
+Next: push and confirm desktop (windows) CI job; then M1-06 frontend tests; M2-01 install basket model
+Blocked by: none technical; M0-06 owner review; CI evidence pending
+Read first: docs/STATUS.md, docs/ROADMAP.md, docs/ARCHITECTURE.md, docs/DECISIONS.md (ADR-0010/0011)
 ```

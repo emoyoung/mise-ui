@@ -2,7 +2,7 @@
 
 Magpie 风格的 mise 桌面界面原型。深色默认，支持浅色；所有数据为示例，不调用真实 mise，不写任何配置。
 
-状态：M0 可交互原型，等待产品评审。正式实现见 [路线图](../ROADMAP.md)。
+状态：原型为 M0 交付物，等待产品评审；M1 已在此基础上落地只读三页（见下文「正式实现」）。正式实现见 [路线图](../ROADMAP.md)。
 
 ## 查看
 
@@ -60,6 +60,30 @@ Magpie 风格的 mise 桌面界面原型。深色默认，支持浅色；所有�
 | [preview-project.png](./preview-project.png) | 只读项目页 |
 
 截图由 Playwright/CDP 在 1440×1000 下生成；如果界面变化，必须重生成并更新本表。
+
+## 正式实现（M1，只读）
+
+`apps/desktop` 是真实 Tauri 应用，不复用原型代码，只继承布局与设计令牌。M1 只有三个只读页面，数据全部来自本机 `mise` CLI，不使用示例数据：
+
+| 图 | 页面 | 真实数据来源 |
+| --- | --- | --- |
+| [app-overview.png](./app-overview.png) | 概览：版本、安装方式、shell 集成、工具计数、doctor 告警摘要 | `mise --version`、`mise doctor --json`、`mise ls --json` |
+| [app-tools.png](./app-tools.png) | 工具：版本、配置请求、安装路径、来源、激活状态，可按关键字过滤 | `mise ls --json` |
+| [app-diagnostics.png](./app-diagnostics.png) | 诊断：安装方式、可执行文件、目录、shell、配置文件；告警默认折叠 | `mise doctor --json` |
+| [app-update-check.png](./app-update-check.png) | 更新检查：用户点击后调用，展示当前/最新/发布页 | `mise outdated --json`（访问网络） |
+
+约束：
+
+- 只读：没有安装、升级、写配置的入口；复制命令也不做。
+- 长告警折叠，概览只显示标题行，避免 PATH 列表淹没信息。
+- 来源列显示配置来源类型（如 `mise.toml`），完整路径在悬停提示中，避免重复长路径。
+- 未激活的版本可能没有来源，这是 mise 的真实状态，不补零值。
+
+重生成截图（需要先启动带调试端口的桌面壳）：
+
+```bash
+node tools/check-desktop.mjs
+```
 
 ## 修改
 

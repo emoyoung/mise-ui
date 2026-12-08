@@ -83,13 +83,34 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 | `mise registry --json` | registry 搜索 | `[{short, backends[], bins[], description, aliases[]}]` |
 | `mise config --json` | 配置文件与工具 | `[{path, tools[], override}]` |
 | `mise settings --json` | 设置 | JSON object（可为空） |
-| `mise outdated --json` | 可升级工具 | 支持 `--json`；字段在 M1 捕获夹具后固定 |
+| `mise outdated --json` | 可升级工具（需网络） | map: tool → `{name, requested, current, bump, latest, release_url, source}` |
 
-M1 必须补齐：
+M1 已捕获上述全部夹具（`crates/mise-core/tests/fixtures/`，路径脱敏为 `C:\Users\dev`）。
 
-- `mise outdated --json` 与 `mise use --help` / `mise upgrade --help` 的真实字段/标志；
+仍需在 M1 补齐：
+
 - 最低支持版本与能力探测（例如 `ls --json`、`ls-remote --json` 是否存在）；
-- 错误输出（stderr）与退出码的稳定模式。
+- 更多错误输出（stderr）与退出码的稳定模式。
+
+### JSON 分层与解析边界
+
+```text
+binary.rs   定位 mise、执行命令、判定输出可用性（含退出码容忍）
+   │  raw JSON text
+   ▼
+raw.rs      只做反序列化：字段名与 mise 一致（snake_case）
+   │  From<Raw*> 转换
+   ▼
+model.rs    只做输出：camelCase，交给 Tauri 命令与前端
+   ▲
+   │  parse.rs 负责组装 + 错误上下文；tests/fixtures.rs 对夹具断言
+```
+
+两条硬规则（ADR-0010）：
+
+1. **反序列化结构不挂 `rename_all = "camelCase"`**。`mise ls --json` 输出 `requested_version`、`install_path`，一旦按 camelCase 解析，字段会静默变成 `None`，界面显示 `—` 而不报错。该缺陷在 2026-12-08 由单测捕获并修复。
+2. **退出码不等于输出无效**。`mise doctor --json` 存在告警时可能以非零码退出，但 stdout 仍是完整 JSON。`binary::check_json_output` 只在「输出为空且失败」或「失败且不是合法 JSON」时报 `Command` 错误，其余情况把文本交给 `parse`，由契约层决定是否报 `Json` 错误。
+
 
 ### 能力模型
 
@@ -112,21 +133,23 @@ struct MiseCapabilities {
 
 ## mise 定位与安装方式
 
-定位顺序：
+定位顺序（M1 已实现）：
 
-1. 开发/测试环境变量 `MISE_UI_MISE_BIN`（仅调试用，不写入用户配置）；
-2. 当前进程 `PATH` 中的 `mise`（Windows 用 `where`，Unix 用 `which`）；
-3. Tauri 的 `which` 实现/已知包管理器链接目录；
-4. 未找到 → 进入“安装 mise”引导。
+1. 开发/测试环境变量 `MISE_UI_MISE_BIN`（仅调试用，不写入用户配置）。指向不存在的文件时**报错而不回退**，避免掩盖配置错误；
+2. 当前进程 `PATH` 线性扫描：Windows 按 `PATHEXT` 依次尝试（缺省 `.EXE/.CMD/.BAT/.COM`），再尝试无扩展名；
+3. 未实现：包管理器链接目录兜底（`M4-01` 一并补齐）；
+4. 未找到 → `Error::MiseNotFound`，UI 进入「安装 mise」引导。
 
-安装方式判定（按证据优先级）：
+安装方式判定（目标优先级）：
 
 1. `doctor.build_info` + `doctor.self_update_available`；
 2. 可执行文件路径包含 `WinGet`、`scoop`、`Homebrew`、`Cellar` 等特征；
 3. 包管理器查询（`winget list --id jdx.mise`、`scoop list`、`brew list`）；
 4. 无法判断 → `Unknown`，只显示“由包管理器管理/手动更新”，不执行自更新。
 
-**不要**用“有 `self-update` 子命令”推断可以自更新。实际 doctor 可能返回 `self_update_available: false`（例如本机 WinGet 安装）。
+**不要**用“有 `self-update` 子命令”推断可以自更新。实际 doctor 可能返回 `self_update_available: false`。
+
+M1 当前实现只做了「路径关键字 + `self_update_available`」两步；包管理器查询与证据链属于 `M4-01`。因此界面在 `Unknown` 时只展示信息，不给更新命令。
 
 ## 命令矩阵
 
@@ -225,6 +248,7 @@ UI 点击安装
 | 任意文件写入 | 固定范围；路径 canonicalize；禁止 `..` 逃逸 |
 | 提权 | 不主动 `sudo`/管理员；包管理器需要时由系统弹窗 |
 | 远程内容 | CSP；不加载远程脚本；registry 数据只展示 |
+| 网络请求 | 仅经由 mise 子命令发起（`outdated`/`ls-remote`/`registry`）；由用户显式触发；不引入遥测与自建上报（ADR-0011） |
 | 更新劫持 | Tauri updater 公钥验签；HTTPS；发布工件签名 |
 | 日志泄露 | 默认本地；导出前提示；不自动上传 |
 | 恶意 mise 配置 | 只读解析；不自动执行 task；安装前展示来源 |
@@ -248,7 +272,7 @@ canonical(path) starts_with(canonical(allowed_root))
 
 ## 性能
 
-- 启动只跑 1 次 `doctor --json`；`ls --json` 并行；`outdated` 延迟到用户打开更新面板。
+- 启动只跑 1 次 `doctor --json`；`ls --json` 随后读取；`outdated` 只在用户点击「检查更新」时运行（ADR-0011）。
 - registry 全量约数 MB，禁止启动时加载；搜索时懒加载并缓存。
 - `ls-remote` 按工具/版本弹窗加载，缓存短期结果。
 - 前端不轮询；后端事件推送；窗口隐藏时暂停刷新。
@@ -259,9 +283,18 @@ canonical(path) starts_with(canonical(allowed_root))
 ```text
 apps/
   desktop/                 React + TS + Vite
-src-tauri/                 Tauri 壳与命令
+    src/                   App.tsx / api.ts / styles.css（概览、工具、诊断）
+    src-tauri/             Tauri 壳、命令层、图标、配置
 crates/
   mise-core/               CLI 契约、进程、预检、安装方式
+    src/lib.rs             public API + Error
+    src/binary.rs          定位、执行、退出码判定
+    src/raw.rs             mise JSON 反序列化（snake_case）
+    src/model.rs           输出模型（camelCase）
+    src/parse.rs           JSON → 模型 + 诊断字段组装
+    tests/fixtures.rs      夹具契约测试
+    tests/fixtures/        脱敏后的真实输出
+    tests/live.rs          真实 mise 验证（默认 #[ignore]）
 docs/
   design/                  原型与截图
 tools/                     校验脚本
@@ -272,12 +305,13 @@ tools/                     校验脚本
 
 ## 测试策略
 
-- **契约夹具**：用本机 mise 2026.12.4 捕获 `doctor/ls/outdated/ls-remote/registry` JSON，路径替换为占位符；Rust 单测解析。
+- **契约夹具**：`tests/fixtures/` 存放本机 mise 2026.12.4 的真实 `doctor/ls/outdated/ls-remote/registry` JSON，路径统一脱敏为 `C:\Users\dev`。`cargo test -p mise-core` 默认运行，不依赖本机 mise。
+- **真实环境验证**：`cargo test -p mise-core --test live -- --ignored` 需要本机有 mise；断言 `install_path` 等字段在真实输出中非空，防止契约再次被改坏。
 - **错误夹具**：mise 不存在、命令非零退出、JSON 截断、旧版本缺字段、含 BOM/CRLF。
 - **预检单测**：reuse/new/upgrade、发行版未知、重复清单项、大小写路径。
 - **进程测试**：参数数组、取消、stderr、退出码；Windows CI 上可用假 `mise` 脚本。
-- **集成测试**：`MISE_INTEGRATION=1` 且本机有 mise 时运行；CI 默认跳过，避免下载工具。
 - **前端**：Vitest 测状态；Playwright 用 mock IPC 跑首启/清单/预设/安装流程。
+- **桌面壳验证**：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动 `pnpm tauri dev`，用 CDP 断言真实页面文案、表格列与控制台错误数（M1 已按此验证概览/工具/诊断三页）。
 - **发布前**：Windows 真机安装、检测已有 mise、安装一个工具、升级 mise（按安装方式）。
 
 ## 未决问题

@@ -66,12 +66,18 @@ pnpm install
 pnpm dev          # 浏览器壳：只显示“需要 Tauri 桌面壳”，不使用假数据
 pnpm tauri dev    # 桌面壳：调用真实 mise（需要 Rust 与 Windows 构建工具）
 pnpm build        # TypeScript 检查 + 前端构建
-cargo test -p mise-core
+pnpm test:core    # Rust 契约与解析测试（不依赖本机 mise）
+```
+
+需要真实 mise 的验证（默认忽略，避免 CI 下载工具）：
+
+```bash
+pnpm test:live    # cargo test -p mise-core --test live -- --ignored --nocapture
 ```
 
 Rust 用 mise 管理，不直接安装 rustup 全局版本；这样与项目的“用 mise 管工具”原则一致。根脚本 `pnpm tauri` 会用 `mise x rust -- ...` 执行 Tauri CLI，把真实 `.cargo/bin` 放进子进程 PATH；否则 Windows 上 Tauri/Node 可能找不到 mise 的 `.cmd` shim。Windows 上如果 `tauri dev` 链接失败，先补 MSVC Build Tools，而不是改回全局 rustup。
 
-MSVC 构建工具不在 mise registry 中；需要本机管理员/UAC。维护者当前选择暂缓安装，命令留档：
+MSVC 构建工具不在 mise registry 中；需要本机管理员/UAC。安装命令（本机已按此安装，Windows SDK 10.0.26100 同时就绪）：
 
 ```powershell
 winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
@@ -80,9 +86,29 @@ winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --
 安装后重新打开终端，再运行：
 
 ```bash
-cargo test -p mise-core
+pnpm test:core
 pnpm tauri dev
 ```
+
+### 桌面壳 UI 验收（CDP）
+
+修改 UI 后必须实际启动桌面壳验证，不能只改 CSS：
+
+1. 在 `apps/desktop/src-tauri/` 建一个**本地**配置文件（不要提交），例如 `tauri.cdp.conf.json`，内容为在 window 上追加：
+
+   ```json
+   { "app": { "windows": [ { "title": "mise-ui", "width": 1280, "height": 800, "minWidth": 1024, "minHeight": 680, "resizable": true, "fullscreen": false, "theme": "Dark", "additionalBrowserArgs": "--remote-debugging-port=9223" } ] } }
+   ```
+
+2. `pnpm tauri dev --config src-tauri/tauri.cdp.conf.json`
+3. `node tools/check-desktop.mjs`
+
+脚本会断言：概览/工具/诊断三页的真实文案、工具表 6 列、安装路径与来源非空、更新检查可完成、控制台 0 错误，并把截图写入 `docs/design/app-*.png`。
+
+注意：
+
+- 不要把 `additionalBrowserArgs` 写进提交的 `tauri.conf.json`；`--no-sandbox` 这类参数只允许本地临时使用，禁止提交。
+- 部分环境（本机 WebView2 158 / Tauri 2.13）仅传 `--remote-debugging-port` 时渲染进程不启动；可临时追加 `--no-sandbox --disable-gpu`。若窗口正常但页面空白，先确认 `msedgewebview2.exe` 里是否存在 `--type=renderer` 进程。
 
 ## 分支与提交
 
