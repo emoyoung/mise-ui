@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { errorText, listRegistry, type Basket, type BasketItem, type RegistryTool } from "../../api";
 import {
+  errorText,
+  isTauri,
+  listPresets,
+  listRegistry,
+  type Basket,
+  type BasketItem,
+  type Preset,
+  type RegistryTool
+} from "../../api";
+import {
+  ONBOARDING_PRESET_INTRO,
+  ONBOARDING_PRESET_UNAVAILABLE,
   REGISTRY_LIMIT,
   findItem,
+  onboardingPresets,
+  presetBringInLabel,
   registryMatches,
   registrySummary
 } from "../../viewModel";
@@ -13,25 +26,41 @@ type RegistryState =
   | { status: "ready"; tools: RegistryTool[] };
 
 /**
+ * 组合入口状态。`hidden` 与 `error` 分开：浏览器预览里不列组合（不提供假数据），
+ * 桌面壳里读取失败时只留一句说明——两种都不阻塞挑单个工具。
+ */
+type PresetState =
+  | { status: "loading" }
+  | { status: "hidden" }
+  | { status: "error" }
+  | { status: "ready"; presets: Preset[] };
+
+/**
  * 挑选工具：数据来自 `mise registry --json`（上千条），按名字/别名/可执行文件过滤。
  *
  * 这里加入清单的版本是「未指定」——由 mise 解析最新版；具体版本与发行版在清单或工具详情里改。
  * 不在这里塞版本选择，避免出现第二套版本逻辑（工具详情已经有一份）。
+ *
+ * 下方「或者从推荐组合开始」是**并行的次要入口**（M3-05 / ADR-0031）：组合是内置数据、
+ * 不依赖 mise 检测；带入只写清单，不安装、不跳确认。组合读不出来就隐藏，不影响挑单项。
  */
 export function OnboardingPick({
   basket,
   basketWritable,
   onAdd,
+  onBringInPreset,
   onNext,
   onClose
 }: {
   basket: Basket;
   basketWritable: boolean;
   onAdd: (item: BasketItem) => void;
+  onBringInPreset: (preset: Preset) => void;
   onNext: () => void;
   onClose: () => void;
 }) {
   const [registry, setRegistry] = useState<RegistryState>({ status: "loading" });
+  const [presets, setPresets] = useState<PresetState>({ status: "loading" });
   const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
@@ -44,9 +73,26 @@ export function OnboardingPick({
     }
   }, []);
 
+  const loadPresets = useCallback(async () => {
+    if (!isTauri()) {
+      setPresets({ status: "hidden" });
+      return;
+    }
+    setPresets({ status: "loading" });
+    try {
+      const draft = await listPresets();
+      const list = onboardingPresets(draft.catalog.presets);
+      setPresets(list.length > 0 ? { status: "ready", presets: list } : { status: "hidden" });
+    } catch {
+      // 组合失败不抛给用户：首启的核心是挑单个工具，区块静默降级成一句说明。
+      setPresets({ status: "error" });
+    }
+  }, []);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadPresets();
+  }, [load, loadPresets]);
 
   const matched = useMemo(() => {
     if (registry.status !== "ready") return [];
@@ -135,6 +181,48 @@ export function OnboardingPick({
           </p>
         </>
       )}
+
+      <div data-onb-presets={presets.status}>
+        {presets.status === "error" && (
+          <p className="muted note-line" data-onb-presets-note>
+            {ONBOARDING_PRESET_UNAVAILABLE}
+          </p>
+        )}
+        {presets.status === "ready" && (
+          <>
+            <p className="muted note-line" data-onb-presets-intro>
+              {ONBOARDING_PRESET_INTRO}
+            </p>
+            <ul className="onb-list">
+              {presets.presets.map((preset) => (
+                <li className="onb-row" key={preset.id}>
+                  <div className="onb-row-main">
+                    <span className="strong onb-name" title={preset.name}>
+                      {preset.name}
+                    </span>
+                    {preset.summary && (
+                      <span className="muted onb-desc" title={preset.summary}>
+                        {preset.summary}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    className="btn sm"
+                    data-onb-preset={preset.id}
+                    disabled={!basketWritable}
+                    onClick={() => onBringInPreset(preset)}
+                  >
+                    {presetBringInLabel(preset)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="muted note-line" data-onb-presets-hint>
+              组合不会执行安装：带入后你还可以删项、改版本，再去清单里看计划。
+            </p>
+          </>
+        )}
+      </div>
 
       <div className="onb-actions">
         <button className="btn ghost" data-onb-later onClick={onClose}>

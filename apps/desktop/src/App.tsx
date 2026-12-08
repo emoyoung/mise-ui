@@ -540,6 +540,7 @@ export default function App() {
           onStep={(step) => setOnboarding((current) => (current ? { ...current, step } : current))}
           onRetryDetect={() => void load()}
           onAdd={addToBasket}
+          onAddMany={addItemsToBasket}
           onOpenTools={() => {
             closeOnboarding();
             setView("tools");

@@ -773,3 +773,44 @@ M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项�
 **Evidence**
 2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
 
+
+---
+
+## ADR-0031 — 首启的组合入口是并行次要路径：内置数据、只写清单、失败即隐藏
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M3-05 要在首启「挑选」步加「或者从推荐组合开始」。落地前有三个具体问题：
+
+1. **组合入口会不会变成新的「必经步骤」**：M0 已签收「首启不强制、可只装一个」，ADR-0003 也把预设放在工具之后。若把组合列表放在挑选之上、或让「挑选」必须经过组合，等于推翻两条已接受决策。
+2. **未装 mise 时能不能用**：组合是内嵌在 `mise-core` 的 `presets.json`（ADR-0024），`list_presets` 不依赖本机 mise；但 M2-06 的「挑选」步只在已装 mise 的「检测」分支里可达，未装用户根本走不到组合。
+3. **失败怎么收场**：`list_presets` 若失败，组合区块不能把首启卡住——首启的核心仍然是挑单个工具。
+
+**Decision**
+- **入口位置**：放在挑选页主列表（registry）**之后**，用一句 muted 引导加最多 3 个组合按钮（`带入「前端 Web」（2 项）`）。registry 与组合互不依赖，任何一侧失败都不影响另一侧；不用组合也能直接「下一步」或「稍后再说」。
+- **未装 mise 也有入口**：检测步骤在未装状态加一个次要按钮「先看看内置组合」，直接进入挑选页。挑选页的 registry 会如实报错（`mise was not found on PATH`），组合区块照常可用——因为它是内置数据。检测页固定说明「内置组合不依赖 mise：可以先看、先加入清单，真正安装仍需要本机有 mise」。
+- **只写清单，不安装**：带入复用 M3-04 的 `addItemsToBasket`（一次归并、一次写盘），来源记 `preset:<id>` + `onboarding`；已在清单里的项跳过。带入后切到「完成」页，显示「已从「X」带入 N 项；组合只是起点，还要你在安装清单里确认安装」。**不触发预检、不打开确认面板、不执行安装**。
+- **文案边界**：入口与完成页都不得出现「建议安装 / 必须 / 完成度」；按钮只说「带入 N 项」，不说「安装」。
+- **失败隐藏**：`list_presets` 失败时区块整体不渲染，只留一句「推荐组合暂时读不出来；不影响挑单个工具。」；非桌面壳（浏览器预览）直接隐藏，不给假数据。
+
+**Consequences**
+- 首启有三条等价出口：挑单个工具、带入组合、直接跳过；组合不是门槛，也不会让「只看过组合」被记成装好了。
+- 未装 mise 的用户能先看清可装什么、先攒清单，但安装仍然要求 mise 存在；界面不假装可以安装。
+- 带入项的版本/发行版来自组合数据，之后仍可在清单与工具详情里改；组合数据本身不回写。
+- 组合读取失败时用户看不到组合，但不会因此无法完成首启；代价是「为什么没有组合」只能靠那句说明。
+
+**Alternatives**
+- 把组合放到挑选页顶部、registry 折叠：等于把预设提到工具之前，违反 ADR-0003；拒绝。
+- 新增独立的「组合」步骤：首启变四步，且暗示必须看组合；拒绝。
+- 未装 mise 时隐藏组合入口：与「组合是内置数据」矛盾，也浪费了唯一不依赖 mise 的路径；拒绝。
+- 带入后自动打开安装清单或自动预检：越权且与 ADR-0017/0020 的「计划先行、用户确认」冲突；拒绝。
+- 组合失败时回退到硬编码列表：会出现两套事实；拒绝。
+
+**Evidence**
+2026-12-08：`pnpm test:ui` → 84 项全绿（新增 5 项：首启组合上限与顺序、按钮文案、入口说明、失败说明、完成页带入文案）；`pnpm --filter @mise-ui/desktop build` 通过；`node tools/check-design.mjs` / `node tools/check-docs.mjs` 通过；`cargo test -p mise-core` → 110 单测 + 10 夹具全绿（核心无改动）。
+真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m3onb`，vite 1438，CDP 9335）：
+- 已装 mise：挑选步列出 3 个组合（`前端 Web（2 项）`、`Web 运行时（2 项）`、`Java 后端（3 项）`）；点「带入「前端 Web」」→ 完成页「已从「前端 Web」带入 2 项…」、清单 `0 → 2`，`invoke` 记录里没有任何 `install_item` / `plan_install` / `plan_batch` / `start_batch` / `preflight_basket`，也没有确认面板；
+- 未装 mise（清空 PATH 后直接运行同一 `mise-ui.exe`）：检测步显示 `missing` 与「先看看内置组合」，点击后挑选页报 `mise was not found on PATH`，组合区块仍可读、仍能带入 2 项且不触发安装；
+- `node tools/check-desktop.mjs --port 9335` → `desktop check ok`，10 张截图，既有首启钩子（`data-onboarding-step` / `data-onboarding-open`）未被破坏。
