@@ -1,0 +1,396 @@
+// 仅开发用的预览数据层：用示例数据驱动**与正式应用完全相同**的 React 组件。
+//
+// 边界（硬要求）：
+// - 不调用真实 mise、不读写本机文件、不写清单草稿，因此可以随时开着而不污染环境；
+// - 数据是示例，页面右下角固定标注「示例数据」，不允许当作真实状态展示；
+// - 预检规则的唯一事实源仍是 `crates/mise-core/src/preflight.rs`，这里的
+//   `classify()` 只是让示例徽标看起来合理，规则变更时以 Rust 与夹具测试为准。
+
+import type {
+  Basket,
+  BasketItem,
+  MiseInfo,
+  OutdatedTool,
+  PreflightItem,
+  PreflightKind,
+  PreflightReason,
+  PreflightReport,
+  RemoteVersion,
+  ToolInstall
+} from "../api";
+
+const MISE_BIN = "C:\\Users\\dev\\AppData\\Local\\mise\\bin\\mise.EXE";
+const DATA_DIR = "C:\\Users\\dev\\AppData\\Local\\mise";
+const CONFIG_FILE = "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml";
+const BASKET_PATH = "C:\\Users\\dev\\AppData\\Roaming\\dev.miseui.app\\basket.json";
+
+const info: MiseInfo = {
+  binaryPath: MISE_BIN,
+  version: "2026.12.4 windows-x64",
+  platform: "windows-x64",
+  installMethod: "standalone",
+  selfUpdateAvailable: true,
+  dataDir: DATA_DIR,
+  configDir: `${DATA_DIR}\\config`,
+  cacheDir: `${DATA_DIR}\\cache`,
+  shimsDir: `${DATA_DIR}\\shims`,
+  shell: "(unknown)",
+  shimsOnPath: true,
+  activated: false,
+  configFiles: [CONFIG_FILE],
+  ignoredConfigFiles: [],
+  warnings: [
+    "mise WARN  shims are not on PATH:\n  C:\\Users\\dev\\AppData\\Local\\mise\\shims\n  C:\\Windows\\System32\n  （示例数据：真实告警是完整 PATH 列表）"
+  ]
+};
+
+/** 发行版前缀解析的示例实现，与 `crates/mise-core/src/edition.rs` 同规则。 */
+function editionOf(version: string): string | null {
+  const segments = version.split("-");
+  const taken: string[] = [];
+  for (const segment of segments) {
+    const looksLikeVersion = /^\d/.test(segment) || /^[vV]\d/.test(segment) || segment === "";
+    if (looksLikeVersion) break;
+    taken.push(segment);
+  }
+  return taken.length === 0 || taken.length === segments.length ? null : taken.join("-");
+}
+
+function installed(tool: string, versions: Array<[string, boolean]>): ToolInstall {
+  return {
+    name: tool,
+    versions: versions.map(([version, active]) => ({
+      version,
+      edition: editionOf(version),
+      requestedVersion: version,
+      installPath: `${DATA_DIR}\\data\\installs\\${tool}\\${version}`,
+      source: { type: "mise.toml", path: CONFIG_FILE },
+      installed: true,
+      active
+    }))
+  };
+}
+
+const tools: ToolInstall[] = [
+  installed("bun", [["1.4.5", true]]),
+  installed("java", [
+    ["temurin-17.0.20+101", false],
+    ["temurin-25.0.4+101.0.LTS", true]
+  ]),
+  installed("maven", [["3.9.16", true]]),
+  installed("node", [["24.21.0", true]]),
+  installed("pnpm", [["12.7.0", true]]),
+  installed("python", [["cpython-3.13.0", true]]),
+  installed("rust", [["1.91.1", true]])
+];
+
+const REMOTE: Record<string, string[]> = {
+  bun: ["1.4.6", "1.4.5", "1.3.9"],
+  java: [
+    "temurin-25.0.4+101.0.LTS",
+    "temurin-21.0.5+11",
+    "liberica-25.0.4+101",
+    "liberica-21.0.5+11",
+    "corretto-25.0.4+7.1",
+    "corretto-21.0.5+11.1",
+    "graalvm-community-25.0.3",
+    "graalvm-community-21.0.2"
+  ],
+  node: ["24.30.0", "24.21.0", "22.14.0", "20.19.0"],
+  python: ["cpython-3.13.0", "cpython-3.12.7", "pypy3.10-7.3.17"],
+  rust: ["1.92.0", "1.91.1"]
+};
+
+function remoteVersions(tool: string): RemoteVersion[] {
+  return (REMOTE[tool] ?? []).map((version) => ({
+    version,
+    edition: editionOf(version),
+    createdAt: "2026-11-20T00:00:00Z"
+  }));
+}
+
+const outdatedList: OutdatedTool[] = [
+  {
+    name: "pnpm",
+    requested: "12",
+    current: "12.7.0",
+    latest: "12.27.0",
+    bump: null,
+    releaseUrl: "https://github.com/pnpm/pnpm/releases/tag/v12.27.0",
+    source: { type: "mise.toml", path: CONFIG_FILE }
+  },
+  {
+    name: "github:can1357/oh-my-pi",
+    requested: "latest",
+    current: "19.4.5",
+    latest: "19.4.7",
+    bump: null,
+    releaseUrl: "https://github.com/can1357/oh-my-pi/releases/tag/v19.4.7",
+    source: { type: "mise.toml", path: CONFIG_FILE }
+  }
+];
+
+function item(
+  tool: string,
+  version: string | null,
+  edition: string | null,
+  scope: BasketItem["scope"],
+  sources: string[]
+): BasketItem {
+  return { tool, version, edition, scope, sources };
+}
+
+// 初始清单刻意覆盖四种预检结论：复用、升级、新装、需确认。
+function initialBasket(): Basket {
+  return {
+    schemaVersion: 1,
+    items: [
+      item("bun", "1.4.6", null, "global", ["tools"]),
+      item("gradle", "8.10.2", null, "global", ["tools"]),
+      item("java", "liberica-25.0.4+101", "liberica", "installOnly", ["tools"]),
+      item("node", "24.21.0", null, "global", ["tools"])
+    ]
+  };
+}
+
+function trimmed(value: string | null): string | null {
+  const text = value?.trim() ?? "";
+  return text === "" ? null : text;
+}
+
+function normalize(basket: Basket): Basket {
+  const seen = new Set<string>();
+  const items: BasketItem[] = [];
+  for (const entry of basket.items) {
+    const tool = entry.tool.trim();
+    if (!tool) continue;
+    const next: BasketItem = {
+      tool,
+      version: trimmed(entry.version),
+      edition: trimmed(entry.edition),
+      scope: entry.scope,
+      sources: [...new Set(entry.sources.map((source) => source.trim()).filter(Boolean))].sort()
+    };
+    const key = `${next.tool}@${next.version ?? "latest"}#${next.edition ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(next);
+  }
+  items.sort(
+    (a, b) =>
+      a.tool.toLowerCase().localeCompare(b.tool.toLowerCase()) ||
+      (a.version ?? "").localeCompare(b.version ?? "") ||
+      (a.edition ?? "").localeCompare(b.edition ?? "")
+  );
+  return { schemaVersion: 1, items };
+}
+
+function versionPart(version: string): string {
+  const segments = version.split("-");
+  const index = segments.findIndex((segment) => /^\d/.test(segment) || /^[vV]\d/.test(segment));
+  return index < 0 ? "" : segments.slice(index).join("-");
+}
+
+function coreNumbers(version: string): number[] | null {
+  const match = /^\d+(?:\.\d+)*/.exec(versionPart(version));
+  if (!match) return null;
+  const numbers = match[0].split(".").map(Number);
+  while (numbers.length > 0 && numbers[numbers.length - 1] === 0) numbers.pop();
+  return numbers.length > 0 ? numbers : null;
+}
+
+function compareCore(a: string, b: string): number | null {
+  const left = coreNumbers(a);
+  const right = coreNumbers(b);
+  if (!left || !right) return null;
+  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function sameEdition(a: string | null, b: string | null): boolean {
+  const left = trimmed(a)?.toLowerCase() ?? null;
+  const right = trimmed(b)?.toLowerCase() ?? null;
+  return left === right;
+}
+
+function specFor(entry: BasketItem): string {
+  const version = trimmed(entry.version) ?? "latest";
+  const edition = trimmed(entry.edition);
+  return edition && !version.toLowerCase().startsWith(`${edition.toLowerCase()}-`)
+    ? `${entry.tool}@${edition}-${version}`
+    : `${entry.tool}@${version}`;
+}
+
+function commandFor(entry: BasketItem): string {
+  return entry.scope === "global" ? `mise use --global ${specFor(entry)}` : `mise install ${specFor(entry)}`;
+}
+
+/** 计划结构与 `crates/mise-core/src/install.rs` 对齐，便于界面按真实字段渲染。 */
+function planFor(entry: BasketItem) {
+  const [planItem] = classify({ schemaVersion: 1, items: [entry] }, tools).items;
+  const spec = specFor(entry);
+  const writesConfig = entry.scope === "global";
+  return {
+    tool: entry.tool,
+    version: planItem.version,
+    edition: planItem.edition,
+    scope: entry.scope,
+    spec,
+    args: writesConfig ? ["use", "--global", spec] : ["install", spec],
+    display: commandFor(entry),
+    writesConfig,
+    targetConfig: writesConfig ? CONFIG_FILE : null,
+    preflight: planItem,
+    requiresConfirmation: planItem.kind === "verify"
+  };
+}
+
+/** 示例分类：规则以 `crates/mise-core/src/preflight.rs` 为准，这里只为让示例徽标合理。 */
+function classify(basket: Basket, snapshot: ToolInstall[]): PreflightReport {
+  const items: PreflightItem[] = basket.items.map((entry) => {
+    const tool = entry.tool.trim();
+    const version = trimmed(entry.version);
+    const edition = trimmed(entry.edition);
+    const all = snapshot
+      .filter((candidate) => candidate.name.toLowerCase() === tool.toLowerCase())
+      .flatMap((candidate) => candidate.versions);
+    const downloaded = all.filter((candidate) => Boolean(candidate.installPath?.trim()));
+    const installedVersions = downloaded.map((candidate) => candidate.version);
+
+    let kind: PreflightKind = "new";
+    let reason: PreflightReason = "toolNotInstalled";
+    let relatedVersion: string | null = null;
+
+    if (!version) {
+      kind = downloaded.length > 0 ? "verify" : "new";
+      reason = downloaded.length > 0 ? "versionUnspecified" : "toolNotInstalled";
+      relatedVersion = downloaded[0]?.version ?? null;
+    } else {
+      const exact = all.find(
+        (candidate) => candidate.version === version && sameEdition(candidate.edition, edition)
+      );
+      if (exact?.installPath?.trim()) {
+        kind = "reuse";
+        reason = "alreadyInstalled";
+        relatedVersion = exact.version;
+      } else if (exact) {
+        kind = "new";
+        reason = "presentButNotDownloaded";
+        relatedVersion = exact.version;
+      } else if (downloaded.length === 0) {
+        kind = "new";
+        reason = "toolNotInstalled";
+      } else {
+        const core = coreNumbers(version);
+        const conflict = core
+          ? downloaded.find(
+              (candidate) =>
+                compareCore(candidate.version, version) === 0 &&
+                !sameEdition(candidate.edition, edition)
+            )
+          : undefined;
+        if (conflict) {
+          kind = "verify";
+          reason = edition ? "editionDiffers" : "editionUnknown";
+          relatedVersion = conflict.version;
+        } else {
+          const newest = downloaded[0];
+          const order = newest ? compareCore(version, newest.version) : null;
+          kind = order !== null && order < 0 ? "verify" : "upgrade";
+          reason = kind === "verify" ? "versionRegression" : "otherVersionInstalled";
+          relatedVersion = newest?.version ?? null;
+        }
+      }
+    }
+
+    return {
+      tool,
+      version,
+      edition,
+      scope: entry.scope,
+      kind,
+      reason,
+      installedVersions,
+      relatedVersion,
+      command: commandFor(entry)
+    };
+  });
+
+  const count = (target: PreflightKind) => items.filter((entry) => entry.kind === target).length;
+  return {
+    items,
+    summary: {
+      total: items.length,
+      reuse: count("reuse"),
+      new: count("new"),
+      upgrade: count("upgrade"),
+      verify: count("verify"),
+      configWrites: items.filter((entry) => entry.scope === "global").length
+    }
+  };
+}
+
+let basket = initialBasket();
+
+function delay<T>(value: T, ms = 60): Promise<T> {
+  return new Promise((resolve) => window.setTimeout(() => resolve(value), ms));
+}
+
+/** 与 Tauri 的 `invoke` 同签名；命令名与 Rust 命令层一一对应。 */
+async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  switch (command) {
+    case "detect_mise":
+      return delay(info, 120);
+    case "list_tools":
+      return delay(tools, 120);
+    case "list_remote_versions": {
+      const tool = typeof args.tool === "string" ? args.tool : "";
+      // 没有示例数据的工具按真实失败路径返回，便于在预览里看到「重试」与原因。
+      if (!(tool in REMOTE)) {
+        throw `ERROR ${tool} not found in mise tool registry`;
+      }
+      return delay(remoteVersions(tool), 260);
+    }
+    case "check_outdated":
+      return delay(outdatedList, 900);
+    case "load_basket":
+      return delay({ path: BASKET_PATH, basket });
+    case "save_basket":
+      basket = normalize(args.basket as Basket);
+      return delay({ path: BASKET_PATH, basket });
+    case "preflight_basket":
+      return delay(classify(args.basket as Basket, args.tools as ToolInstall[]), 200);
+    case "plan_install":
+      return delay(planFor(args.item as BasketItem), 60);
+    case "install_item": {
+      // 预览里只演示界面状态，不执行任何命令（页面已标注「示例数据」）。
+      const entry = args.item as BasketItem;
+      return delay(
+        {
+          plan: planFor(entry),
+          outcome: {
+            status: "succeeded",
+            exitCode: 0,
+            stdout: `${commandFor(entry)} — preview: 这是模拟输出，没有下载或写入任何东西`,
+            stderr: "",
+            durationMs: 1_400
+          }
+        },
+        1_200
+      );
+    }
+    default:
+      // 明确失败：预览没有实现的能力不会被静默当成成功。
+      throw `preview mock: 未实现的命令 ${command}`;
+  }
+}
+
+const globalWindow = window as unknown as { __TAURI_INTERNALS__?: unknown };
+globalWindow.__TAURI_INTERNALS__ = {
+  invoke,
+  transformCallback: () => 0,
+  convertFileSrc: (path: string) => path
+};

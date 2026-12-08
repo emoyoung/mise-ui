@@ -19,6 +19,7 @@
     "check:desktop": "node tools/check-desktop.mjs",
     "check:design": "node tools/check-design.mjs",
     "check": "node tools/check-docs.mjs && node tools/check-design.mjs && node tools/check-prototype.mjs && pnpm build",
-    "test:ui": "node --experimental-strip-types --test apps/desktop/src/viewModel.test.ts"
+    "test:ui": "node --experimental-strip-types --test apps/desktop/src/viewModel.test.ts",
+    "preview:ui": "pnpm --filter @mise-ui/desktop exec vite --port 1421 --strictPort"
   }
 }
