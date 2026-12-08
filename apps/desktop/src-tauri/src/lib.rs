@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 #[tauri::command]
 fn detect_mise() -> Result<mise_core::MiseInfo, String> {
@@ -131,9 +131,80 @@ fn install_item(
     mise_core::install_item(item, confirmed).map_err(|error| error.to_string())
 }
 
+/// 批量预检 + 逐项计划（只读）：界面在确认前展示项数、需确认数、写配置次数。
+#[tauri::command]
+fn plan_batch(items: Vec<mise_core::BasketItem>) -> Result<mise_core::BatchPlan, String> {
+    mise_core::plan_batch(items).map_err(|error| error.to_string())
+}
+
+/// 当前批次的状态：同一时间只允许一个批次，避免两个 mise 进程抢同一份配置。
+#[derive(Default)]
+struct BatchRunner(std::sync::Mutex<Option<mise_core::Runner>>);
+
+/// 启动批量安装。命令立刻返回，进度通过 `install://batch` 事件推送。
+///
+/// 事件由后台线程发出（`started` / `line` / `finished` / `done` / `failed`）；
+/// 取消走 `cancel_batch`，核心层会终止整棵进程树（ADR-0019）。
+#[tauri::command]
+fn start_batch(
+    app: AppHandle,
+    batch: State<'_, BatchRunner>,
+    items: Vec<mise_core::BasketItem>,
+    confirmed: bool,
+) -> Result<(), String> {
+    let runner = {
+        let mut slot = batch
+            .0
+            .lock()
+            .map_err(|_| "batch state poisoned".to_string())?;
+        if slot.is_some() {
+            return Err("已有一个安装批次正在执行".to_string());
+        }
+        let runner = mise_core::Runner::new();
+        *slot = Some(runner.clone());
+        runner
+    };
+
+    std::thread::spawn(move || {
+        let emit_app = app.clone();
+        let mut emit = move |event: mise_core::BatchEvent| {
+            let _ = emit_app.emit("install://batch", event);
+        };
+
+        if let Err(error) = mise_core::install_batch(items, confirmed, &runner, &mut emit) {
+            emit(mise_core::BatchEvent::Failed {
+                message: error.to_string(),
+            });
+        }
+
+        if let Ok(mut slot) = app.state::<BatchRunner>().0.lock() {
+            *slot = None;
+        }
+    });
+
+    Ok(())
+}
+
+/// 取消当前批次：置位信号并终止进程树；没有批次时返回 false。
+#[tauri::command]
+fn cancel_batch(batch: State<'_, BatchRunner>) -> Result<bool, String> {
+    let slot = batch
+        .0
+        .lock()
+        .map_err(|_| "batch state poisoned".to_string())?;
+    match slot.as_ref() {
+        Some(runner) => {
+            runner.cancel();
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(BatchRunner::default())
         .invoke_handler(tauri::generate_handler![
             detect_mise,
             list_tools,
@@ -143,7 +214,10 @@ pub fn run() {
             save_basket,
             preflight_basket,
             plan_install,
-            install_item
+            install_item,
+            plan_batch,
+            start_batch,
+            cancel_batch
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");
