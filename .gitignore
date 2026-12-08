@@ -13,3 +13,5 @@ apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/target/
 docs/design/app-*.png
 .idea/
+# UI 预览的静态构建产物（验收用，不入库）
+apps/desktop/dist-preview/

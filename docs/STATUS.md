@@ -657,6 +657,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08（与 main 对账）** — `main` 上的 #10（M2-06 首启）与 #11（文档）与本分支是**同一功能的另一份实现**：本分支已包含 `mark_onboarding_done` / `load_ui_state` / `OnboardingOverlay` / `onboardingDone` 全部要点，且在其上加了 LifecycleGuide、组合带入与焦点陷阱。合并 `origin/main` 时 11 处冲突按「本分支是超集」处理：代码文件取本分支；文档取本分支后补本条记录。合并后 tsc / 158 单测 / 106 前端用例全绿。
 - **2026-12-08（第二波收口）** — 六条分支合并完成：M3-03/04/05、M4-02/03/04/05、M5-02（双平台 CI）、M5-03（自签名链路）、M5-04（NSIS 安装包 + 英文文档）。最终集成态 158 单测 + 105 前端用例 + 真机 11 图全绿。**仍未做**：M5-04 的已知问题与发布说明、M5-03 的时间戳与更新验签/回滚（需先有一次真实发布）、M5-05 发布本身；M4-02/03 的执行路径只验证了拒绝与降级分支，没有真跑安装或更新（按约束）。
 - **2026-12-08（并行第二波）** — 交付 M3-03/04、M4-04、M4-05、壳硬化与打包配置：组合详情支持逐项取消、批量加入只写一次草稿、来源转人话；shell 诊断给出四态与证据且不碰 profile；操作历史落 SQLite（`rusqlite bundled`，新增 C 编译前置，见 CONTRIBUTING）；CSP 收紧并在 `tauri build --no-bundle` 产物上做过正控探针（内联 script/style 被拦、`style` 属性仍可用、IPC custom protocol 未回退）；顺带修掉 `.app` grid 行高导致「滚的是窗口而非内容区」的真实缺陷；`bundle.active=true` + NSIS 按用户安装 + 英文文档。合并态新增：core 145 单测、UI 88 用例（含并行流各自新增）。
 - **2026-12-08** — 并行开发落地并集成收口：三条工作树同时推进（`feat/m3-presets` 做 M3-01/M3-02、`feat/m4-lifecycle` 做 M4-01、`feat/m5-project-scan` 做 M5-01），每棵树独立端口与 identifier（1431/9325、1432/9326、1433/9327），只读验证并行、写入验证未触发。集成在本地 `integration/m3-m4-m5` 上按 m3 → m4 → m5 顺序合并，9 处冲突全是注册点与末尾追加块，无逻辑冲突。合并态：110 单测 + 10 夹具、75 前端用例、真机 10 图全绿。顺手修掉两处结构性成本：`preview/mock.ts` 的命令分发由 `switch` 改为按名注册的映射（三次合并都撞同一处），顶栏与侧栏的阶段文案收敛为 `APP_PHASE` 常量（M2 完成后两处都还写着 M2）。文档补齐 ADR-0022 / 0023 / 0024 / 0025 与 PRODUCT、ROADMAP、CHANGELOG。
