@@ -193,15 +193,6 @@ export default function App() {
     };
   }, [basket, state]);
 
-  useEffect(() => {
-    if (!basketOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setBasketOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [basketOpen]);
-
   /** 生成计划（只读）：把命令、范围与目标配置文件先摆给用户看。 */
   const startInstall = useCallback(async (item: BasketItem) => {
     const key = basketKey(item);

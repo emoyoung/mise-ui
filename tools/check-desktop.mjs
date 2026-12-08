@@ -46,7 +46,11 @@ async function findTarget() {
     try {
       const response = await fetch(`http://127.0.0.1:${PORT}/json/list`);
       const targets = await response.json();
-      const page = targets.find((target) => target.type === "page" && target.url.includes("127.0.0.1"));
+      // dev（devUrl）页面在 127.0.0.1；打包后的 frontendDist 走 Tauri 自定义协议，
+      // 生产资源上的 CSP 只能在这一种形态下验证（dev 不注入 CSP），所以两种都接受。
+      const page = targets.find(
+        (target) => target.type === "page" && /127\.0\.0\.1|tauri\.localhost|tauri:\/\//.test(target.url)
+      );
       if (page?.webSocketDebuggerUrl) return page;
     } catch {
       // 端口尚未就绪
@@ -205,12 +209,16 @@ async function main() {
       "首启引导没有可用的跳过/关闭按钮"
     );
     await waitFor("!document.querySelector('[data-onboarding]')", "首启引导关闭", 10_000);
-    check(
-      await evaluate(`
+    // 落盘是 fire-and-forget（不阻塞关闭），只读一次容易读到「还没写完」。
+    // 断言放宽的是时机，不是语义：仍然要求最终必须为 true。
+    let persisted = false;
+    for (let attempt = 0; attempt < 20 && !persisted; attempt += 1) {
+      persisted = await evaluate(`
         window.__TAURI_INTERNALS__.invoke('load_ui_state').then((draft) => draft.state.onboardingDone === true)
-      `),
-      "关闭引导后没有记录 onboardingDone"
-    );
+      `);
+      if (!persisted) await sleep(250);
+    }
+    check(persisted, "关闭引导后没有记录 onboardingDone");
     check(
       await evaluate("!!document.querySelector('[data-onboarding-open]')"),
       "缺少「重新查看引导」入口，误关后无法再次进入"
