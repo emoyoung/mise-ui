@@ -1,0 +1,100 @@
+{
+  "bun": [
+    {
+      "version": "1.4.5",
+      "requested_version": "1.4.5",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\bun\\1.4.5",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "github:can1357/oh-my-pi": [
+    {
+      "version": "19.4.5",
+      "requested_version": "latest",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\github-can1357-oh-my-pi\\19.4.5",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "java": [
+    {
+      "version": "temurin-17.0.20+101",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\java\\temurin-17.0.20+101",
+      "installed": true,
+      "active": false
+    },
+    {
+      "version": "temurin-25.0.4+101.0.LTS",
+      "requested_version": "temurin-25.0.4+101.0.LTS",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\java\\temurin-25.0.4+101.0.LTS",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "maven": [
+    {
+      "version": "3.9.16",
+      "requested_version": "3.9.16",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\maven\\3.9.16",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "node": [
+    {
+      "version": "24.21.0",
+      "requested_version": "24.21.0",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\node\\24.21.0",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "pnpm": [
+    {
+      "version": "12.7.0",
+      "requested_version": "12",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\pnpm\\12.7.0",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "rust": [
+    {
+      "version": "stable",
+      "requested_version": "stable",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\rust\\stable",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "symlinked_to": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\rust\\stable",
+      "installed": true,
+      "active": true
+    }
+  ]
+}

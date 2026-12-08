@@ -1,0 +1,26 @@
+{
+  "github:can1357/oh-my-pi": {
+    "name": "github:can1357/oh-my-pi",
+    "requested": "latest",
+    "current": "19.4.5",
+    "bump": null,
+    "latest": "19.4.7",
+    "release_url": "https://github.com/can1357/oh-my-pi/releases/tag/v19.4.7",
+    "source": {
+      "type": "mise.toml",
+      "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+    }
+  },
+  "pnpm": {
+    "name": "pnpm",
+    "requested": "12",
+    "current": "12.7.0",
+    "bump": null,
+    "latest": "12.27.0",
+    "release_url": "https://github.com/pnpm/pnpm/releases/tag/v12.27.0",
+    "source": {
+      "type": "mise.toml",
+      "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+[
+  {
+    "short": "1password",
+    "backends": [
+      "vfox:jdx/vfox-1password",
+      "aqua:1password/cli"
+    ],
+    "bins": [
+      "op"
+    ],
+    "description": "Password manager developed by AgileBits Inc",
+    "aliases": [
+      "1password-cli",
+      "op"
+    ]
+  },
+  {
+    "short": "1password-cli",
+    "backends": [
+      "vfox:jdx/vfox-1password",
+      "aqua:1password/cli"
+    ],
+    "bins": [
+      "op"
+    ],
+    "description": "Password manager developed by AgileBits Inc",
+    "aliases": [
+      "1password-cli",
+      "op"
+    ]
+  },
+  {
+    "short": "7z",
+    "backends": [
+      "aqua:ip7z/7zip",
+      "github:ip7z/7zip"
+    ],
+    "bins": [
+      "7za",
+      "7zz",
+      "7zzs"
+    ],
+    "description": "7-Zip is a file archiver with a high compression ratio",
+    "aliases": [
+      "7z"
+    ]
+  }
+]

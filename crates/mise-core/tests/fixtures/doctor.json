@@ -1,0 +1,81 @@
+{
+  "activated": false,
+  "aqua": {
+    "baked_in_registry_repository": "aquaproj/aqua-registry",
+    "baked_in_registry_tag": "025add88fce561eec8a70debb7268e4f2c59e819",
+    "baked_in_registry_tools": 2402
+  },
+  "build_info": {
+    "target": "x86_64-pc-windows-msvc",
+    "features": "rustls-native-roots, self_update",
+    "built": "Sun, 6 Dec 2026 09:38:26 +0000",
+    "rust_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "profile": "release"
+  },
+  "config_files": [
+    "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+  ],
+  "dirs": {
+    "cache": "C:\\Users\\dev\\AppData\\Local\\mise\\cache",
+    "config": "C:\\Users\\dev\\AppData\\Local\\mise\\config",
+    "data": "C:\\Users\\dev\\AppData\\Local\\mise\\data",
+    "shims": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\shims",
+    "system_shims": "/usr/local/share/mise\\shims",
+    "state": "C:\\Users\\dev\\.local\\state\\mise"
+  },
+  "env_files": [],
+  "env_vars": {
+    "MISE_CACHE_DIR": "C:\\Users\\dev\\AppData\\Local\\mise\\cache",
+    "MISE_CONFIG_DIR": "C:\\Users\\dev\\AppData\\Local\\mise\\config",
+    "MISE_DATA_DIR": "C:\\Users\\dev\\AppData\\Local\\mise\\data"
+  },
+  "ignored_config_files": [],
+  "plugins": {},
+  "self_update_available": true,
+  "settings": {},
+  "shell": {
+    "name": "(unknown)"
+  },
+  "shims_on_path": true,
+  "toolset": {
+    "bun": [
+      {
+        "version": "1.4.5"
+      }
+    ],
+    "github:can1357/oh-my-pi": [
+      {
+        "version": "19.4.5"
+      }
+    ],
+    "java": [
+      {
+        "version": "temurin-25.0.4+101.0.LTS"
+      }
+    ],
+    "maven": [
+      {
+        "version": "3.9.16"
+      }
+    ],
+    "node": [
+      {
+        "version": "24.21.0"
+      }
+    ],
+    "pnpm": [
+      {
+        "version": "12.7.0"
+      }
+    ],
+    "rust": [
+      {
+        "version": "stable"
+      }
+    ]
+  },
+  "version": "2026.12.4 windows-x64 (2026-12-06)",
+  "warnings": [
+    "mise shims are shadowed by executables earlier in PATH:\n  corepack: C:\\Users\\dev\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\corepack.cmd\n  install_tools: C:\\Users\\dev\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\install_tools.bat\n  klist: C:\\WINDOWS\\system32\\klist.exe\n  node: C:\\Users\\dev\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\node.exe\n  nodevars: C:\\Users\\dev\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\nodevars.bat\n  npm: C:\\Users\\dev\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\npm.cmd\n  npx: C:\\Users\\dev\\.workbuddy\\binaries\\node\\versions\\22.23.4-6\\npx.cmd\nMove C:\\Users\\dev\\AppData\\Local\\mise\\data\\shims earlier in PATH to use the mise-managed versions."
+  ]
+}
