@@ -14,6 +14,7 @@ mod raw;
 
 pub mod basket;
 pub mod edition;
+pub mod preflight;
 
 use std::fmt;
 
@@ -23,6 +24,9 @@ pub use basket::{Basket, BasketItem, Scope};
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
+};
+pub use preflight::{
+    PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
 };
 
 /// 解析契约的公开入口，供夹具测试与调试工具复用。
