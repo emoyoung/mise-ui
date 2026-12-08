@@ -11,7 +11,7 @@
 3. [docs/DECISIONS.md](docs/DECISIONS.md) — 已接受的决策，不要静默推翻
 4. [docs/PRODUCT.md](docs/PRODUCT.md) — 产品行为与术语
 5. 涉及技术边界时读 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-6. 涉及 UI 时读 [docs/design/README.md](docs/design/README.md)
+6. 涉及 UI 时读 [docs/design/README.md](docs/design/README.md)，再读 [docs/design/DESIGN-SYSTEM.md](docs/design/DESIGN-SYSTEM.md)（设计规则，强制）
 
 如果文档与代码冲突：**以代码和最新决策为准，但要在同一次改动中修正文档**，不要留下两套事实。
 
@@ -30,6 +30,7 @@
 | 用户可见行为或文案 | `CHANGELOG.md`、`docs/PRODUCT.md`（若语义变化） |
 | 架构、技术栈、数据流 | `docs/ARCHITECTURE.md`，新增 `docs/DECISIONS.md` 条目 |
 | UI/流程/页面 | `docs/design/README.md`；必要时重生成截图 |
+| 视觉样式（颜色/字号/间距/组件） | `docs/design/DESIGN-SYSTEM.md`、`docs/design/styleguide.html`、`CHANGELOG.md` |
 | 发布、签名、更新渠道 | `docs/RELEASING.md` |
 | 新增依赖、构建命令、开发环境 | `CONTRIBUTING.md`、`README.md` |
 | 路线/优先级变化 | `docs/ROADMAP.md`、`docs/STATUS.md` |
@@ -74,7 +75,10 @@ Handoff:
 - 不使用字符串拼接 shell 命令；Rust 侧使用参数数组。
 - 不在仓库提交 token、证书、签名私钥、真实用户路径。
 - 不引入遥测；如需网络请求，必须在文档中说明目标与开关。
-- UI 改动必须实际打开原型验证；不能只改 CSS 就宣称完成。
+- UI 改动必须实际打开界面验证；不能只改 CSS 就宣称完成。
+- 视觉一律遵守 [docs/design/DESIGN-SYSTEM.md](docs/design/DESIGN-SYSTEM.md)：颜色只在 `apps/desktop/src/ui/tokens.css` 定义，其他样式只用 `var(--token)`；字号不得小于 12px；不得新增单页样式绕过组件层。
+- 新界面先复用 `ui/components.css` 的组件类与 `docs/design/styleguide.html` 的标记；缺语义时先补令牌与组件，再写页面。
+- `node tools/check-design.mjs` 必须通过（已进入 CI 与 `pnpm check`）；它拦截颜色字面量、小于 12px 的字号、`!important` 与样式指南不同步。
 - 提交信息遵循 Conventional Commits；PR 必须勾选文档清单。
 - 外部贡献至少一名维护者 review；维护者自己的改动也必须过 CI。
 
@@ -89,9 +93,12 @@ Handoff:
 
 ```text
 docs/                  产品、架构、状态、流程
-docs/design/           可交互原型与设计说明
-docs/design/src/       原型源码（HTML/CSS/JS）
-docs/design/build.mjs  原型构建脚本
+docs/design/           设计系统与原型
+  DESIGN-SYSTEM.md     设计规则（强制）
+  styleguide.html      组件与令牌的可视参考（由产品 CSS 生成）
+  src/                 原型源码（HTML/CSS/JS）
+  build.mjs            原型与样式指南构建脚本
+apps/desktop/src/ui/   设计令牌与组件层（视觉唯一事实源）
 tools/                 仓库级校验脚本
 .github/               Issue/PR 模板与 CI
 ```

@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M2 — 安装清单与单工具安装（M2-01 已完成；M2-02 进行中：命令层已通，界面未开工）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 25%（清单闭环完成，M2-02 待定发行版规则）
+Current milestone: M2 — 安装清单与单工具安装（M2-01 已完成；M2-02 命令层已通、界面未开工；设计系统 D-01~D-03 已完成）
+Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 约 30%（清单闭环 + 发行版模型完成，工具详情界面待接入）
 
 ## Current state
 
@@ -18,7 +18,11 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 25%（�
 - 清单核心（M2-01）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
 - 清单命令层与界面（M2-01 阶段 B）：`load_basket` / `save_basket` 走应用数据目录草稿；工具页每行可「加入清单」（7 列）；顶栏「安装清单」抽屉可逐项切换范围、移除，并显示草稿路径；草稿跨重启恢复（ADR-0014）。
 - 草稿损坏时顶栏提示「需处理」，抽屉说明原因与文件位置并停用写入，工具页「加入清单」全部禁用，原文件不被修改。
-- 清单命令层已就绪；M2-02 的命令层 `list_remote_versions`（`mise ls-remote --json <tool>`，按需、只读）已暴露给前端，**界面尚未接入**。
+- 清单命令层已就绪；M2-02 的命令层 `list_remote_versions`（按需、只读）已暴露，发行版由版本前缀解析并随 `RemoteVersion.edition` 回传（ADR-0016）；前端已有分组、下拉判定与摘要文案的纯逻辑（19 项测试），**工具详情界面尚未接入**。
+- 设计系统（D-01~D-03）：`apps/desktop/src/ui/` 三层样式（tokens / base / components）落地，颜色、字阶、间距、圆角、阴影全部令牌化，明暗两套；界面跟随系统主题。
+- 样式指南 `docs/design/styleguide.html` 由产品 CSS 构建生成（`node docs/design/build.mjs`），展示令牌、字阶、间距与全部组件，可直接复制标记。
+- 规范文档 `docs/design/DESIGN-SYSTEM.md`（规则）与 ADR-0015（取舍）；`tools/check-design.mjs` 进入 `pnpm check` 与 CI。
+- 界面可读性：正文字号由 9–11px 提升到 13/14px，12px 为下限；表格、卡片、按钮、徽章、抽屉按统一组件重做。
 - 应用图标已生成（`>_` 占位标记），`cargo check` 与 `cargo build` 通过。
 - GitHub CI 四作业全绿：rust core、web build（含 `pnpm test:ui`）、docs/prototype、desktop shell（windows）。
 - 原型 `docs/design/prototype.html` 仍可独立打开，走通首启/清单/预设全流程；**M0 已签收，页面结构冻结**。
@@ -34,6 +38,8 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；M2 约 25%（�
 - CI 中的 GitHub Actions 仍有 Node 20 弃用告警（仅告警，不影响通过）；需要时统一升级 action 版本。
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
 - 项目页仍为原型，不解析真实项目。
+- 原型 `docs/design/prototype.html` 的视觉停留在 M0 版本（配色与字号），只作为流程证据；不随设计系统回写。
+- 明暗两套主题只在 Chromium（内联同一批 CSS）下核对过，尚未在 Tauri/WebView2 真机复验。
 
 ## M0 签收记录
 
@@ -61,12 +67,37 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 ## Next actions
 
 1. **定版发行版规则（阻塞 M2-02 界面）**：`ls-remote` 只给 `version` + `created_at`，发行版藏在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`）。需决定前缀解析规则与「判重键是否含 edition」，见 Open decisions。
-2. **M2-02 界面**：工具详情里的版本列表与发行版选择，并把选择写进清单项。
+2. **M2-02 界面（同时是 D-04 首个落地）**：工具详情里的版本列表与发行版选择，并把选择写进清单项；新面板先按 `DESIGN-SYSTEM.md` 补「可选项列表 / 单选 / 加载态」组件，再写页面。
 3. **开 PR 评审阶段 B**：`feat/m2-basket-ui` 已推送（5 commits，fast-forward 自 `7d13e78`），待在网页开 PR 并确认 CI 四作业在 PR 上通过。
 4. **阶段 D（M2-03/M2-04）**：预检分类与单个工具安装（安装前展示范围与目标配置路径）。
 5. **阶段 E（M2-05）**：流式日志与取消；CSP 收紧（`tauri.conf.json` 当前为 `null`）在引入外部资源前完成。
 
 ## Verification
+
+2026-12-08 设计系统（D-01 ~ D-03）验证：
+
+```text
+node docs/design/build.mjs
+→ prototype.html 137.8 KB（结构未变）；styleguide.html 48.9 KB（内联产品 CSS）
+
+node tools/check-design.mjs
+→ design check ok（主题成对令牌 36 个；颜色字面量 0；字号下限 12px；!important 0）
+
+负向测试：向 components.css 注入 `font-size: 10px` 与 `color: #ff0000`
+→ design check failed，命中 3 条（颜色字面量 / 10px 字号 / 样式指南不同步）；还原后重新 ok
+
+pnpm check
+→ docs check ok（15 markdown files）；design check ok；prototype check ok（137.8 KB）
+→ tsc --noEmit + vite build 通过；CSS 21.93 kB（gzip 4.54 kB），JS 248.10 kB（gzip 76.81 kB）
+
+pnpm test:ui
+→ node:test 15 passed
+
+界面核对：本机无头 Chromium，1280 宽，内联与应用完全相同的 CSS（`.mise-ui/preview.html`，不入库）
+→ 深色概览 / 深色工具表 / 浅色概览 / 清单抽屉 / 空状态与错误态 五种状态截图逐项核对：
+  无 12px 以下文字、无元素重叠或溢出，路径按分隔符换行，抽屉分段控件与页脚按钮对齐
+→ 未在 Tauri/WebView2 真机复验（见 Known gaps）
+```
 
 2026-12-08 阶段 C 起步（M2-02 命令层）验证：
 
@@ -202,7 +233,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
 - 清单项的版本/发行版只能来自工具页已安装版本；`ls-remote` 选择与发行版列表属于 M2-02。
-- **发行版没有独立字段**：`mise ls-remote --json` 只返回 `version` + `created_at`，发行版编码在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`、`temurin-21.0.1`）；`registry` 中也没有 `jdk` 这类别名（实测报 `jdk not found in mise tool registry`）。因此「发行版」只能由前缀解析得出，规则未定前不能写死。
+- **发行版没有独立字段**：`mise ls-remote --json` 只返回 `version` + `created_at`，发行版编码在版本前缀（`pypy2.7-7.3.4`、`cpython-3.12.0`、`temurin-21.0.1`）；`registry` 中也没有 `jdk` 这类别名（实测报 `jdk not found in mise tool registry`）。规则已由 ADR-0016 定为前缀解析（不维护白名单），并锁定测试；**工具详情界面仍待接入**。
 - `list_remote_versions` 无缓存、无超时、无取消：每次点击都重新请求远端，大工具（如 `python`）返回上千条，需要 M2-02 界面侧的截断与 M2-05 的超时/取消。
 - 抽屉的全局范围说明展示 `doctor.dirs.config` 目录，未展示具体配置文件名；安装前的目标文件与当前值展示属于 M2-04。
 - 清单没有「清空全部」与撤销；损坏态只能手工修复文件后「重新读取」。
@@ -214,6 +245,9 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - 本机调试注意：仅用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动会出现 WebView2 创建失败（0x80004005）或渲染进程不启动；改用 `--config` 传 `additionalBrowserArgs`，必要时临时加 `--no-sandbox --disable-gpu`。这些参数不得提交。
 - 无键盘焦点陷阱/完整 aria/屏幕阅读器验证；窄窗口未适配（body 最小 960px）。
 - `tauri.conf.json` CSP 为 null；图标为占位资产。
+- 设计系统的视觉核对用无头 Chromium 完成，未在 WebView2 真机复验；字号/字体的最终观感需要一次真机确认（`pnpm tauri dev`）。
+- 原型（M0）视觉已过期：与新产品界面不再一致。刻意保留为流程证据；若要统一需重生成 16 张截图。
+- 组件级前端测试仍缺失；设计校验只覆盖 CSS 层（令牌、字号、字面量），不覆盖渲染结果。
 - `main` 已开启分支保护（2026-12-08）：必须 PR 且 4 项检查通过，禁止强推与删除；`enforce_admins` 已开启，维护者同样走 PR。
 - 未确定 Windows 安装包格式与签名预算；自动更新只有文档。
 
@@ -225,10 +259,9 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | 代码签名证书 | 公开 beta 前购买；先评估 Azure Trusted Signing 等按月方案 | 维护者/预算 |
 | 图标资产来源 | 当前为 `>_` 占位；Beta 前替换品牌资产 | 产品/设计 |
 | 组件级前端测试 | 需要 DOM 时再评估 Vitest + Testing Library | 架构 |
-| 发行版（edition）如何确定 | 由版本前缀解析（`pypy2.7-` → `pypy2.7`，`cpython-` → `cpython`，无前缀视为默认发行版），并把 edition 纳入判重键；不做白名单硬编码 | 架构/产品 |
 | 英文文档时机 | MVP 前补 README/CONTRIBUTING 摘要 | 维护者 |
 
-已关闭：产品/仓库名（沿用 `mise-ui`）、仓库可见性（公开）、清单草稿持久化（本地 JSON，ADR-0012）、项目页复制命令（ADR-0013）。
+已关闭：产品/仓库名（沿用 `mise-ui`）、仓库可见性（公开）、清单草稿持久化（本地 JSON，ADR-0012）、项目页复制命令（ADR-0013）、发行版如何确定（前缀解析 + 按数据决定下拉，ADR-0016）。
 
 ## Task snapshot
 
@@ -240,6 +273,10 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 | M0-04 | 开源流程文档 | Done |
 | M0-05 | 截图与评审 | Done（2026-12-08 产品负责人确认） |
 | M0-06 | M0 签收 | Done（2026-12-08，见上文签收记录） |
+| D-01 | 设计令牌与组件层 | Done（2026-12-08） |
+| D-02 | 样式指南与规范文档 | Done（2026-12-08） |
+| D-03 | 设计校验进入 CI | Done（2026-12-08） |
+| D-04 | 新界面沿用（随任务进行） | In progress（下一个新界面：M2-02 版本选择面板） |
 | M1-01 | Tauri/React 脚手架 | Done（Windows CI 通过，2026-12-08） |
 | M1-02 | mise 定位与能力探测 | Done |
 | M1-03 | JSON 契约与夹具 | Done |
@@ -274,6 +311,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — 设计系统落地（D-01~D-03）：新增 `apps/desktop/src/ui/`（tokens/base/components）替换原 280 行单文件样式；正文 9–11px 提升到 13/14px、12px 为下限；颜色改为 OKLCH 语义令牌并支持明暗双主题（跟随系统）；新增 `docs/design/DESIGN-SYSTEM.md`、`styleguide.html`（由产品 CSS 构建）与 `tools/check-design.mjs`（进 CI 与 `pnpm check`）；写 ADR-0015；原型视觉冻结、不回写。
 - **2026-12-08** — M2-02 命令层：暴露 `list_remote_versions`（按需、只读、失败原样回传）；实测 `ls-remote --json` 只有 `version`/`created_at`，发行版编码在前缀且 `jdk` 不在 registry，故界面开工前需先定前缀解析规则与判重键（已入 Open decisions）；`cargo fmt --check` 与 `cargo check` 通过。
 - **2026-12-08** — 修正分支布局：阶段 B 的 4 个提交此前落在本地 `main` 上（`main` 已开分支保护，无法直接推送）；已 cherry-pick 至 `feat/m2-basket-ui`（基底 `7d13e78`，与 `origin/main` 同树），内容与旧 `main` HEAD 零差异，分支相对远端为 4 ahead / 0 behind（推送为 fast-forward、无需强推）；本地 `main` 已 `reset --hard origin/main`，恢复干净同步。此前 Handoff 的“已在本地提交，尚未推送”与实情不符，本次一并纠正。
 - **2026-12-08** — 阶段 B（M2-01 完成）：新增 `load_basket` / `save_basket` 命令（应用数据目录 + 结构化错误）、工具页「加入清单」（第 7 列）、全局清单抽屉（逐项范围 / 移除 / 草稿路径 / 损坏阻塞）；前端清单逻辑新增 8 项测试（`pnpm test:ui` 15 项全绿）；CDP 实测加入、切范围、刷新与重启恢复、损坏不覆盖；`check-desktop.mjs` 扩展清单断言与 `--keep-basket` / `--expect-item`；写入 ADR-0014。
@@ -295,8 +333,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ## Handoff
 
 ```text
-Last verified: cargo fmt --check 通过；cargo test 33 pass (24 unit + 9 fixture)；pnpm test:ui 15 pass；pnpm build pass；cargo check（src-tauri，含 list_remote_versions）pass；docs check ok；check-desktop ok（清单流程 + 重启恢复）；损坏路径一次性验证通过（2026-12-08）
-Next: M2-02 界面 — 版本列表 + 发行版选择写入清单项（前置：定前缀解析规则与判重键）
-Blocked by: 发行版解析规则待决定（Open decisions）；阶段 B 的 PR 尚未在网页开启（分支已推送 5 commits，fast-forward，无强推）
-Read first: docs/STATUS.md, docs/ROADMAP.md (下一阶段计划), docs/DECISIONS.md (ADR-0012/0014), docs/ARCHITECTURE.md (清单草稿一节)
+Last verified: node tools/check-design.mjs ok（36 成对令牌 / 0 颜色字面量 / 字号下限 12px）；pnpm check ok（docs 15 文件 + design + prototype + build）；pnpm test:ui 15 pass；cargo fmt/check 通过（含 list_remote_versions）；cargo test 33 pass；check-desktop ok（2026-12-08）
+Next: M2-02 界面 — 版本列表 + 发行版选择写入清单项（前置：定前缀解析规则与判重键）；新面板按 DESIGN-SYSTEM.md 先补组件
+Blocked by: 发行版解析规则待决定（Open decisions）；阶段 B 的 PR 尚未在网页开启（分支已推送，fast-forward）；新视觉未在 WebView2 真机复验
+Read first: docs/design/DESIGN-SYSTEM.md（视觉规则，强制）, docs/design/styleguide.html（组件标记）, docs/STATUS.md, docs/DECISIONS.md（ADR-0015 设计系统 / ADR-0012、0014 清单）, docs/ARCHITECTURE.md（样式分层、清单草稿）
 ```

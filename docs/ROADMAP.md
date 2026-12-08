@@ -1,7 +1,7 @@
 # 路线图
 
 Last updated: 2026-12-08
-Status: M0 已签收（2026-12-08）；M1 完成（CI 全绿）；M2-01 完成，M2-02 进行中（命令层已通，界面待发行版规则）
+Status: M0 已签收（2026-12-08）；M1 完成（CI 全绿）；设计系统 D-01~D-03 完成；M2-01 完成，M2-02 进行中（命令层已通，界面待发行版规则）
 
 ## 原则
 
@@ -28,6 +28,19 @@ Status: M0 已签收（2026-12-08）；M1 完成（CI 全绿）；M2-01 完成�
 **M0 退出条件**：产品负责人确认“工具优先、预设可编辑、统一清单”的方向；不再大改页面结构。
 
 结果：**2026-12-08 已满足并签收**，签收范围与未决项见 [STATUS.md](STATUS.md#m0-签收记录)。
+
+## D — 设计系统（跨切面，M0 后长期生效）
+
+目标：把视觉固定成可执行规则，避免每加一个功能就退化成「小字号 + 硬编码颜色」。规则见 [design/DESIGN-SYSTEM.md](design/DESIGN-SYSTEM.md)，取舍见 ADR-0015。
+
+| ID | 任务 | 状态 | 验收 |
+| --- | --- | --- | --- |
+| D-01 | 设计令牌与组件层 | Done（2026-12-08） | `ui/tokens.css` 明暗成对；`base.css` / `components.css` 覆盖现有控件；`pnpm build` 通过 |
+| D-02 | 样式指南与规范文档 | Done（2026-12-08） | `styleguide.html` 由产品 CSS 生成；`DESIGN-SYSTEM.md` 覆盖令牌、字阶、组件与流程 |
+| D-03 | 设计校验进入 CI | Done（2026-12-08） | `node tools/check-design.mjs` 在 CI 与 `pnpm check` 中运行；违规能被拦截 |
+| D-04 | 新界面沿用（随任务进行） | In progress | 每个新页面/改版都先复用组件层，双主题验证后合入 |
+
+**不变量**：颜色只在 `tokens.css` 定义；字号下限 12px；组件类优先复用；`check-design` 必须绿。
 
 ## M1 — Windows 只读垂直切片
 
@@ -132,6 +145,7 @@ M0 已签收，页面结构冻结；以下是按依赖排出的执行顺序，�
 - 用户可见变化更新 `CHANGELOG.md`；
 - 语义/架构变化更新 `PRODUCT.md`/`ARCHITECTURE.md`/`DECISIONS.md`；
 - UI 变化更新 `docs/design/README.md` 与截图（如适用）；
+- 视觉遵守 `docs/design/DESIGN-SYSTEM.md`；`node tools/check-design.mjs` 通过，明暗两种主题各验证一次；
 - 无密钥、无真实用户路径、无静默写配置；
 - PR 模板清单勾选完成。
 

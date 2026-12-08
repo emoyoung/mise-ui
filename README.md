@@ -35,6 +35,7 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 | 产品方向与交互原型 | M0 已签收（2026-12-08），页面结构冻结 |
 | Tauri 应用 | M1 只读三页 + M2-01 清单草稿已落地；CI 四作业全绿 |
 | 真实 mise 调用 | 检测、工具清单、诊断、更新检查均已用本机 mise 验证 |
+| 设计系统 | Magpie 骨架 + shadcn 视觉已固定为规则与令牌，由 CI 校验（2026-12-08） |
 | 安装与预检 | 尚未接入（M2-03 / M2-04）；清单只保存选择 |
 | 开源流程与文档 | 已建立，后续每个 PR 维护 |
 | 发布与自动更新 | 流程已定义，尚未配置 |
@@ -44,22 +45,22 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 ## 技术方向
 
 - **桌面壳**：Tauri 2（Windows 优先，小体积，原生进程与文件系统能力）
-- **界面**：React + TypeScript + Vite，CSS 变量与紧凑面板，不引入重型 UI 框架
+- **界面**：React + TypeScript + Vite；自建令牌层与组件层（`apps/desktop/src/ui/`），不引入重型 UI 框架
+- **设计**：骨架取自 Magpie，视觉规则取自 shadcn/ui；颜色与尺寸只在 `tokens.css` 定义，规则见 [设计系统](docs/design/DESIGN-SYSTEM.md)
 - **核心边界**：Rust crate 负责进程、文件系统、包管理器检测、配置写入；前端只负责交互与呈现
 - **mise 集成**：把 mise CLI 当作稳定契约，优先消费 `doctor --json`、`ls --json`、`outdated --json`、`ls-remote --json`
 - **安全**：参数数组调用，不拼 shell 字符串；危险操作展示计划；不默认提权；不静默写配置
 
 更多见 [架构说明](docs/ARCHITECTURE.md) 与 [决策记录](docs/DECISIONS.md)。
 
-## 查看设计原型
+## 设计系统与原型
 
-原型为单文件 HTML，不依赖开发服务器：
+两件事分开看：
 
-- 直接打开 [prototype.html](docs/design/prototype.html)
-- 设计说明与状态链接：[docs/design/README.md](docs/design/README.md)
-- 重新构建：`node docs/design/build.mjs`
+- **视觉基线**：[docs/design/DESIGN-SYSTEM.md](docs/design/DESIGN-SYSTEM.md)（规则）与 [styleguide.html](docs/design/styleguide.html)（可直接打开的组件与令牌参考）。样式指南由产品真实 CSS 构建生成，新界面从这里复制标记；`node tools/check-design.mjs` 校验约束。
+- **流程原型**：[prototype.html](docs/design/prototype.html)，单文件 HTML、不依赖开发服务器，用于评审首次启动、清单、推荐组合等流程。原型中的检测、安装、升级均为示例数据，不会调用真实 mise；其视觉停留在 M0 版本，不作为界面基准。
 
-原型中的检测、安装、升级、复制路径均为示例数据，不会调用真实 mise，也不会修改配置。
+构建两者：`node docs/design/build.mjs`。
 
 ## 文档地图
 
@@ -70,6 +71,7 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 | [docs/PRODUCT.md](docs/PRODUCT.md) | 用户、流程、预设与安装清单的准确含义 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术栈、模块边界、mise 契约、安全 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 已接受的架构与产品决策 |
+| [docs/design/DESIGN-SYSTEM.md](docs/design/DESIGN-SYSTEM.md) | 设计令牌、排版、组件配方与新功能流程（强制） |
 | [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md) | 新手维护者的 GitHub 设置与社区流程 |
 | [docs/RELEASING.md](docs/RELEASING.md) | 版本、发布、签名、更新与回滚 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 开发、提交、PR、评审与文档要求 |

@@ -306,7 +306,9 @@ canonical(path) starts_with(canonical(allowed_root))
 ```text
 apps/
   desktop/                 React + TS + Vite
-    src/                   App.tsx / api.ts / styles.css（概览、工具、诊断）
+    src/                   App.tsx / api.ts / viewModel.ts（概览、工具、诊断）
+    src/ui/                设计令牌与组件层（tokens/base/components，见设计系统）
+    src/styles.css         应用外壳：导入 ui/ 并定义侧栏、顶栏、内容区
     src-tauri/             Tauri 壳、命令层、图标、配置
 crates/
   mise-core/               CLI 契约、进程、预检、安装方式
@@ -325,7 +327,23 @@ tools/                     校验脚本
 .github/                   CI/模板
 ```
 
-原型（`docs/design/src`）保持独立，不参与 Tauri 构建；正式 UI 在 M1 从原型的布局与设计令牌迁移，避免原型代码直接进产品。
+原型（`docs/design/src`）保持独立，不参与 Tauri 构建，也不参与产品样式；正式 UI 继承原型的布局与信息架构，视觉基线由设计系统决定（ADR-0015）。
+
+## 样式分层
+
+界面样式分四层，单向依赖，禁止越层：
+
+```text
+ui/tokens.css      令牌：颜色 / 字阶 / 间距 / 圆角 / 阴影（明暗两套，唯一事实源）
+ui/base.css        元素基线：重置、排版、焦点环、滚动条
+ui/components.css  组件：按钮 / 徽章 / 卡片 / 表格 / 输入 / 分段 / 抽屉 / 提示
+styles.css         外壳：侧栏 / 顶栏 / 内容区 / 页面标题，仅导入上述三层
+```
+
+- 页面组件（`App.tsx` 内的各个 Page）不拥有独立样式，只能用组件类与工具类组合。
+- 颜色只能出现在 `tokens.css`；其余文件使用 `var(--token)`，由 `tools/check-design.mjs` 强制。
+- 字号下限 12px，同样由脚本强制；这是为了避免回到「9px 微缩界面」。
+- `docs/design/styleguide.html` 由同一批 CSS 生成，改样式不重建会 CI 失败，因此文档与实现不会分叉。
 
 ## 测试策略
 
@@ -335,6 +353,7 @@ tools/                     校验脚本
 - **预检单测**：reuse/new/upgrade、发行版未知、重复清单项、大小写路径。
 - **进程测试**：参数数组、取消、stderr、退出码；Windows CI 上可用假 `mise` 脚本。
 - **前端逻辑**：`apps/desktop/src/viewModel.test.ts` 用 Node 内置 `node:test` + `--experimental-strip-types` 直接跑 TS，覆盖安装方式文案、shell 摘要、告警截断、工具扁平化与过滤，以及清单判重/范围/排序/摘要（`pnpm test:ui`）。
+- **设计约束**：`node tools/check-design.mjs` 校验令牌唯一源、明暗令牌成对、颜色字面量、字号下限、`!important` 与样式指南同步。
 - **前端集成**：`tools/check-desktop.mjs` 通过 CDP 断言真实页面的文案、表格列、更新检查与清单流程（加入 → 切范围 → 刷新后仍在 → 移除）；`--keep-basket` 与 `--expect-item <spec>` 用于重启应用后验证草稿恢复。需要 DOM 级组件测试时再引入 Vitest + Testing Library。
 - **桌面壳验证**：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动 `pnpm tauri dev`，用 CDP 断言真实页面文案、表格列与控制台错误数（M1 已按此验证概览/工具/诊断三页）。
 - **发布前**：Windows 真机安装、检测已有 mise、安装一个工具、升级 mise（按安装方式）。

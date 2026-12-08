@@ -1,8 +1,17 @@
-# mise-ui · 设计原型
+# mise-ui · 设计与原型
 
-Magpie 风格的 mise 桌面界面原型。深色默认，支持浅色；所有数据为示例，不调用真实 mise，不写任何配置。
+本目录有三个不同的东西，别混用：
 
-状态：原型为 M0 交付物，**2026-12-08 已签收，页面结构冻结**（新增大块页面需先写 ADR）。正式实现已落地 M1 只读三页与 M2-01 清单草稿（见下文「正式实现」）。正式实现见 [路线图](../ROADMAP.md)。
+| 产物 | 作用 | 是否可照抄 |
+| --- | --- | --- |
+| [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md) | **设计规则**：令牌、字阶、间距、组件配方、新功能流程 | 强制遵守 |
+| [styleguide.html](./styleguide.html) | **可视参考**：由产品真实 CSS 生成，展示令牌与全部组件 | 复制这里的标记 |
+| [prototype.html](./prototype.html) | **流程原型**：M0 交付物，页面结构已冻结；数据为示例，不调用真实 mise | 只看流程，不抄视觉 |
+
+视觉事实源是 `apps/desktop/src/ui/*.css`，`styleguide.html` 由 `node docs/design/build.mjs` 把同一批 CSS 内联生成，不存在第三份样式。
+原型的配色与字号停留在 M0 版本，**不随新设计系统回写**；新界面一律以样式指南为准。
+
+状态：原型为 M0 交付物，**2026-12-08 已签收，页面结构冻结**（新增大块页面需先写 ADR）。正式实现已落地 M1 只读三页与 M2-01 清单草稿（见下文「正式实现」）。路线见 [路线图](../ROADMAP.md)。
 
 ## 查看
 
@@ -99,27 +108,42 @@ node tools/check-desktop.mjs --expect-item bun@1.4.5   # 重启后断言草稿�
 
 脚本会断言：概览/工具/诊断三页的真实文案、工具表 7 列、安装路径与来源非空、更新检查可完成、清单流程（加入 / 切范围 / 刷新后仍在 / 移除）、控制台 0 错误。
 
-## 修改
-
-源码在 `src/`，`build.mjs` 内联 CSS/JS/overlay：
+## 设计系统（正式实现的视觉基线）
 
 ```bash
-node docs/design/build.mjs
+node tools/check-design.mjs   # 校验令牌、字号下限、颜色字面量、样式指南同步
+node docs/design/build.mjs    # 重建 prototype.html 与 styleguide.html
 ```
+
+| 文件 | 职责 |
+| --- | --- |
+| `apps/desktop/src/ui/tokens.css` | 颜色 / 字阶 / 间距 / 圆角 / 阴影，明暗两套；**唯一事实源** |
+| `apps/desktop/src/ui/base.css` | 重置、排版基线、焦点环、滚动条 |
+| `apps/desktop/src/ui/components.css` | 按钮、徽章、卡片、表格、输入、分段控件、抽屉、提示 |
+| `apps/desktop/src/styles.css` | 应用外壳（侧栏 / 顶栏 / 内容区 / 页面标题），仅导入上述三层 |
+| `docs/design/src/styleguide.html` | 样式指南模板；构建时内联上面的 CSS |
+| `docs/design/DESIGN-SYSTEM.md` | 规则与取舍，新增界面先读它 |
+
+改样式时按此顺序：组件已存在 → 复用；语义缺失 → 先加令牌（明暗同时）→ 再加组件类 → 在样式指南补展示 → 跑校验。
+
+## 修改原型
+
+原型源码在 `src/`，`build.mjs` 内联 CSS/JS/overlay：
 
 文件职责：
 
 ```text
 src/index.html          主界面骨架
 src/overlays.html       首启、清单、预设、工具、操作面板
-src/css/tokens.css      颜色/字体/尺寸
+src/css/tokens.css      原型专用配色（M0 冻结，不跟随设计系统）
 src/css/layout.css      主布局、表格、卡片、抽屉
 src/css/overlays.css    覆盖层/首启/操作面板
 src/js/data.js          示例工具、版本、推荐组合、项目
 src/js/basket.js        清单模型、预检状态、范围、安装模拟
 src/js/app.js           页面渲染、路由、主题、操作面板
 src/js/overlays.js      首启步骤、预设详情、工具抽屉
-build.mjs               构建单文件
+src/styleguide.html     样式指南模板（内联产品 CSS）
+build.mjs               构建 prototype.html 与 styleguide.html
 ```
 
 修改后：
@@ -132,8 +156,10 @@ build.mjs               构建单文件
 
 ## 设计约束
 
-- 窗口按 1280×800 设计；内容区独立滚动，侧栏/状态栏固定。
-- 深色底 + 单一淡紫强调；状态色只用于状态，不装饰。
+完整规则见 [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)；以下是产品层面不变的部分：
+
+- 窗口按 1280×800 设计；内容区独立滚动，侧栏/顶栏固定。
+- 深色为默认（跟随系统可切浅色）+ 单一淡紫强调；状态色只用于状态，不装饰。
 - 工具图标用低饱和字母块，不引入第三方品牌资源。
 - 危险/耗时操作进入可取消操作面板，显示计划与日志。
 - 首启先检测 mise；不强制预设；不要求装完整组。

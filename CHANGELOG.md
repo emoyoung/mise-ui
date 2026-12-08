@@ -6,6 +6,10 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Added
 
+- 设计系统：`Magpie 骨架 + shadcn/ui 视觉`，规则见 `docs/design/DESIGN-SYSTEM.md`（ADR-0015）。
+- 样式指南 `docs/design/styleguide.html`：展示全部令牌与组件，标记与应用同源（构建时内联产品 CSS）。
+- 浅色主题：界面跟随系统深浅色，启动时按系统设置选择，不再固定深色。
+- `tools/check-design.mjs` 与 CI 检查：拦截颜色字面量、小于 12px 的字号、`!important`、明暗令牌不配对与样式指南不同步。
 - 安装清单草稿（M2-01）：工具页每行可「加入清单」，顶栏「安装清单」抽屉可逐项查看、切换范围（安装并设为全局默认 / 仅安装）与移除；草稿跨重启保留，并在抽屉内显示保存路径。
 - 清单草稿读写命令 `load_basket` / `save_basket`：原子写入，读取时归一；草稿损坏时明确报错、保留原文件并停用写入入口，不会静默重置。
 - `tools/check-desktop.mjs` 覆盖清单流程（加入、切范围、刷新后仍在、移除），并支持 `--keep-basket` / `--expect-item` 验证重启恢复。
@@ -30,6 +34,10 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Changed
 
+- 界面整体重做：正文字号从 9–11px 提升到 13/14px，建立 12/13/14/15/22 字阶与表面层级，统一 10px 圆角、1px 边框与低幅度阴影；卡片、表格、按钮、徽章、输入框、分段控件、抽屉全部换为一套组件。
+- 表格行高与列宽重新分配：路径按分隔符换行而不是省略，长路径可完整判断；行内「已在清单」改为状态型轻量入口。
+- 卡片内的说明列表改为分隔行，去掉「输入框式」方框，降低方框噪音。
+- 跟随系统浅色时，错误/警告/成功状态使用浅色底板，不再出现深色块。
 - 工具页新增「清单」列（7 列）；清单抽屉与草稿是当前唯一会写入本机的内容，只写应用数据目录下的 `basket.json`，不执行任何 mise 命令、不写 mise 配置。
 - 安装清单从原型中的独立页签改为全局抽屉，任何页面都能查看与安装。
 - 首启不再默认全选任何预设；预设只在用户主动查看时作为快速带入。

@@ -27,6 +27,13 @@
 - [ ] 产品/架构/决策变化已更新对应文档或新增 ADR
 - [ ] UI 变化已更新 `docs/design/README.md` 与截图（如适用）
 
+## 设计系统
+
+- [ ] 遵守 [DESIGN-SYSTEM.md](../docs/design/DESIGN-SYSTEM.md)：组件与字号取自既有令牌，没有新增单页样式
+- [ ] 颜色只用 `var(--token)`；如需新语义，已在 `tokens.css` 的明暗两块同时定义并在 `styleguide.html` 展示
+- [ ] 明暗两种主题都看过；键盘可聚焦，焦点环可见
+- [ ] `node tools/check-design.mjs` 通过
+
 ## 安全检查
 
 - [ ] 没有提交 token、证书、签名私钥、真实用户路径
