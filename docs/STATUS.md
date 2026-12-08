@@ -551,6 +551,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — PR #10（M2-06 首启）合并：`gh pr merge 10 --squash --delete-branch` → `main` 于 `d2e20d2`；PR 上四作业全绿（docs 8s / rust core 10s / web 21s / desktop 1m20s），main 推送后 CI（run `48011069034`）同样四作业 success。合并时 `gh` 的本地快进因 schannel 断连（`server closed abruptly`）失败，改用 `git -c http.proxy=… pull --ff-only` 完成；本地特性分支已删除。
 - **2026-12-08** — M2-06 完成（首启真实流程）：新增 `crates/mise-core/src/ui_state.rs`（`UiState` / `onboardingDone`、原子写入、损坏按首次启动处理且不改原文件）与命令 `load_ui_state` / `mark_onboarding_done`；把已有的 `list_registry` 暴露成命令（实测 `mise registry --json` 1084 条）；界面加一次性浮层「检测 → 挑选 → 完成」，按平台分派安装命令并支持复制与「重新检测」，挑选步骤按名称/别名/bins 过滤 registry 并把「最新版本」加入清单；侧栏加「重新查看引导」；写 ADR-0020，更新 PRODUCT / ROADMAP / CHANGELOG / design README 与 DESIGN-SYSTEM 组件配方；顺带修正界面里「批量与日志尚未接入」「统一安装保持禁用」等已过期文案；`cargo test` 61 单测 + 10 夹具、`pnpm test:ui` 52 项全绿；深色冷启动真机断言首启落盘、浅色 WebView2 核对浮层与列表。
 - **2026-12-08** — M2-05 完成：新增 `crates/mise-core/src/stream.rs`（spawn + 逐行回调 + 尾部缓冲 + `taskkill /T /F` 进程树取消 + 带超时的收集执行）与 `batch.rs`（`BatchPlan` / `BatchSink` / 串行 `run` / `StreamSink`；取消项不计失败、剩余项 skipped）；新增 `plan_batch` / `start_batch` / `cancel_batch` 命令与 `install://batch` 事件；`ls-remote` 改为 30s 超时；界面加批量计划、进度条、滚动日志、取消与失败重试；预览页补最小事件桥，可演示整条批量流程；写 ADR-0019，更新 PRODUCT / ARCHITECTURE / ROADMAP / CHANGELOG / README / design README / CONTRIBUTING；`cargo test` 56 单测 + 10 夹具、`pnpm test:ui` 44 项全绿；真机：两项复用批量成功、含下载批次取消后「取消 1 · 未执行 1」且环境未被改动。
 
