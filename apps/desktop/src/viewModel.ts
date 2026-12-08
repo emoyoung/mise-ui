@@ -3,6 +3,9 @@ import type {
   Basket,
   BasketItem,
   InstallMethod,
+  PreflightItem,
+  PreflightKind,
+  PreflightReport,
   RemoteVersion,
   Scope,
   ToolInstall,
@@ -182,6 +185,92 @@ export function basketSummary(basket: Basket): string {
   const global = basket.items.filter((item) => item.scope === "global").length;
   const installOnly = basket.items.length - global;
   return `${basket.items.length} 个工具 · ${global} 个写入全局配置 · ${installOnly} 个仅安装`;
+}
+
+// ---------------------------------------------------------------------------
+// 预检（M2-03）
+//
+// 分类规则在 Rust（`crates/mise-core/src/preflight.rs`，ADR-0017），这里只负责文案：
+// 徽标用词、逐项说明、整单汇总。**界面不执行任何 mise 命令**，命令文本只作预览。
+// ---------------------------------------------------------------------------
+
+/** 预检徽标：复用 / 新装 / 升级 / 需确认（`verify` 是第四态，不并进其他三态）。 */
+export const PREFLIGHT_LABEL: Record<PreflightKind, string> = {
+  reuse: "复用",
+  new: "新装",
+  upgrade: "升级",
+  verify: "需确认"
+};
+
+/**
+ * 语气：复用没有动作、新装是主动下载、升级是中性变更、需确认必须提醒。
+ * 红色留给错误与阻塞态，不用于「需要用户判断」。
+ */
+export const PREFLIGHT_TONE: Record<PreflightKind, string> = {
+  reuse: "green",
+  new: "accent",
+  upgrade: "out",
+  verify: "amber"
+};
+
+export const EMPTY_PREFLIGHT: PreflightReport = {
+  items: [],
+  summary: { total: 0, reuse: 0, new: 0, upgrade: 0, verify: 0, configWrites: 0 }
+};
+
+/** 按清单判重键索引预检结果，界面逐项取用。 */
+export function preflightIndex(report: PreflightReport): Map<string, PreflightItem> {
+  const index = new Map<string, PreflightItem>();
+  for (const item of report.items) index.set(basketKey(item), item);
+  return index;
+}
+
+function versionList(versions: string[], limit = 3): string {
+  const shown = versions.slice(0, limit).join("、");
+  return versions.length > limit ? `${shown} 等` : shown;
+}
+
+/**
+ * 逐项说明：把「为什么是这个结论」讲清楚，而不是只给一个颜色。
+ * 事实来自 Rust 的 `reason` + `installedVersions`，这里不重新判定。
+ */
+export function preflightNote(item: PreflightItem): string {
+  const installed = versionList(item.installedVersions);
+  const target = item.version ?? "latest";
+
+  switch (item.reason) {
+    case "alreadyInstalled":
+      return "本机已安装该版本，不会重新下载；范围只决定是否写入配置。";
+    case "toolNotInstalled":
+      return `本机还没有 ${item.tool}，会下载该版本。`;
+    case "presentButNotDownloaded":
+      return "配置里已请求该版本，但没有下载到本机；安装时会补下载。";
+    case "otherVersionInstalled":
+      return `本机已装 ${installed}；${target} 会作为另一个版本新增，不覆盖已装版本。`;
+    case "versionRegression":
+      return `本机已装 ${item.relatedVersion ?? installed}，${target} 更低；确认这是有意的版本回退再执行。`;
+    case "editionDiffers":
+      return `同版本已有其他发行版（已装 ${item.relatedVersion ?? installed}）；继续会在同一工具下并存两个实现。`;
+    case "editionUnknown":
+      return `本机同版本装的是 ${item.relatedVersion ?? installed}，但清单项没有发行版信息；先确认发行版再执行。`;
+    case "versionUnspecified":
+      return `未指定版本，由 mise 解析 latest；本机已有 ${installed}，无法离线判断是否会新增。`;
+  }
+}
+
+/** 整单汇总：数量 + 需要下载 + 会写配置的项数；预检的价值就在于执行前能看懂这些。 */
+export function preflightSummary(report: PreflightReport): string {
+  const { total, reuse, upgrade, verify, configWrites } = report.summary;
+  const fresh = report.summary.new;
+  if (total === 0) return "清单为空，没有可预检的项。";
+
+  const counts: string[] = [];
+  if (reuse > 0) counts.push(`复用 ${reuse}`);
+  if (fresh > 0) counts.push(`新装 ${fresh}`);
+  if (upgrade > 0) counts.push(`升级 ${upgrade}`);
+  if (verify > 0) counts.push(`需确认 ${verify}`);
+
+  return `共 ${total} 项 · ${counts.join(" · ")}；需要下载 ${fresh + upgrade} 项，写入全局配置 ${configWrites} 项。`;
 }
 
 // ---------------------------------------------------------------------------
