@@ -473,6 +473,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — 界面文案与能力对齐：概览 lead、侧栏状态、顶栏阶段标记、清单说明不再写「安装能力在 M2-04 接入」，改为「单项安装先看计划再执行，批量与日志属 M2-05」——避免界面声称「不安装」而实际已能安装。
 - **2026-12-08** — M2-04 阶段 A 完成：新增 `crates/mise-core/src/install.rs`（`plan` / `execute`、`InstallPlan` / `InstallOutcome`、输出截断）与命令 `plan_install` / `install_item`；清单项「安装这一项」→ 计划面板（命令、是否写配置、目标配置文件、执行前预检）→ 确认 → 结果（退出码 / 用时 / 输出尾部）→ 自动重读快照；「需确认」项在核心层拦截未确认调用；新增开发预览 `pnpm preview:ui`（端口 1421，示例数据 + HMR，不调用 mise）；写 ADR-0018，更新 PRODUCT / ARCHITECTURE / ROADMAP / CHANGELOG / README / design README / CONTRIBUTING；`cargo test` 47 单测 + 10 夹具、`pnpm test:ui` 37 项全绿；真机 maven 全局写入成功、bun 版本回退走「需确认 + 失败回传」路径，环境已复原。
 - **2026-12-08** — PR #5（M2-03 预检）合并：`gh pr merge 5 --squash --delete-branch` → `main` 于 `44b6ad4`；PR 上四作业全绿（docs 5s / rust core 21s / web 17s / desktop 1m26s），远端分支已删并 `git remote prune`；合并后 main 的首次运行仍需重建 rust 缓存（见「缓存按 ref 隔离」）。
 - **2026-12-08** — M2-03 完成：新增 `crates/mise-core/src/preflight.rs`（`classify` 纯函数、`PreflightKind` 四态、八种原因码、命令预览；版本比较只比数字核心并复用 `edition::version_part`）与命令 `preflight_basket(basket, tools)`（快照由前端传入，不调用任何 mise 子命令）；清单抽屉逐项显示徽标 / 原因 / 命令与顶部汇总；写 ADR-0017，更新 PRODUCT 术语（Verify）、ARCHITECTURE 预检契约、README 与 CHANGELOG；`cargo test` 41 单测 + 10 夹具、`pnpm test:ui` 32 项全绿，深浅两主题真机 `check-desktop` 均通过（远端 `java@corretto-27.0.1.1.4` → upgrade，已装 `bun@1.4.5` → reuse）。
