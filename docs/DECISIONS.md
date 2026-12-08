@@ -533,6 +533,50 @@ M2-04 要让清单里的一项真正装上，且写入范围可审阅。这里�
 
 ---
 
+## ADR-0020 — 首启引导是一次性浮层；状态独立于清单，标记不等于「已装好」
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M2-06 的验收是「未装 mise → 引导；已装 → 挑工具；不强制预设」。落地前实测到四个具体问题：
+
+1. 工具页只列 `mise ls` 的**已安装**工具，工具详情也只能从已安装行打开——**没有挑选「未安装工具」的入口**，首启的「挑工具」无从谈起；
+2. `mise_core::list_registry()` 早已实现（实测 `mise registry --json` 返回 1084 条），但没注册成 Tauri 命令，前端拿不到；
+3. 应用没有「首启是否看过」的任何记录，每次都从概览开始；
+4. 未装 mise 时只有一张卡片：命令硬编码为 WinGet（macOS/Linux 也给这条），没有复制、没有「重新检测」，文案还停在「M4 会接入」。
+
+**Decision**
+1. **形态**：一次性居中浮层（`.overlay.onboarding`），三步「检测 → 挑选 → 完成」；不新增导航页（M0 已冻结页面结构），侧栏保留「重新查看引导」。任何时刻可关闭/跳过，Escape 等同跳过。
+2. **状态**：`app_data_dir/ui-state.json`，只存 `onboardingDone` + `schemaVersion`；原子写入；缺失=未完成；损坏=未完成且回传 `recovered = true`，**读取阶段不改原文件**。
+3. **不用 localStorage**：它与 `app_data_dir` 不同源、清缓存即丢，且 `check-desktop` 无法断言。
+4. **标记语义**：`onboardingDone` 只表示「看过引导」，**不表示 mise 已安装**。未装 mise 是持续事实，由检测态与 `MissingCard` 继续负责；因此「标记为已完成 + mise 消失」仍会看到引导。
+5. **未装 mise**：按平台给命令（Windows WinGet / macOS Homebrew / Linux 官方脚本；未知平台只给文档链接，不猜命令），提供「复制命令」与「重新检测」。复制≠执行（沿用 ADR-0013），**本应用不调用包管理器**，一键安装仍属 M4-02。
+6. **已装 mise**：直接进入挑选，绝不跑 `winget`/`brew`，不重复安装。
+7. **挑工具**：暴露已有 `list_registry`，按 `short` / `aliases` / `bins` 过滤（实测按 bins 命中会带出 `pulumi-language-python` 这类条目，排序把完全命中与前缀命中放在前面）。加入清单的版本为「未指定」，由 mise 解析最新版；版本与发行版在清单和工具详情里改——**不在首启内实现第二套版本选择**（ADR-0012 已为重复规则付过代价）。
+8. **完成页**只说「清单 N 项，安装要再确认计划」，不自动安装；`sources` 记为 `onboarding`，来源可追溯。
+
+**Consequences**
+- 首启不引入新数据模型，registry 是工具全集而非套餐；文案不得暗示「必须选一组」。
+- registry 有上千条，列表上限 24 条并给出「共 N 个、先显示 M 个」的计数，输入即过滤；命令失败可重试，不降级成假数据。
+- 标记与清单是两份数据，删其一会出现不一致（再引导一次 / 清单仍在），文档说明「不静默修复」。
+- `ui-state.json` 损坏会被「用户显式关闭引导」时的写入替换；这是用户动作，不是静默重置。
+- 「重新查看引导」会再次关闭即再写一次标记，语义仍是「看过」。
+
+**Alternatives**
+- 独立导航页做首启：一次性流程常驻入口没有意义，且 M0 页面结构已冻结；拒绝。
+- 用 localStorage 记首启：不同源、清缓存丢、验收脚本不可断言；拒绝。
+- 首启内直接执行 WinGet/brew：越权且属 M4-02，还没有 UAC/权限说明；拒绝。
+- 首启内嵌版本选择：与工具详情重复，必然分叉；拒绝。
+- 用「推荐工具」短名单代替 registry：那是预设的变体，违反 ADR-0003；拒绝。
+- 未知平台猜一条命令：比只给文档更糟；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core --lib` → 61 单测全绿（新增 5 项 `ui_state`：缺失/往返/损坏不改文件/未知字段/建目录）+ 10 夹具；`pnpm test:ui` → 52 项全绿（新增 8 项：平台判断、命令不被猜测、权限说明、registry 排序与别名命中、空查询切片、计数文案、完成页文案）；`node docs/design/build.mjs && node tools/check-design.mjs` → ok（36 对令牌、颜色字面量 0、字号下限 12px、`!important` 0）。
+真机（`--config .mise-ui/tauri.cdp.conf.json`，删除 `ui-state.json` 后冷启动）：首启停在「检测」，显示「已检测到 mise 2026.12.4 / 独立安装」，点跳过写入 `{"schemaVersion":1,"onboardingDone":true}`，`check-desktop` 断言 `load_ui_state` 回 `onboardingDone = true`、侧栏「重新查看引导」存在，9 张截图、控制台 0 错误；`list_registry` 实测 1084 条，挑工具页显示 24 条，搜索 `python` → 2 条（`python`、`pulumi`（bins 含 `pulumi-language-python`））。
+
+---
+
 ## 待决（尚未接受）
 
 | 议题 | 选项 | 推荐 |

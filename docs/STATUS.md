@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-08
-Current milestone: M2 — 安装清单、预检、单项与批量安装（M2-01~M2-05 完成；下一步 M2-06 首启真实流程；设计系统 D-01~D-03 已完成）
-Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 约 88%（清单 / 预检 / 单项安装 / 批量 + 日志 + 取消已完成，待首启流程）
+Current milestone: M2 — 安装清单、预检、安装与首启（M2-01~M2-06 全部完成；设计系统 D-01~D-03 已完成）
+Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 100%（D-04 随任务进行）；M2 100%（清单 / 预检 / 单项安装 / 批量日志与取消 / 首启真实流程；裸机复测留 M5-04）
 
 ## Current state
 
@@ -13,8 +13,8 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
   - 工具：8 行「版本 / 配置请求 / 安装路径 / 来源 / 状态」，可按工具、版本、来源过滤。
   - 诊断：安装方式与理由、可执行文件、数据/配置/缓存/shims 目录、shell、配置文件、告警全文（默认折叠）。
 - 诊断页「检查更新」按用户点击调用 `mise outdated --json`，真实返回 2 项可升级（`github:can1357/oh-my-pi` 19.4.5→19.4.7、`pnpm` 12.7.0→12.27.0），不执行升级。
-- 契约层：`cargo test -p mise-core` 66 项全绿（56 单测 + 10 夹具）；真实环境测试 3 项按需运行（`--ignored`）。
-- 前端逻辑测试：`pnpm test:ui` 44 项全绿（文案、预检、安装计划、批量 reducer 等纯逻辑）。
+- 契约层：`cargo test -p mise-core` 71 项全绿（61 单测 + 10 夹具）；真实环境测试 3 项按需运行（`--ignored`）。
+- 前端逻辑测试：`pnpm test:ui` 52 项全绿（文案、预检、安装计划、批量 reducer、首启平台与 registry 过滤等纯逻辑）。
 - 清单核心（M2-01）：`Basket` / `BasketItem` / `Scope` 模型与草稿读写完成，规则见 ADR-0012（判重键、原子写入、损坏报错、读取归一）。
 - 清单命令层与界面（M2-01 阶段 B）：`load_basket` / `save_basket` 走应用数据目录草稿；工具页每行可「加入清单」（7 列）；顶栏「安装清单」抽屉可逐项切换范围、移除，并显示草稿路径；草稿跨重启恢复（ADR-0014）。
 - 草稿损坏时顶栏提示「需处理」，抽屉说明原因与文件位置并停用写入，工具页「加入清单」全部禁用，原文件不被修改。
@@ -28,6 +28,10 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 - 批量安装（M2-05）：抽屉底部「统一安装 · N 项」→ 批量计划（逐项命令 + 复用/新装/升级/需确认 + 下载数与写配置数）→ 确认 → 串行执行：当前项、进度条、滚动日志（真实 mise 输出，按 `\r` 拆行、尾部 300 行）→ 汇总（成功/失败/取消/未执行）；失败项可重试，重试会重新出计划。
 - 取消语义已在真机验证：取消后当前项记「取消」、剩余项记「未执行」，不计失败；Windows 用 `taskkill /T /F` 终止整棵进程树，下载子进程不会残留；同一时间只允许一个批次。
 - 远端版本查询加了 30s 超时（超时即终止进程树并报超时错误），避免 `ls-remote` 网络卡住时界面无限等待。
+- 首启真实流程（M2-06，ADR-0020）：首次启动展示一次性浮层，三步「检测 → 挑选 → 完成」；已装 mise 时显示版本与安装方式并直接进入挑选，未装时按当前平台给命令（Windows WinGet / macOS Homebrew / Linux 官方脚本 / 未知平台只给文档链接），可「复制命令」与「重新检测」，**不代替执行**。
+- 首启挑工具接真实数据：新命令 `list_registry` 读 `mise registry --json`（本机实测 1084 条），按名称/别名/可执行文件过滤、列出前 24 条并给出「共 N 个」计数；选中后以「最新版本」加入清单（`sources = onboarding`），版本与发行版仍在工具详情里改，不新增第二套版本逻辑。
+- 首启状态可重启保持：`app_data_dir/ui-state.json`（只存 `onboardingDone`），原子写入；缺失或损坏都按「首次启动」处理且不覆盖原文件，损坏时界面如实提示「记录读不出来」。侧栏「重新查看引导」可再次打开；标记只表示「看过引导」，不代表 mise 已安装。
+- 首启可用性已双主题真机核对：深色冷启动停在「检测」并落盘标记；浅色下核对同一浮层与列表（WebView2）。
 - 开发预览：`pnpm preview:ui`（端口 1421）用示例数据驱动同一套 React 组件，改代码即时生效；批量执行用最小事件桥（mock `plugin:event|listen`）模拟推送，便于观察界面状态机。不调用 mise、不写草稿，页面固定标注「示例数据」，与 `tauri dev`（1420）互不影响。
 - 样式指南 `docs/design/styleguide.html` 由产品 CSS 构建生成（`node docs/design/build.mjs`），展示令牌、字阶、间距与全部组件，可直接复制标记。
 - 规范文档 `docs/design/DESIGN-SYSTEM.md`（规则）与 ADR-0015（取舍）；`tools/check-design.mjs` 进入 `pnpm check` 与 CI。
@@ -42,11 +46,11 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 - 没有并行安装：N 项耗时线性叠加，这是 v0.1 的取舍（日志归属与资源控制优先）。
 - 远端版本查询只有 30s 超时，还没有界面上的「取消远端查询」入口。
 - 取消后可能出现「部分下载目录」：mise 会留下半个版本目录，需要 `mise uninstall <tool>@<version>` 清掉（本次验证后已清理）；界面暂不提供自动清理。
-- 安装输出只保留尾部（40 行 / 8000 字符）；失败时最前面的错误可能被裁掉，M2-05 的流式日志才有完整记录。
+- 单项安装的输出只保留尾部（40 行 / 8000 字符）；要完整日志请走「统一安装」，批量路径才有流式事件。
 - 预检结论只对当前 `mise ls` 快照成立（启动或上次「重新检测」时读取）；外部安装/卸载后需「重新检测」才会更新。
-- 「需确认」的项还没有确认流程：M2-04 要设计「确认后继续 / 移除」的入口，当前只做解释。
+- 「需确认」不提供「静默按默认继续」：核心层对未确认调用直接返回 `InvalidArgument`，界面必须显式确认；批量里只要有一项需确认，整批都要确认。
 - 预检的版本比较只看数字核心：`1.0.0-beta.2` 与 `1.0.0` 视为不同版本而非「更低」，也不排序预发布。
-- 清单项的版本/发行版只能在**工具详情**里挑选后再加入；已有清单项不能在清单抽屉里改版本或发行版，只能移除后重加。「统一安装」保持禁用。
+- 清单项的版本/发行版只能在**工具详情**里挑选后再加入；已有清单项不能在清单抽屉里改版本或发行版，只能移除后重加。
 - 清单没有「清空全部」与撤销；损坏态没有一键重置（刻意，避免丢用户选择）。
 - 草稿只在应用加载时读取：外部工具改动文件后需「重新读取」或重启才生效。
 - 当前沙箱只有经本地 7897 代理才能访问 `github.com`；直接 `git push` 会被拦截，需显式指定代理；沙箱内没有 `gh` CLI。
@@ -55,7 +59,7 @@ Overall: M0 100%（签收）；M1 100%（CI 四作业全绿）；设计系统 10
 - 托盘、安装包、自动更新未实现；`bundle.active=false`。
 - 项目页仍为原型，不解析真实项目。
 - 原型 `docs/design/prototype.html` 的视觉停留在 M0 版本（配色与字号），只作为流程证据；不随设计系统回写。
-- 明暗两套主题：深色已在 Tauri/WebView2 真机（CDP 截图）核对；**浅色仍只在 Chromium 内核下核对过**，未在 WebView2 真机复验。
+- 明暗两套主题都在 WebView2 真机看过：深色为默认（CDP 截图覆盖三页、抽屉、首启）；浅色在 WebView2 下核对过页面与首启浮层，但未逐页重跑一遍 CDP 断言。
 
 ## M0 签收记录
 
@@ -82,13 +86,48 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **M2-06 首启接入真实流程**：未装 mise → 引导（WinGet 命令 + 权限说明）；已装 → 挑工具；不强制预设。
-2. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
-3. **远端查询的取消入口**：现在只有 30s 超时；界面若要「停止加载版本」，需要把 `ls-remote` 也接到 `Runner` 上。
-4. **单项安装对齐批量**：单项也可以走流式事件（复用 `install://batch` 通道），消除「单项无日志」的体验差。
+1. **CSP 收紧**：`tauri.conf.json` 当前为 `null`，在引入任何外部资源前完成。
+2. **远端查询的取消入口**：现在只有 30s 超时；界面若要「停止加载版本」，需要把 `ls-remote` 也接到 `Runner` 上。
+3. **单项安装对齐批量**：单项也可以走流式事件（复用 `install://batch` 通道），消除「单项无日志」的体验差。
+4. **M2 退出条件的裸机复测**：在干净 Windows（只装 mise）上走首启 → 只挑 node → 安装 → `node -v`，把结果写进 Verification；本机已装 7 个工具，无法代表全新环境。
 5. **应用内下载验证补一次**：本机 GitHub 需代理，用 `HTTP(S)_PROXY` 启动 `tauri dev` 跑通「真实下载 → 复用」闭环；注意别装 pnpm 自身。
 
 ## Verification
+
+2026-12-08 M2-06（首启真实流程）验证：
+
+```text
+cargo fmt --all -- --check → 通过
+cargo test -p mise-core
+→ 单测 61 passed（新增 5 项 ui_state：缺失=首次启动、标记往返、
+  损坏按首次启动且不改原文件、未知字段忽略、建父目录）
+→ 夹具 10 passed；live 3 ignored
+pnpm test:ui → 52 passed（新增 8 项：平台判断、未知平台不给命令、
+  WinGet 权限说明、registry 排名/别名/bins 命中、空查询切片、
+  计数文案、完成页「加入清单 ≠ 安装」）
+pnpm build → tsc + vite 通过（CSS 27.89 kB / JS 281.35 kB）
+node docs/design/build.mjs && node tools/check-design.mjs → ok
+node tools/check-docs.mjs → ok（15 个 markdown，链接通过）
+
+真机（WebView2 + CDP，深色；删除 ui-state.json 后冷启动）
+node tools/check-desktop.mjs
+→ 首启停在「检测」，显示 2026.12.4 / 独立安装
+→ 点跳过 → load_ui_state.onboardingDone = true
+→ 侧栏「重新查看引导」存在
+→ 截图 9 张（含 app-onboarding.png）；控制台错误 0；desktop check ok
+→ 顺带修掉脚本自身的竞态：Page.reload 是「已发起」而非「已完成」，
+  原来等 `.app` 会匹配旧文档、后续点击落在旧 React 树（表现为「刷新后的工具表」超时）；
+  改为先埋一个只存在于旧文档的标记再等新文档
+
+真机手动（一次性脚本，不入库）
+A. list_registry 实测 1084 条；挑工具页 24 行；搜索 python → 2 条
+   （python、pulumi：后者 bins 含 pulumi-language-python）
+B. 侧栏「重新查看引导」可再次打开浮层（误关可恢复）
+C. 浅色（theme=Light，WebView2）逐屏核对检测与挑工具，截图 2 张；
+   列表行在浅色下从「名称+描述+后端串」改为「名称一行 + 描述一行」
+   后才对齐（长后端串会挤断名称，已修）
+环境：安装清单为 0（basket.json 已清空）；未改动 mise 配置
+```
 
 2026-12-08 M2-05（批量安装 / 流式日志 / 取消）验证：
 
@@ -512,6 +551,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-08** — M2-06 完成（首启真实流程）：新增 `crates/mise-core/src/ui_state.rs`（`UiState` / `onboardingDone`、原子写入、损坏按首次启动处理且不改原文件）与命令 `load_ui_state` / `mark_onboarding_done`；把已有的 `list_registry` 暴露成命令（实测 `mise registry --json` 1084 条）；界面加一次性浮层「检测 → 挑选 → 完成」，按平台分派安装命令并支持复制与「重新检测」，挑选步骤按名称/别名/bins 过滤 registry 并把「最新版本」加入清单；侧栏加「重新查看引导」；写 ADR-0020，更新 PRODUCT / ROADMAP / CHANGELOG / design README 与 DESIGN-SYSTEM 组件配方；顺带修正界面里「批量与日志尚未接入」「统一安装保持禁用」等已过期文案；`cargo test` 61 单测 + 10 夹具、`pnpm test:ui` 52 项全绿；深色冷启动真机断言首启落盘、浅色 WebView2 核对浮层与列表。
 - **2026-12-08** — M2-05 完成：新增 `crates/mise-core/src/stream.rs`（spawn + 逐行回调 + 尾部缓冲 + `taskkill /T /F` 进程树取消 + 带超时的收集执行）与 `batch.rs`（`BatchPlan` / `BatchSink` / 串行 `run` / `StreamSink`；取消项不计失败、剩余项 skipped）；新增 `plan_batch` / `start_batch` / `cancel_batch` 命令与 `install://batch` 事件；`ls-remote` 改为 30s 超时；界面加批量计划、进度条、滚动日志、取消与失败重试；预览页补最小事件桥，可演示整条批量流程；写 ADR-0019，更新 PRODUCT / ARCHITECTURE / ROADMAP / CHANGELOG / README / design README / CONTRIBUTING；`cargo test` 56 单测 + 10 夹具、`pnpm test:ui` 44 项全绿；真机：两项复用批量成功、含下载批次取消后「取消 1 · 未执行 1」且环境未被改动。
 
 - **2026-12-08** — 界面文案与能力对齐：概览 lead、侧栏状态、顶栏阶段标记、清单说明不再写「安装能力在 M2-04 接入」，改为「单项安装先看计划再执行，批量与日志属 M2-05」——避免界面声称「不安装」而实际已能安装。
@@ -545,8 +585,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ### 新窗口接手清单（按顺序做，10 分钟能进入状态）
 
-1. 读 [AGENTS.md](../AGENTS.md) → 本文件 → [ROADMAP.md](ROADMAP.md) → [DECISIONS.md](DECISIONS.md)（重点 ADR-0012/0014/0015/0016）。
-2. 确认环境可跑：`pnpm install` → `pnpm test:core`（51 项）→ `pnpm test:ui`（32 项）→ `pnpm build`。
+1. 读 [AGENTS.md](../AGENTS.md) → 本文件 → [ROADMAP.md](ROADMAP.md) → [DECISIONS.md](DECISIONS.md)（重点 ADR-0012/0014/0015/0016/0020）。
+2. 确认环境可跑：`pnpm install` → `pnpm test:core`（71 项）→ `pnpm test:ui`（52 项）→ `pnpm build`。
 3. 想动 UI 前先读 [design/README.md](design/README.md) 与 `DESIGN-SYSTEM.md`：**新增视觉必须走「先令牌、再组件、再页面」**，否则 `check-design.mjs` 会拦颜色字面量与 <12px 字号。
 4. 直接在 `main` 上开发会被拒绝（分支保护 + `enforce_admins`）：**先建分支 → 提交 → 开 PR → 四作业绿 → squash 合并**。
 
@@ -559,25 +599,24 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - **表格/长文本**：`table-layout: fixed` 下长 mono 文本会压列，已用 `td { overflow-wrap: anywhere }` + 按钮 `white-space: normal` 修掉，并由 `check-desktop` 的"单元格横向溢出 0"断言守住。
 - **改依赖要带 `Cargo.lock`**：CI 用 `--locked`，lock 与 `Cargo.toml` 不一致会直接失败。
 
-### 下一步的起点（M2-04）
+### 下一步的起点（CSP 与裸机复测）
 
-- 目标：让清单里的单个工具真正装上，且写入范围可审阅。`mise install <spec>`（仅安装）与 `mise use --global <spec>`（写全局配置），参数用数组，不拼 shell。
-- 数据现成：`PreflightReport.items[].command` 已是「范围 + 规格」拼好的命令文本，但**它只是预览**；执行前必须重新调用 `preflight_basket` 或重新读 `ls`，避免拿过期快照去写配置。
-- 必做的三件事：① 打开「统一安装」前展示范围与目标配置文件路径（`info.configDir` / `info.configFiles`），写入前后各展示一次；② 为 `verify` 项设计确认入口（确认后执行 / 从清单移除），不能让用户只能重加；③ 执行后重新读 `ls` 刷新清单与预检，不靠命令输出猜状态。
-- 建议落点：`crates/mise-core/src/`（`install.rs` 或 `exec.rs`，纯函数算计划 + 薄进程层），命令层加 `install_item` 一类命令；界面先做单项安装，批量留给 M2-05 的日志与取消。
-- 验收要写进 STATUS 的 Verification，并扩展 `check-desktop.mjs`（现有脚本已覆盖清单、预检与工具详情）。
+- **CSP**：`tauri.conf.json` 的 `security.csp` 仍为 `null`。先定最小策略（`default-src 'self'`、`style-src 'self' 'unsafe-inline'` 供 Vite 内联样式、`img-src 'self' data:`），再在真机确认 HMR 与生产包都不报错。引入任何外部资源前必须完成。
+- **裸机复测**：本机已装 7 个工具，代表不了全新环境。找一台只装 mise 的 Windows：首启 → 挑 node → 加入清单 → 统一安装 → `node -v`；重点看 `version: null`（最新版）在预检里被判为 `new` 而不是 `verify`，以及下载是否需要代理。
+- **远端查询取消**：`ls-remote` 已有 30s 超时，但界面没有「停止」；接 `Runner` 后要复用 `taskkill /T /F`，并区分「用户取消」与「超时」两种结果文案。
+- 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`（当前已覆盖首启、清单、预检、计划、批量）。
 
 ```text
-Last verified: 2026-12-08 — cargo test 66 pass（56 单测 + 10 夹具）；pnpm test:ui 44 pass；pnpm build 通过；check-design / check-docs ok；真机 check-desktop ok（预检 + 单项计划 + 批量计划 + 取消零执行，8 张截图，控制台 0 错误）；真机手动：两项复用批量「成功 2」、含下载批次取消后「取消 1 · 未执行 1」，config.toml sha 未变、无多余工具版本
-Next: M2-06 首启接入真实流程（未装 mise → 引导；已装 → 挑工具；不强制预设）
-Blocked by: 无
-Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/DECISIONS.md（ADR-0019 批量/ADR-0018 单项/ADR-0017 预检）, docs/ARCHITECTURE.md（批量安装与进度、安装执行两节）, docs/design/DESIGN-SYSTEM.md
+Last verified: 2026-12-08 — cargo test 71 pass（61 单测 + 10 夹具）；pnpm test:ui 52 pass；pnpm build 通过；check-design / check-docs ok；真机冷启动 check-desktop ok（首启停在「检测」、关闭后 onboardingDone = true、侧栏入口存在，9 张截图，控制台 0 错误）；浅色 WebView2 核对首启浮层；list_registry 实测 1084 条
+Next: CSP 收紧（tauri.conf.json 当前为 null），随后做 M2 退出条件的裸机复测
+Blocked by: 无（裸机复测需要一台只装 mise 的 Windows）
+Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/DECISIONS.md（ADR-0020 首启/ADR-0019 批量/ADR-0018 单项/ADR-0017 预检）, docs/ARCHITECTURE.md（批量安装与进度、安装执行两节）, docs/design/DESIGN-SYSTEM.md
 ```
 
 ### 结构与边界速查
 
-- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件。
-- `apps/desktop/src-tauri/src/lib.rs` — 命令层：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `load_basket` / `save_basket` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch`。
+- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记（与草稿分离的界面状态）。
+- `apps/desktop/src-tauri/src/lib.rs` — 命令层：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch`。
 - `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据，页面固定标注「示例数据」；不进生产构建，不调用 mise、不写草稿。
 - `apps/desktop/src/` — `App.tsx`（页面 + 清单抽屉 + 工具详情）、`viewModel.ts`（纯逻辑，可被 node:test 直接跑）、`api.ts`（命令类型与调用）。
 - `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。
