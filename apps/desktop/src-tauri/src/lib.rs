@@ -18,6 +18,15 @@ fn detect_install_method() -> Result<mise_core::InstallMethodReport, String> {
     mise_core::detect_install_method().map_err(|error| error.to_string())
 }
 
+/// shell 集成诊断（M4-04）：四态模式 + 证据链（activate / shims / paths 对照 / shell 名）。
+///
+/// 只读：读一次 `mise doctor --json`，**不**调用 `mise activate`、不写任何 shell profile、
+/// 不联网。修复说明由界面以纯文本给出，命令层不执行任何写入。
+#[tauri::command]
+fn detect_shell_integration() -> Result<mise_core::ShellIntegrationReport, String> {
+    mise_core::detect_shell_integration().map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn list_tools() -> Result<Vec<mise_core::ToolInstall>, String> {
     mise_core::list_tools().map_err(|error| error.to_string())
@@ -318,6 +327,7 @@ pub fn run() {
             start_batch,
             cancel_batch,
             detect_install_method,
+            detect_shell_integration,
             scan_project
         ])
         .run(tauri::generate_context!())

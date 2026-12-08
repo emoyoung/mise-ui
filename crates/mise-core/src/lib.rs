@@ -20,6 +20,7 @@ pub mod install_method;
 pub mod preflight;
 pub mod presets;
 pub mod project;
+pub mod shell_integration;
 pub mod stream;
 pub mod ui_state;
 
@@ -45,6 +46,7 @@ pub use project::{
     ProjectConfig, ProjectDiff, ProjectDiffReason, ProjectDiffState, ProjectFile, ProjectRequest,
     ProjectRequestState, ProjectScan, ProjectSourceKind, ProjectSummary,
 };
+pub use shell_integration::{ShellEvidence, ShellEvidenceKind, ShellIntegrationReport, ShellMode};
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;
 
@@ -150,6 +152,14 @@ pub fn detect_mise() -> Result<MiseInfo, Error> {
 /// 不联网，不写文件。证据不足或冲突时返回 `unknown`，不猜更新命令（ADR-0006 / ADR-0022）。
 pub fn detect_install_method() -> Result<InstallMethodReport, Error> {
     install_method::detect_current()
+}
+
+/// 诊断 shell 集成，并给出证据链（M4-04）。
+///
+/// 只读：读一次 `mise doctor --json`，**不**调用 `mise activate`、不写任何 shell profile、
+/// 不联网。结论只解释「命令为什么找得到 / 找不到」，修复说明由界面以纯文本给出。
+pub fn detect_shell_integration() -> Result<ShellIntegrationReport, Error> {
+    shell_integration::detect_current()
 }
 
 /// 读取已安装/已配置的工具清单（`mise ls --json`）。

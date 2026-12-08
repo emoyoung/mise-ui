@@ -25,6 +25,9 @@ import type {
   RegistryTool,
   RemoteVersion,
   Scope,
+  ShellEvidenceKind,
+  ShellIntegrationReport,
+  ShellMode,
   ToolInstall,
   ToolVersion
 } from "./api";
@@ -50,6 +53,150 @@ export function shellSummary(activated: boolean, shimsOnPath: boolean): string {
   if (activated) return "activate 已启用";
   if (shimsOnPath) return "Shims 模式";
   return "未激活";
+}
+
+// ---------------------------------------------------------------------------
+// shell 集成诊断（M4-04）
+//
+// 四态判定与证据在 Rust（`crates/mise-core/src/shell_integration.rs`，ADR-0027）。
+// 这里只负责：状态用词、一句结论、证据标签、手动修复说明。
+// **界面不执行 `mise activate`、不写任何 shell profile**，修复命令只以文本出现。
+// ---------------------------------------------------------------------------
+
+export const SHELL_MODE_LABEL: Record<ShellMode, string> = {
+  activated: "activate 已启用",
+  shimsOnly: "Shims 模式",
+  neither: "未激活",
+  unknown: "无法判定"
+};
+
+/** 徽标文本：比标题短，放在卡片右上角。 */
+export const SHELL_MODE_PILL: Record<ShellMode, string> = {
+  activated: "已生效",
+  shimsOnly: "仅 shims",
+  neither: "未生效",
+  unknown: "信息不足"
+};
+
+/** 语气：已生效是成功色；未生效要提醒；`unknown` 保持中性（红色留给错误）。 */
+export const SHELL_MODE_TONE: Record<ShellMode, string> = {
+  activated: "green",
+  shimsOnly: "accent",
+  neither: "amber",
+  unknown: "out"
+};
+
+/**
+ * 一句结论：说清「这意味着什么」，而不只是给一个状态词。
+ *
+ * `activated` 是 shell 钩子；`shimsOnly` 是退路；`neither` 才会真的找不到命令；
+ * `unknown` 说明缺什么，不假装知道。
+ */
+export function shellModeNote(mode: ShellMode, shell: string | null): string {
+  const target = shell ? `${shell} ` : "当前 shell ";
+  switch (mode) {
+    case "activated":
+      return `doctor 检测到 activate 钩子已生效：${target}里 mise 会自己调整 PATH，mise 装的工具命令直接可用。`;
+    case "shimsOnly":
+      return "没有检测到 activate 钩子；命令靠 shims 目录在 PATH 上转发（shims 只代理 mise 装的工具，不改变其它 PATH 顺序）。";
+    case "neither":
+      return "既没有 activate 钩子，shims 目录也不在 PATH：mise 装的工具命令可能找不到。";
+    case "unknown":
+      return `doctor 没有给出足够信息（${shell ? `shell 报为 ${shell}，` : ""}activated / shims_on_path 缺失或与 paths 矛盾），因此不判定状态。`;
+  }
+}
+
+/** 证据来源的标签（M4-04）：四类证据各自可解释，不合并成一句结论。 */
+export const SHELL_EVIDENCE_KIND_LABEL: Record<ShellEvidenceKind, string> = {
+  activated: "activate 状态",
+  shimsOnPath: "shims 字段",
+  shimsPath: "paths 对照",
+  shellName: "shell 名"
+};
+
+/** 证据链摘要：说清「有几条证据、覆盖哪几类、结论是什么」。 */
+export function shellEvidenceSummary(report: ShellIntegrationReport): string {
+  const total = report.evidence.length;
+  if (total === 0) return "没有拿到任何证据，因此不判定 shell 集成状态。";
+  const counts = (["activated", "shimsOnPath", "shimsPath", "shellName"] as const)
+    .map((kind) => ({ kind, count: report.evidence.filter((item) => item.kind === kind).length }))
+    .filter((entry) => entry.count > 0)
+    .map((entry) => `${SHELL_EVIDENCE_KIND_LABEL[entry.kind]} ${entry.count}`)
+    .join(" · ");
+  if (report.mode === "unknown") {
+    return `共 ${total} 条证据（${counts}）：证据不足或互相矛盾，因此不判定 shell 集成状态。`;
+  }
+  return `共 ${total} 条证据（${counts}），结论为${SHELL_MODE_LABEL[report.mode]}。`;
+}
+
+export interface ShellRepairStep {
+  /** shell 名，例如 `PowerShell`。 */
+  shell: string;
+  /** 要改的 profile 文件。 */
+  profile: string;
+  /** 追加到 profile 的命令文本；**不执行**。 */
+  command: string;
+}
+
+const SHELL_REPAIR_STEPS = {
+  pwsh: {
+    shell: "PowerShell",
+    profile: "$PROFILE（Microsoft.PowerShell_profile.ps1）",
+    command: "Add-Content $PROFILE '(&mise activate pwsh | Out-String) | Invoke-Expression'"
+  },
+  zsh: {
+    shell: "zsh",
+    profile: "~/.zshrc",
+    command: `echo 'eval "$(mise activate zsh)"' >> ~/.zshrc`
+  },
+  bash: {
+    shell: "bash",
+    profile: "~/.bashrc",
+    command: `echo 'eval "$(mise activate bash)"' >> ~/.bashrc`
+  },
+  fish: {
+    shell: "fish",
+    profile: "~/.config/fish/config.fish",
+    command: "echo 'mise activate fish | source' >> ~/.config/fish/config.fish"
+  }
+} satisfies Record<string, ShellRepairStep>;
+
+type ShellFamily = keyof typeof SHELL_REPAIR_STEPS;
+
+/** doctor 的 shell 名优先；拿不到时按平台给最常见的 shell，不猜「一定就是这个」。 */
+export function shellFamily(shell: string | null, platform: string | null): ShellFamily | null {
+  const name = (shell ?? "").trim().toLowerCase();
+  if (name.includes("pwsh") || name.includes("powershell")) return "pwsh";
+  if (name.includes("zsh")) return "zsh";
+  if (name.includes("fish")) return "fish";
+  if (name.includes("bash")) return "bash";
+
+  const target = (platform ?? "").toLowerCase();
+  if (target.includes("windows")) return "pwsh";
+  if (target.includes("darwin") || target.includes("mac")) return "zsh";
+  if (target.includes("linux")) return "bash";
+  return null;
+}
+
+/**
+ * 手动修复说明（只给命令文本，不可点击执行）。
+ *
+ * 这是「用户自己改 profile」的说明，不是应用的写入能力：本应用从不写
+ * `.bashrc` / `.zshrc` / `Microsoft.PowerShell_profile.ps1`（ADR-0027）。
+ * shell 与平台都识别不出时返回全部常见 shell，让用户自己对号入座，而不是编一个。
+ */
+export function shellRepairGuide(shell: string | null, platform: string | null): ShellRepairStep[] {
+  const family = shellFamily(shell, platform);
+  if (family) return [SHELL_REPAIR_STEPS[family]];
+  return Object.values(SHELL_REPAIR_STEPS);
+}
+
+/** 修复说明的边界：无论哪种模式都要讲清「应用不写 profile」。 */
+export function shellRepairNote(mode: ShellMode): string {
+  if (mode === "activated") {
+    return "activate 已生效，无需修改 shell profile。";
+  }
+  return "这些命令只作说明：本应用不会执行，也不会修改你的 shell profile；请确认 shell 后自行添加。另一条路是把 shims 目录加入 PATH。";
 }
 
 /** 证据来源的标签（M4-01）。三类证据各自可解释，不合并成一句结论。 */

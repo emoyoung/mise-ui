@@ -18,6 +18,7 @@ import type {
   PreflightReport,
   ProjectScan,
   RemoteVersion,
+  ShellIntegrationReport,
   ToolInstall
 } from "../api";
 
@@ -127,6 +128,30 @@ const installMethodReport: InstallMethodReport = {
       detail: "doctor 没有安装方式字段（mise 2026.12.4 的 doctor --json 不含该字段）"
     },
     { kind: "selfUpdate", detail: "self_update_available = true：mise 允许自更新" }
+  ]
+};
+
+/** shell 集成示例（M4-04）：未激活但 shims 在 PATH，与示例 info 保持一致。 */
+const shellIntegrationReport: ShellIntegrationReport = {
+  shell: null,
+  mode: "shimsOnly",
+  evidence: [
+    {
+      kind: "activated",
+      detail: "activated = false：doctor 没有检测到 mise 的 shell 钩子"
+    },
+    {
+      kind: "shimsOnPath",
+      detail: "shims_on_path = true：doctor 认为 shims 目录在 PATH 里"
+    },
+    {
+      kind: "shimsPath",
+      detail: `doctor 的 paths 第 1 项就是 shims 目录：${DATA_DIR}\\shims`
+    },
+    {
+      kind: "shellName",
+      detail: "doctor 报告的 shell 名是 (unknown)，按「未识别」处理"
+    }
   ]
 };
 
@@ -554,6 +579,7 @@ const handlers: Record<string, MockHandler> = {
   check_outdated: () => delay(outdatedList, 900),
   list_presets: () => delay(PRESET_SAMPLE, 140),
   detect_install_method: () => delay(installMethodReport, 120),
+  detect_shell_integration: () => delay(shellIntegrationReport, 120),
   load_basket: () => delay({ path: BASKET_PATH, basket }),
   save_basket: (args) => {
     basket = normalize(args.basket as Basket);
