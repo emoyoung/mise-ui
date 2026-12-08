@@ -40,6 +40,7 @@ import {
   type BatchState
 } from "./viewModel";
 import {
+  APP_PHASE,
   VIEW_META,
   type BasketState,
   type InstallPanel,
@@ -419,7 +420,7 @@ export default function App() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          <div className="readonly-pill">M2 · 清单与批量安装</div>
+          <div className="readonly-pill">{APP_PHASE.badge}</div>
           <p>写配置前一定先展示计划；批量安装可取消，取消不算失败。</p>
           <button
             className="btn sm ghost onboarding-reopen"
@@ -435,7 +436,7 @@ export default function App() {
         <header className="topbar">
           <div className="crumb">工作台 <span>/</span> {meta.label}</div>
           <div className="topbar-actions">
-            <span className="phase">M2 安装清单</span>
+            <span className="phase">{APP_PHASE.badge}</span>
             <button className="btn" data-basket-open onClick={() => setBasketOpen(true)}>
               {basketLabel}
             </button>

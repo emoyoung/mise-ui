@@ -502,123 +502,127 @@ async function simulateBatch(items: BasketItem[]) {
   });
 }
 
+/** 示例组合：与内置数据同构，只保留两项，便于看筛选与「已在清单」两种状态。 */
+const PRESET_SAMPLE = {
+  catalog: {
+    schemaVersion: 1,
+    presets: [
+      {
+        id: "web-frontend",
+        name: "前端 Web",
+        category: "web",
+        summary: "示例数据：node 与 pnpm 的常规搭配。",
+        items: [
+          { tool: "node", version: "24.21.0", edition: null },
+          { tool: "pnpm", version: "12.27.0", edition: null }
+        ]
+      },
+      {
+        id: "java-backend",
+        name: "Java 后端",
+        category: "java",
+        summary: "示例数据：JDK 用 temurin 发行版。",
+        items: [
+          { tool: "java", version: "21.0.1", edition: "temurin" },
+          { tool: "maven", version: "3.9.16", edition: null }
+        ]
+      }
+    ]
+  },
+  issues: []
+};
+
+type MockHandler = (args: Record<string, unknown>) => unknown;
+
+/**
+ * 命令 → 桩实现。
+ *
+ * 用对象映射而不是 `switch`：新增命令只是加一行，不必插进别人两行之间。
+ * 三次并行合并都撞在同一个 `switch` 的相邻行上，改成映射后那个冲突点消失。
+ */
+const handlers: Record<string, MockHandler> = {
+  detect_mise: () => delay(info, 120),
+  list_tools: () => delay(tools, 120),
+  list_remote_versions: (args) => {
+    const tool = typeof args.tool === "string" ? args.tool : "";
+    // 没有示例数据的工具按真实失败路径返回，便于在预览里看到「重试」与原因。
+    if (!(tool in REMOTE)) {
+      throw `ERROR ${tool} not found in mise tool registry`;
+    }
+    return delay(remoteVersions(tool), 260);
+  },
+  check_outdated: () => delay(outdatedList, 900),
+  list_presets: () => delay(PRESET_SAMPLE, 140),
+  detect_install_method: () => delay(installMethodReport, 120),
+  load_basket: () => delay({ path: BASKET_PATH, basket }),
+  save_basket: (args) => {
+    basket = normalize(args.basket as Basket);
+    return delay({ path: BASKET_PATH, basket });
+  },
+  preflight_basket: (args) =>
+    delay(classify(args.basket as Basket, args.tools as ToolInstall[]), 200),
+  plan_batch: (args) => {
+    const items = args.items as BasketItem[];
+    const plans = items.map((entry) => planFor(entry));
+    const report = classify({ schemaVersion: 1, items }, tools);
+    return delay(
+      {
+        plans,
+        summary: report.summary,
+        requiresConfirmation: plans.filter((plan) => plan.requiresConfirmation).length,
+        downloads: report.summary.new + report.summary.upgrade,
+        configWrites: report.summary.configWrites
+      },
+      120
+    );
+  },
+  start_batch: (args) => {
+    // 预览里用模拟事件驱动同一条界面状态机：逐项 started → line* → finished → done。
+    void simulateBatch(args.items as BasketItem[]);
+    return delay(undefined);
+  },
+  cancel_batch: () => delay(false),
+  scan_project: (args) => {
+    // 预览里不读本机文件：按路径返回固定的示例扫描结果（或 null = 没有配置）。
+    const path = typeof args.path === "string" ? args.path : "";
+    return delay(projectScan(path), 260);
+  },
+  "plugin:event|listen": (args) => {
+    eventListeners.set(String(args.event ?? ""), Number(args.handler ?? 0));
+    return delay(0);
+  },
+  "plugin:event|unlisten": (args) => {
+    eventListeners.delete(String(args.event ?? ""));
+    return delay(0);
+  },
+  plan_install: (args) => delay(planFor(args.item as BasketItem), 60),
+  install_item: (args) => {
+    // 预览里只演示界面状态，不执行任何命令（页面已标注「示例数据」）。
+    const entry = args.item as BasketItem;
+    return delay(
+      {
+        plan: planFor(entry),
+        outcome: {
+          status: "succeeded",
+          exitCode: 0,
+          stdout: `${commandFor(entry)} — preview: 这是模拟输出，没有下载或写入任何东西`,
+          stderr: "",
+          durationMs: 1_400
+        }
+      },
+      1_200
+    );
+  }
+};
+
 /** 与 Tauri 的 `invoke` 同签名；命令名与 Rust 命令层一一对应。 */
 async function invoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
-  switch (command) {
-    case "detect_mise":
-      return delay(info, 120);
-    case "list_tools":
-      return delay(tools, 120);
-    case "list_remote_versions": {
-      const tool = typeof args.tool === "string" ? args.tool : "";
-      // 没有示例数据的工具按真实失败路径返回，便于在预览里看到「重试」与原因。
-      if (!(tool in REMOTE)) {
-        throw `ERROR ${tool} not found in mise tool registry`;
-      }
-      return delay(remoteVersions(tool), 260);
-    }
-    case "check_outdated":
-      return delay(outdatedList, 900);
-    // 示例组合：与内置数据同构，但只保留两项，便于在预览里看筛选与「已在清单」两种状态。
-    case "list_presets":
-      return delay(
-        {
-          catalog: {
-            schemaVersion: 1,
-            presets: [
-              {
-                id: "web-frontend",
-                name: "前端 Web",
-                category: "web",
-                summary: "示例数据：node 与 pnpm 的常规搭配。",
-                items: [
-                  { tool: "node", version: "24.21.0", edition: null },
-                  { tool: "pnpm", version: "12.27.0", edition: null }
-                ]
-              },
-              {
-                id: "java-backend",
-                name: "Java 后端",
-                category: "java",
-                summary: "示例数据：JDK 用 temurin 发行版。",
-                items: [
-                  { tool: "java", version: "21.0.1", edition: "temurin" },
-                  { tool: "maven", version: "3.9.16", edition: null }
-                ]
-              }
-            ]
-          },
-          issues: []
-        },
-        140
-      );
-    case "detect_install_method":
-      return delay(installMethodReport, 120);
-    case "load_basket":
-      return delay({ path: BASKET_PATH, basket });
-    case "save_basket":
-      basket = normalize(args.basket as Basket);
-      return delay({ path: BASKET_PATH, basket });
-    case "preflight_basket":
-      return delay(classify(args.basket as Basket, args.tools as ToolInstall[]), 200);
-    case "plan_batch": {
-      const items = args.items as BasketItem[];
-      const plans = items.map((entry) => planFor(entry));
-      const report = classify({ schemaVersion: 1, items }, tools);
-      return delay(
-        {
-          plans,
-          summary: report.summary,
-          requiresConfirmation: plans.filter((plan) => plan.requiresConfirmation).length,
-          downloads: report.summary.new + report.summary.upgrade,
-          configWrites: report.summary.configWrites
-        },
-        120
-      );
-    }
-    case "start_batch": {
-      // 预览里用模拟事件驱动同一条界面状态机：逐项 started → line* → finished → done。
-      void simulateBatch(args.items as BasketItem[]);
-      return delay(undefined);
-    }
-    case "cancel_batch":
-      return delay(false);
-    case "scan_project": {
-      // 预览里不读本机文件：按路径返回固定的示例扫描结果（或 null = 没有配置）。
-      const path = typeof args.path === "string" ? args.path : "";
-      return delay(projectScan(path), 260);
-    }
-    case "plugin:event|listen": {
-      eventListeners.set(String(args.event ?? ""), Number(args.handler ?? 0));
-      return delay(0);
-    }
-    case "plugin:event|unlisten": {
-      eventListeners.delete(String(args.event ?? ""));
-      return delay(0);
-    }
-    case "plan_install":
-      return delay(planFor(args.item as BasketItem), 60);
-    case "install_item": {
-      // 预览里只演示界面状态，不执行任何命令（页面已标注「示例数据」）。
-      const entry = args.item as BasketItem;
-      return delay(
-        {
-          plan: planFor(entry),
-          outcome: {
-            status: "succeeded",
-            exitCode: 0,
-            stdout: `${commandFor(entry)} — preview: 这是模拟输出，没有下载或写入任何东西`,
-            stderr: "",
-            durationMs: 1_400
-          }
-        },
-        1_200
-      );
-    }
-    default:
-      // 明确失败：预览没有实现的能力不会被静默当成成功。
-      throw `preview mock: 未实现的命令 ${command}`;
+  const handler = handlers[command];
+  if (!handler) {
+    // 明确失败：预览没有实现的能力不会被静默当成成功。
+    throw `preview mock: 未实现的命令 ${command}`;
   }
+  return await handler(args);
 }
 
 const globalWindow = window as unknown as { __TAURI_INTERNALS__?: unknown };

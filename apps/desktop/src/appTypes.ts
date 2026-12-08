@@ -58,6 +58,16 @@ export type InstallPanel =
   | { status: "done"; key: string; plan: InstallPlan; result: InstallResult }
   | { status: "error"; key: string; message: string; plan: InstallPlan | null };
 
+/**
+ * 顶栏徽标与侧栏脚注的阶段文案，集中一处。
+ *
+ * M2 完成后这两处仍写着 M2，是并行开发时最容易漏改的地方：文案分散在两个文件里，
+ * 谁都不觉得自己该改。收敛成常量后，过里程碑只动这里。
+ */
+export const APP_PHASE = {
+  badge: "M3 · 推荐组合"
+};
+
 export const VIEW_META: Record<View, { label: string; title: string; lead: string; badge: string }> = {
   overview: {
     label: "概览",
