@@ -1,12 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ToolInstall } from "./api.ts";
+import type { Basket, BasketItem, ToolInstall } from "./api.ts";
 import {
+  DEFAULT_EDITION_LABEL,
+  EMPTY_BASKET,
   METHOD_LABEL,
+  SCOPES,
+  SCOPE_LABEL,
+  addItem,
+  basketKey,
+  basketSummary,
+  clearBasket,
+  editionGroups,
+  editionSummary,
   filterTools,
+  findItem,
   flattenTools,
+  itemSpec,
   methodNote,
+  needsEditionChoice,
+  removeItem,
+  scopeNote,
+  setItemScope,
   shellSummary,
   warningHeadline
 } from "./viewModel.ts";
@@ -17,6 +33,7 @@ const tools: ToolInstall[] = [
     versions: [
       {
         version: "24.21.0",
+        edition: null,
         requestedVersion: "24",
         installPath: "C:\\mise\\installs\\node\\24.21.0",
         source: { type: "mise.toml", path: "C:\\mise\\config\\config.toml" },
@@ -30,6 +47,7 @@ const tools: ToolInstall[] = [
     versions: [
       {
         version: "1.4.5",
+        edition: null,
         requestedVersion: null,
         installPath: "C:\\mise\\installs\\bun\\1.4.5",
         source: null,
@@ -38,6 +56,7 @@ const tools: ToolInstall[] = [
       },
       {
         version: "1.3.0",
+        edition: null,
         requestedVersion: "1.3",
         installPath: null,
         source: null,
@@ -114,4 +133,176 @@ test("filterTools matches tool name, version and source path", () => {
   assert.equal(filterTools(rows, "config.toml").length, 1);
   assert.equal(filterTools(rows, "  ").length, 3);
   assert.equal(filterTools(rows, "python").length, 0);
+});
+
+function item(tool: string, version: string | null, extra: Partial<BasketItem> = {}): BasketItem {
+  return { tool, version, edition: null, scope: "global", sources: ["tools"], ...extra };
+}
+
+test("SCOPE_LABEL covers both scopes and scopeNote states the config impact", () => {
+  assert.deepEqual(SCOPES, ["global", "installOnly"]);
+  assert.deepEqual(Object.keys(SCOPE_LABEL).sort(), ["global", "installOnly"]);
+
+  assert.match(scopeNote("global", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /写入全局配置/);
+  assert.match(scopeNote("global", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /mise\\config/);
+  assert.match(scopeNote("global", null), /未报告配置目录/);
+  assert.match(scopeNote("installOnly", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /不修改任何配置文件/);
+});
+
+test("basketKey and itemSpec distinguish version and edition", () => {
+  assert.equal(basketKey(item("node", "24.21.0")), "node@24.21.0");
+  assert.equal(basketKey(item("node", null)), "node@latest");
+  assert.equal(basketKey(item("java", "25", { edition: "temurin" })), "java@25#temurin");
+  assert.equal(basketKey(item("  node  ", " 24 ")), "node@24");
+
+  assert.equal(itemSpec(item("node", "24.21.0")), "node@24.21.0");
+  assert.equal(itemSpec(item("node", null)), "node@latest");
+  assert.equal(itemSpec(item("java", "25", { edition: "temurin" })), "java@25（temurin）");
+});
+
+test("addItem merges sources for the same tool, version and edition", () => {
+  const first = addItem(EMPTY_BASKET, item("node", "24", { sources: ["tools"] }));
+  const second = addItem(first, item("node", "24", { sources: ["preset:web", "tools"] }));
+
+  assert.equal(second.items.length, 1);
+  assert.deepEqual(second.items[0].sources, ["preset:web", "tools"]);
+  // 原始清单不被修改，便于失败时回退到磁盘状态。
+  assert.deepEqual(first.items[0].sources, ["tools"]);
+});
+
+test("addItem keeps different editions apart and lets the last scope win", () => {
+  const withJava = addItem(EMPTY_BASKET, item("java", "25"));
+  const withEdition = addItem(withJava, item("java", "25", { edition: "temurin" }));
+  assert.equal(withEdition.items.length, 2);
+
+  const switched = addItem(withEdition, item("java", "25", { scope: "installOnly" }));
+  assert.equal(switched.items.length, 2);
+  assert.equal(findItem(switched, { tool: "java", version: "25", edition: null })?.scope, "installOnly");
+  assert.equal(findItem(switched, { tool: "java", version: "25", edition: "temurin" })?.scope, "global");
+});
+
+test("addItem ignores blank tool names and trims values", () => {
+  const unchanged = addItem(EMPTY_BASKET, item("   ", "24"));
+  assert.equal(unchanged, EMPTY_BASKET);
+
+  const trimmed = addItem(EMPTY_BASKET, item("  node  ", " 24 ", { sources: [" tools ", ""] }));
+  assert.equal(trimmed.items[0].tool, "node");
+  assert.equal(trimmed.items[0].version, "24");
+  assert.deepEqual(trimmed.items[0].sources, ["tools"]);
+});
+
+test("basket items are sorted by tool name case-insensitively, then version", () => {
+  let basket: Basket = EMPTY_BASKET;
+  for (const entry of [item("Rust", null), item("bun", "1.4.5"), item("Node", "24"), item("bun", "1.3.0")]) {
+    basket = addItem(basket, entry);
+  }
+
+  assert.deepEqual(
+    basket.items.map((entry) => basketKey(entry)),
+    ["bun@1.3.0", "bun@1.4.5", "Node@24", "Rust@latest"]
+  );
+});
+
+test("removeItem, setItemScope and clearBasket target one key", () => {
+  let basket = addItem(EMPTY_BASKET, item("node", "24"));
+  basket = addItem(basket, item("node", "22"));
+
+  const scoped = setItemScope(basket, "node@22", "installOnly");
+  assert.equal(findItem(scoped, { tool: "node", version: "22", edition: null })?.scope, "installOnly");
+  assert.equal(findItem(scoped, { tool: "node", version: "24", edition: null })?.scope, "global");
+
+  const removed = removeItem(scoped, "node@22");
+  assert.equal(removed.items.length, 1);
+  assert.equal(removeItem(removed, "node@22").items.length, 1);
+
+  assert.equal(clearBasket(removed).items.length, 0);
+});
+
+test("basketSummary reports the scope split so config writes stay visible", () => {
+  assert.equal(basketSummary(EMPTY_BASKET), "还没有选择工具");
+
+  let basket = addItem(EMPTY_BASKET, item("node", "24"));
+  basket = addItem(basket, item("bun", "1.4.5", { scope: "installOnly" }));
+
+  assert.equal(basketSummary(basket), "2 个工具 · 1 个写入全局配置 · 1 个仅安装");
+});
+
+// ---------------------------------------------------------------------------
+// 发行版分组（ADR-0016）
+// ---------------------------------------------------------------------------
+
+test("editionGroups treats versions without a prefix as the default edition", () => {
+  const groups = editionGroups([
+    { version: "24.21.0", edition: null, createdAt: null },
+    { version: "22.14.0", edition: "  ", createdAt: null }
+  ]);
+
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].edition, null);
+  assert.equal(groups[0].label, DEFAULT_EDITION_LABEL);
+  assert.deepEqual(
+    groups[0].versions.map((entry) => entry.version),
+    ["24.21.0", "22.14.0"]
+  );
+  // 只有一个发行版时不打扰用户，不出下拉框。
+  assert.equal(needsEditionChoice(groups), false);
+});
+
+test("editionGroups sorts editions by name and keeps the default edition last", () => {
+  const groups = editionGroups([
+    { version: "3.12.0", edition: "cpython", createdAt: null },
+    { version: "24.1.0", edition: "graalpy", createdAt: null },
+    { version: "3.10.14", edition: "pypy3.10", createdAt: null },
+    { version: "3.14.0", edition: null, createdAt: null }
+  ]);
+
+  assert.deepEqual(
+    groups.map((group) => group.edition),
+    ["cpython", "graalpy", "pypy3.10", null]
+  );
+  assert.equal(needsEditionChoice(groups), true);
+});
+
+test("editionGroups compares versions numerically so 10 ranks above 9", () => {
+  const groups = editionGroups([
+    { version: "9.1.0", edition: "temurin", createdAt: null },
+    { version: "10.0.0", edition: "temurin", createdAt: null }
+  ]);
+
+  assert.deepEqual(
+    groups[0].versions.map((entry) => entry.version),
+    ["10.0.0", "9.1.0"]
+  );
+});
+
+test("editionSummary states how many editions exist instead of hiding it", () => {
+  assert.equal(editionSummary([]), "尚未加载可安装版本");
+  assert.equal(
+    editionSummary(editionGroups([{ version: "24.21.0", edition: null, createdAt: null }])),
+    "该工具只有 1 个发行版：默认发行版"
+  );
+  assert.equal(
+    editionSummary(
+      editionGroups([
+        { version: "3.12.0", edition: "cpython", createdAt: null },
+        { version: "3.10.14", edition: "pypy3.10", createdAt: null }
+      ])
+    ),
+    "该工具有 2 个发行版：cpython、pypy3.10；选一个后才会列出对应版本。"
+  );
+});
+
+test("editionSummary truncates long edition lists and reports the total", () => {
+  // java 实测有 53 个发行版：全部铺开会变成一堵墙，只列前 6 个并给出总数。
+  const versions = Array.from({ length: 8 }, (_, index) => ({
+    version: `ed${index}-21.0.${index}`,
+    edition: `ed${index}`,
+    createdAt: null
+  }));
+  const summary = editionSummary(editionGroups(versions));
+
+  assert.match(summary, /该工具有 8 个发行版：/);
+  assert.match(summary, /ed0、ed1、ed2、ed3、ed4、ed5/);
+  assert.match(summary, /等（共 8 个）/);
+  assert.doesNotMatch(summary, /ed7/);
 });

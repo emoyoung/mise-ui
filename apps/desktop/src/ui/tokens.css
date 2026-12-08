@@ -1,0 +1,186 @@
+/*
+ * mise-ui 设计令牌 —— 唯一事实源（Single Source of Truth）
+ *
+ * 来源：Magpie（桌面应用骨架：固定侧栏、卡片分组、紧凑密度、单一强调色）
+ *     × shadcn/ui（视觉纪律：OKLCH 语义成对令牌、radius 阶梯、克制边框与阴影、清晰字阶）
+ *
+ * 规则见 docs/design/DESIGN-SYSTEM.md；可视对照见 docs/design/styleguide.html。
+ *
+ * 硬约束：
+ * 1. 颜色只能在这里定义。其他样式文件一律使用 var(--token)，不得出现 #hex / rgb() / hsl() / oklch() 字面量。
+ * 2. 每个语义令牌成对出现：--x 是底色，--x-foreground 是它上面的文字色。
+ * 3. 明暗两套必须定义同一批令牌，缺一个就会在另一种主题下露出未定义色。
+ */
+
+:root {
+  /* ---------- 字体 ---------- */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Microsoft YaHei UI",
+    "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+
+  /* 字阶：桌面密度下 12px 是下限，正文 14px，标题 15/22/26px */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+
+  --leading-tight: 1.3;
+  --leading-snug: 1.45;
+  --leading-relaxed: 1.6;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.06em;
+
+  /* ---------- 圆角（由 --radius 派生，改一个数即整体缩放） ---------- */
+  --radius: 10px;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-full: 999px;
+
+  /* ---------- 间距（4px 网格） ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ---------- 控件高度 ---------- */
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 36px;
+
+  /* ---------- 骨架尺寸 ---------- */
+  --sidebar-width: 232px;
+  --topbar-height: 56px;
+  --drawer-width: 460px;
+
+  /* ---------- 动效 ---------- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+}
+
+/* ---------- 深色（默认） ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: oklch(0.152 0.006 285);
+  --foreground: oklch(0.97 0.002 285);
+
+  --card: oklch(0.206 0.008 285);
+  --card-foreground: oklch(0.97 0.002 285);
+
+  --popover: oklch(0.228 0.008 285);
+  --popover-foreground: oklch(0.97 0.002 285);
+
+  --secondary: oklch(0.255 0.008 285);
+  --secondary-foreground: oklch(0.95 0.003 285);
+
+  --muted: oklch(0.245 0.008 285);
+  --muted-foreground: oklch(0.72 0.012 285);
+  --faint: oklch(0.58 0.01 285);
+
+  --accent: oklch(0.27 0.012 285);
+  --accent-foreground: oklch(0.97 0.002 285);
+
+  --primary: oklch(0.66 0.17 289);
+  --primary-hover: oklch(0.71 0.155 289);
+  --primary-foreground: oklch(0.17 0.02 289);
+  --primary-surface: oklch(0.3 0.06 289);
+
+  --destructive: oklch(0.68 0.19 25);
+  --destructive-surface: oklch(0.32 0.06 25);
+
+  --success: oklch(0.75 0.14 158);
+  --success-surface: oklch(0.31 0.05 158);
+
+  --warning: oklch(0.8 0.13 78);
+  --warning-surface: oklch(0.32 0.05 72);
+
+
+  --border: oklch(1 0 0 / 12%);
+  --border-strong: oklch(1 0 0 / 20%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.66 0.17 289 / 55%);
+  --scrim: oklch(0.08 0.01 285 / 62%);
+
+  --sidebar: oklch(0.142 0.006 285);
+  --sidebar-foreground: oklch(0.93 0.003 285);
+  --sidebar-accent: oklch(1 0 0 / 7%);
+  --sidebar-border: oklch(1 0 0 / 7%);
+
+  --shadow-card: 0 1px 1px oklch(0 0 0 / 22%);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 26%);
+  --shadow-md: 0 10px 28px -10px oklch(0 0 0 / 55%);
+  --shadow-lg: 0 28px 72px -24px oklch(0 0 0 / 65%);
+}
+
+/* ---------- 浅色 ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --background: oklch(0.976 0.002 285);
+  --foreground: oklch(0.18 0.006 285);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.006 285);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.006 285);
+
+  --secondary: oklch(0.962 0.003 285);
+  --secondary-foreground: oklch(0.24 0.006 285);
+
+  --muted: oklch(0.965 0.003 285);
+  --muted-foreground: oklch(0.52 0.012 285);
+  --faint: oklch(0.66 0.01 285);
+
+  --accent: oklch(0.955 0.006 285);
+  --accent-foreground: oklch(0.2 0.006 285);
+
+  --primary: oklch(0.53 0.19 289);
+  --primary-hover: oklch(0.48 0.19 289);
+  --primary-foreground: oklch(0.99 0.004 289);
+  --primary-surface: oklch(0.955 0.028 289);
+
+  --destructive: oklch(0.55 0.21 27);
+  --destructive-surface: oklch(0.96 0.03 25);
+
+  --success: oklch(0.51 0.13 158);
+  --success-surface: oklch(0.955 0.035 158);
+
+  --warning: oklch(0.53 0.12 68);
+  --warning-surface: oklch(0.965 0.045 82);
+
+
+  --border: oklch(0.905 0.004 285);
+  --border-strong: oklch(0.86 0.005 285);
+  --input: oklch(0.88 0.005 285);
+  --ring: oklch(0.53 0.19 289 / 40%);
+  --scrim: oklch(0.28 0.02 285 / 32%);
+
+  --sidebar: oklch(0.962 0.003 285);
+  --sidebar-foreground: oklch(0.24 0.006 285);
+  --sidebar-accent: oklch(0.2 0.01 285 / 7%);
+  --sidebar-border: oklch(0.905 0.004 285);
+
+  --shadow-card: 0 1px 2px oklch(0.2 0.02 285 / 5%);
+  --shadow-sm: 0 1px 2px oklch(0.2 0.02 285 / 8%);
+  --shadow-md: 0 10px 28px -12px oklch(0.2 0.02 285 / 18%);
+  --shadow-lg: 0 28px 72px -28px oklch(0.2 0.02 285 / 26%);
+}

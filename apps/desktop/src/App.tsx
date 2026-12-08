@@ -1,20 +1,43 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  basketFailure,
   checkOutdated,
   detectMise,
   errorText,
   isMiseMissing,
   isTauri,
+  listRemoteVersions,
   listTools,
+  loadBasket,
+  saveBasket,
+  type Basket,
+  type BasketItem,
   type MiseInfo,
   type OutdatedTool,
+  type RemoteVersion,
+  type Scope,
   type ToolInstall
 } from "./api";
 import {
+  EMPTY_BASKET,
   METHOD_LABEL,
+  SCOPES,
+  SCOPE_LABEL,
+  addItem,
+  basketKey,
+  basketSummary,
+  editionGroups,
+  editionLabel,
+  editionSummary,
   filterTools,
+  findItem,
   flattenTools,
+  itemSpec,
   methodNote,
+  needsEditionChoice,
+  removeItem,
+  scopeNote,
+  setItemScope,
   shellSummary,
   warningHeadline
 } from "./viewModel";
@@ -30,27 +53,47 @@ type LoadState =
   | { status: "error"; message: string }
   | ({ status: "ready" } & ReadyState);
 
-const VIEW_META: Record<View, { label: string; title: string; lead: string }> = {
+/**
+ * 清单草稿状态。`blocked` 表示草稿无法读取（多为损坏）：
+ * 此时必须保留原文件并停用写入，不能静默重置（ADR-0012）。
+ */
+type BasketState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; path: string; basket: Basket }
+  | { status: "blocked"; path: string; kind: string; message: string };
+
+const VIEW_META: Record<View, { label: string; title: string; lead: string; badge: string }> = {
   overview: {
     label: "概览",
     title: "本机 mise",
-    lead: "只读检测：先确认 mise 在哪、什么版本、怎么装的；写入能力在 M2 才接入。"
+    lead: "只读检测：先确认 mise 在哪、什么版本、怎么装的；安装能力在 M2-04 接入。",
+    badge: "只读"
   },
   tools: {
     label: "工具",
     title: "已安装工具",
-    lead: "来自 mise ls --json 的真实清单：版本、安装路径、来源与激活状态，全部只读。"
+    lead: "来自 mise ls --json 的真实清单。「加入清单」只把选择写进本机草稿，不执行安装。",
+    badge: "只读 mise"
   },
   diagnostics: {
     label: "诊断",
     title: "诊断与环境",
-    lead: "安装方式、shell 集成与配置来源都只做解释；不修改 profile，不执行更新。"
+    lead: "安装方式、shell 集成与配置来源都只做解释；不修改 profile，不执行更新。",
+    badge: "只读"
   }
 };
 
 export default function App() {
   const [view, setView] = useState<View>("overview");
   const [state, setState] = useState<LoadState>({ status: "loading" });
+
+  const [basket, setBasket] = useState<BasketState>({ status: "idle" });
+  const [basketOpen, setBasketOpen] = useState(false);
+  const [basketNotice, setBasketNotice] = useState<string | null>(null);
+  const [basketSaving, setBasketSaving] = useState(false);
+  // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
 
   const load = useCallback(async () => {
     if (!isTauri()) {
@@ -81,7 +124,103 @@ export default function App() {
     void load();
   }, [load]);
 
+  const readBasket = useCallback(async () => {
+    if (!isTauri()) {
+      setBasket({ status: "idle" });
+      return;
+    }
+    setBasket({ status: "loading" });
+    try {
+      const draft = await loadBasket();
+      setBasket({ status: "ready", path: draft.path, basket: draft.basket });
+      setBasketNotice(null);
+    } catch (error) {
+      const failure = basketFailure(error);
+      setBasket({
+        status: "blocked",
+        path: failure?.path ?? "",
+        kind: failure?.kind ?? "error",
+        message: failure?.message ?? errorText(error)
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void readBasket();
+  }, [readBasket]);
+
+  useEffect(() => {
+    if (!basketOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setBasketOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [basketOpen]);
+
+  const commitBasket = useCallback((next: Basket) => {
+    // 先做本地推演给出即时反馈，落盘结果以 Rust 归一后的草稿为准。
+    setBasket((current) => (current.status === "ready" ? { ...current, basket: next } : current));
+    setBasketSaving(true);
+    const run = saveChain.current.then(async () => {
+      try {
+        const draft = await saveBasket(next);
+        setBasket({ status: "ready", path: draft.path, basket: draft.basket });
+        setBasketNotice(null);
+      } catch (error) {
+        setBasketNotice(`保存清单草稿失败：${errorText(error)}`);
+        // 落盘失败后以磁盘为准重新读取，避免界面与草稿出现两套事实。
+        try {
+          const draft = await loadBasket();
+          setBasket({ status: "ready", path: draft.path, basket: draft.basket });
+        } catch (reloadError) {
+          const failure = basketFailure(reloadError);
+          setBasket({
+            status: "blocked",
+            path: failure?.path ?? "",
+            kind: failure?.kind ?? "error",
+            message: failure?.message ?? errorText(reloadError)
+          });
+        }
+      } finally {
+        setBasketSaving(false);
+      }
+    });
+    saveChain.current = run;
+  }, []);
+
+  const addToBasket = useCallback(
+    (item: BasketItem) => {
+      if (basket.status !== "ready") return;
+      commitBasket(addItem(basket.basket, item));
+    },
+    [basket, commitBasket]
+  );
+
+  const removeFromBasket = useCallback(
+    (key: string) => {
+      if (basket.status !== "ready") return;
+      commitBasket(removeItem(basket.basket, key));
+    },
+    [basket, commitBasket]
+  );
+
+  const changeScope = useCallback(
+    (key: string, scope: Scope) => {
+      if (basket.status !== "ready") return;
+      commitBasket(setItemScope(basket.basket, key, scope));
+    },
+    [basket, commitBasket]
+  );
+
   const meta = VIEW_META[view];
+  const basketCount = basket.status === "ready" ? basket.basket.items.length : null;
+  const basketLabel =
+    basket.status === "blocked"
+      ? "安装清单 · 需处理"
+      : basketCount === null
+        ? "安装清单"
+        : `安装清单 · ${basketCount}`;
 
   return (
     <div className="app">
@@ -107,8 +246,8 @@ export default function App() {
           <button className="nav-item" disabled>项目 · M5</button>
         </nav>
         <div className="sidebar-foot">
-          <div className="readonly-pill">M1 · 只读检测</div>
-          <p>不安装、不升级、不写配置。</p>
+          <div className="readonly-pill">M2 · 清单草稿</div>
+          <p>不安装、不升级、不写 mise 配置；清单只保存你的选择。</p>
         </div>
       </aside>
 
@@ -116,8 +255,11 @@ export default function App() {
         <header className="topbar">
           <div className="crumb">工作台 <span>/</span> {meta.label}</div>
           <div className="topbar-actions">
-            <span className="phase">M1 scaffold</span>
-            <button className="btn" onClick={() => void load()}>重新检测</button>
+            <span className="phase">M2 清单草稿</span>
+            <button className="btn" data-basket-open onClick={() => setBasketOpen(true)}>
+              {basketLabel}
+            </button>
+            <button className="btn ghost" onClick={() => void load()}>重新检测</button>
           </div>
         </header>
 
@@ -127,7 +269,7 @@ export default function App() {
               <h1>{meta.title}</h1>
               <p>{meta.lead}</p>
             </div>
-            <span className="status-pill">只读</span>
+            <span className="status-pill">{meta.badge}</span>
           </div>
 
           {state.status === "loading" && <LoadingCard />}
@@ -137,10 +279,34 @@ export default function App() {
           {state.status === "ready" && view === "overview" && (
             <OverviewPage state={state} onOpenTools={() => setView("tools")} onOpenDiagnostics={() => setView("diagnostics")} />
           )}
-          {state.status === "ready" && view === "tools" && <ToolsPage state={state} />}
+          {state.status === "ready" && view === "tools" && (
+            <ToolsPage
+              state={state}
+              basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
+              basketWritable={basket.status === "ready"}
+              onAdd={addToBasket}
+              onOpenBasket={() => setBasketOpen(true)}
+            />
+          )}
           {state.status === "ready" && view === "diagnostics" && <DiagnosticsPage state={state} />}
         </div>
       </main>
+
+      <BasketDrawer
+        state={basket}
+        open={basketOpen}
+        configDir={state.status === "ready" ? state.info.configDir : null}
+        notice={basketNotice}
+        saving={basketSaving}
+        onClose={() => setBasketOpen(false)}
+        onRetry={() => void readBasket()}
+        onRemove={removeFromBasket}
+        onScope={changeScope}
+        onBrowseTools={() => {
+          setBasketOpen(false);
+          setView("tools");
+        }}
+      />
     </div>
   );
 }
@@ -178,7 +344,7 @@ function MissingCard({ message }: { message: string }) {
         <span className="pill amber">需要安装</span>
       </div>
       <p className="muted">{message}</p>
-      <p>Windows 推荐使用 WinGet。确认后会调用系统包管理器；M1 只读阶段不自动执行。</p>
+      <p>Windows 推荐使用 WinGet。确认后会调用系统包管理器；当前阶段不自动执行。</p>
       <div className="command">
         <code>winget install --id jdx.mise -e</code>
       </div>
@@ -304,20 +470,34 @@ function OverviewPage({
   );
 }
 
-function ToolsPage({ state }: { state: ReadyState }) {
+function ToolsPage({
+  state,
+  basket,
+  basketWritable,
+  onAdd,
+  onOpenBasket
+}: {
+  state: ReadyState;
+  basket: Basket;
+  basketWritable: boolean;
+  onAdd: (item: BasketItem) => void;
+  onOpenBasket: () => void;
+}) {
   const [query, setQuery] = useState("");
+  const [detailTool, setDetailTool] = useState<string | null>(null);
   const { tools, toolsError } = state;
 
   const rows = useMemo(() => flattenTools(tools), [tools]);
   const filtered = useMemo(() => filterTools(rows, query), [rows, query]);
 
   const missingPath = rows.filter((row) => !row.version.installPath).length;
+  const detail = detailTool ? tools.find((tool) => tool.name === detailTool) ?? null : null;
 
   return (
     <section className="card">
       <div className="card-head">
         <div>
-          <span className="card-kicker">只读清单</span>
+          <span className="card-kicker">mise ls --json</span>
           <h2>{rows.length} 个版本 / {tools.length} 个工具</h2>
         </div>
         <input
@@ -332,6 +512,11 @@ function ToolsPage({ state }: { state: ReadyState }) {
       {toolsError && <p className="warning">工具列表读取失败：{toolsError}</p>}
       {!toolsError && rows.length === 0 && <p className="muted">mise 没有返回任何工具。</p>}
       {rows.length > 0 && filtered.length === 0 && <p className="muted">没有匹配 “{query}” 的工具。</p>}
+      {!basketWritable && (
+        <p className="warning note-line">
+          清单草稿当前不可写（读取失败或仍在加载），「加入清单」已停用；请先在安装清单里处理。
+        </p>
+      )}
 
       {filtered.length > 0 && (
         <div className="table-wrap">
@@ -344,25 +529,66 @@ function ToolsPage({ state }: { state: ReadyState }) {
                 <th>安装路径</th>
                 <th>来源</th>
                 <th>状态</th>
+                <th>清单</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => (
-                <tr key={`${row.tool}-${row.version.version}`}>
-                  <td className="mono strong">{row.tool}</td>
-                  <td className="mono">{row.version.version}</td>
-                  <td className="mono muted">{row.version.requestedVersion ?? "—"}</td>
-                  <td className="mono path">{row.version.installPath ?? "—"}</td>
+              {filtered.map((row) => {
+                const inBasket = Boolean(
+                  findItem(basket, {
+                    tool: row.tool,
+                    version: row.version.version,
+                    edition: row.version.edition
+                  })
+                );
+                return (
+                  <tr key={`${row.tool}-${row.version.version}`}>
+                    <td>
+                      <button
+                        className="btn sm ghost tool-open"
+                        data-tool-open={row.tool}
+                        title={`查看 ${row.tool} 的可安装版本`}
+                        onClick={() => setDetailTool(row.tool)}
+                      >
+                        <span className="mono strong">{row.tool}</span>
+                      </button>
+                    </td>
+                    <td className="mono">{row.version.version}</td>
+                    <td className="mono muted">{row.version.requestedVersion ?? "—"}</td>
+                    <td className="mono path">{row.version.installPath ?? "—"}</td>
                     <td className="mono muted path" title={row.version.source?.path}>
                       {row.version.source ? row.version.source.type : "—"}
                     </td>
-                  <td>
-                    <span className={`pill ${row.version.active ? "green" : row.version.installed ? "out" : "amber"}`}>
-                      {row.version.active ? "激活" : row.version.installed ? "已安装" : "未安装"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
+                    <td>
+                      <span className={`pill ${row.version.active ? "green" : row.version.installed ? "out" : "amber"}`}>
+                        {row.version.active ? "激活" : row.version.installed ? "已安装" : "未安装"}
+                      </span>
+                    </td>
+                    <td className="basket-cell">
+                      {inBasket ? (
+                        <button className="btn sm ghost" data-basket-open onClick={onOpenBasket}>已在清单</button>
+                      ) : (
+                        <button
+                          className="btn sm"
+                          data-basket-add={`${row.tool}@${row.version.version}`}
+                          disabled={!basketWritable}
+                          onClick={() =>
+                            onAdd({
+                              tool: row.tool,
+                              version: row.version.version,
+                              edition: row.version.edition,
+                              scope: "global",
+                              sources: ["tools"]
+                            })
+                          }
+                        >
+                          加入清单
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -373,7 +599,377 @@ function ToolsPage({ state }: { state: ReadyState }) {
           有 {missingPath} 个版本没有安装路径：可能未安装，或 mise 未报告该字段。
         </p>
       )}
+      <p className="muted note-line">
+        加入清单只记录「工具 + 版本 + 发行版 + 范围」，不执行安装；点工具名可查看可安装版本并把指定版本加入清单。
+      </p>
+
+      {detail && (
+        <ToolDetailDrawer
+          key={detail.name}
+          tool={detail}
+          basket={basket}
+          writable={basketWritable}
+          onAdd={onAdd}
+          onClose={() => setDetailTool(null)}
+        />
+      )}
     </section>
+  );
+}
+
+const REMOTE_ROW_LIMIT = 40;
+/** 下拉框里「默认发行版」选项的值：`<option value="">` 已被「请选择」占用。 */
+const DEFAULT_EDITION_KEY = "__default__";
+
+type RemoteState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; versions: RemoteVersion[] };
+
+/**
+ * 工具详情：已安装版本 + 按需加载的可安装版本。
+ *
+ * 发行版不在 mise 的 JSON 里，由版本前缀派生（ADR-0016）。是否给下拉框由
+ * 「实际存在几个发行版」决定：只有一个时按默认处理；多个时**必须让用户明确选择**，
+ * 不允许静默替他挑一个实现——装成 PyPy 还是 CPython 是用户的决定，不是产品的默认。
+ */
+function ToolDetailDrawer({
+  tool,
+  basket,
+  writable,
+  onAdd,
+  onClose
+}: {
+  tool: ToolInstall;
+  basket: Basket;
+  writable: boolean;
+  onAdd: (item: BasketItem) => void;
+  onClose: () => void;
+}) {
+  const [remote, setRemote] = useState<RemoteState>({ status: "idle" });
+  // undefined = 还没选；null = 默认发行版（无前缀）。
+  const [edition, setEdition] = useState<string | null | undefined>(undefined);
+
+  const load = useCallback(async () => {
+    setRemote({ status: "loading" });
+    try {
+      const versions = await listRemoteVersions(tool.name);
+      setRemote({ status: "ready", versions });
+    } catch (error) {
+      setRemote({ status: "error", message: errorText(error) });
+    }
+  }, [tool.name]);
+
+  const groups = remote.status === "ready" ? editionGroups(remote.versions) : [];
+  const choiceNeeded = needsEditionChoice(groups);
+  const activeEdition = choiceNeeded ? edition : (groups[0]?.edition ?? null);
+  const activeGroup = groups.find((group) => group.edition === (activeEdition ?? null)) ?? null;
+  const blocked = choiceNeeded && edition === undefined;
+  const rows = activeGroup ? activeGroup.versions.slice(0, REMOTE_ROW_LIMIT) : [];
+  const total = activeGroup ? activeGroup.versions.length : 0;
+
+  return (
+    <div
+      className="overlay side"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="toolTitle">
+        <div className="drawer-head">
+          <div>
+            <div className="drawer-title" id="toolTitle">
+              <span className="mono">{tool.name}</span>
+            </div>
+            <div className="drawer-sub">
+              {tool.versions.length} 个已安装版本；可安装版本按需请求，不自动访问远端。
+            </div>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="关闭工具详情">×</button>
+        </div>
+
+        <div className="drawer-body">
+          <section className="detail-section">
+            <div className="detail-head">
+              <h3>已安装</h3>
+              <span className="muted">来自 mise ls --json</span>
+            </div>
+            <ul className="version-list">
+              {tool.versions.map((version) => {
+                const spec = { tool: tool.name, version: version.version, edition: version.edition };
+                const inBasket = Boolean(findItem(basket, spec));
+                return (
+                  <li className="version-row" key={version.version}>
+                    <div className="version-main">
+                      <span className="mono strong">{version.version}</span>
+                      {version.edition && <span className="pill">{editionLabel(version.edition)}</span>}
+                      <span className="muted">
+                        {version.active ? "激活" : version.installed ? "已安装" : "未安装"}
+                      </span>
+                    </div>
+                    {inBasket ? (
+                      <span className="muted">已在清单</span>
+                    ) : (
+                      <button
+                        className="btn sm"
+                        data-basket-add={`${tool.name}@${version.version}`}
+                        disabled={!writable}
+                        onClick={() => onAdd({ ...spec, scope: "global", sources: ["tools"] })}
+                      >
+                        加入清单
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="detail-section">
+            <div className="detail-head">
+              <h3>可安装版本</h3>
+              {remote.status === "ready" && <span className="muted">{remote.versions.length} 个版本</span>}
+            </div>
+
+            {remote.status === "idle" && (
+              <>
+                <p className="muted note-line">
+                  读取 mise 的远端版本列表会访问外网，所以不自动请求；加载后才知道这个工具到底有几个发行版。
+                </p>
+                <button className="btn" data-load-remote onClick={() => void load()}>
+                  加载可安装版本
+                </button>
+              </>
+            )}
+
+            {remote.status === "loading" && <p className="muted">正在读取可安装版本…</p>}
+
+            {remote.status === "error" && (
+              <>
+                <p className="error-text">{remote.message}</p>
+                <button className="btn" onClick={() => void load()}>重试</button>
+              </>
+            )}
+
+            {remote.status === "ready" && (
+              <>
+                <p className="muted note-line" data-edition-summary>
+                  {editionSummary(groups)}
+                </p>
+
+                {choiceNeeded && (
+                  <label className="field">
+                    <span className="field-label">发行版</span>
+                    <select
+                      className="input"
+                      data-edition-select
+                      value={edition === undefined ? "" : (edition ?? DEFAULT_EDITION_KEY)}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setEdition(value === "" ? undefined : value === DEFAULT_EDITION_KEY ? null : value);
+                      }}
+                    >
+                      <option value="">请选择发行版</option>
+                      {groups.map((group) => (
+                        <option key={group.label} value={group.edition ?? DEFAULT_EDITION_KEY}>
+                          {group.label}（{group.versions.length} 个版本）
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {blocked ? (
+                  <p className="warning note-line">
+                    同名工具下有多个实现；先选发行版，才能确定要装哪一个。
+                  </p>
+                ) : null}
+
+                {!blocked && (
+                  <>
+                    <ul className="version-list" data-remote-list>
+                      {rows.map((entry) => {
+                        const spec = { tool: tool.name, version: entry.version, edition: activeEdition ?? null };
+                        const inBasket = Boolean(findItem(basket, spec));
+                        return (
+                          <li className="version-row" key={entry.version}>
+                            <div className="version-main">
+                              <span className="mono">{entry.version}</span>
+                              {entry.createdAt && <span className="muted">{entry.createdAt.slice(0, 10)}</span>}
+                            </div>
+                            {inBasket ? (
+                              <span className="muted">已在清单</span>
+                            ) : (
+                              <button
+                                className="btn sm"
+                                data-basket-add={`${tool.name}@${entry.version}`}
+                                disabled={!writable}
+                                onClick={() => onAdd({ ...spec, scope: "global", sources: ["tools"] })}
+                              >
+                                加入清单
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {total > rows.length && (
+                      <p className="muted note-line">
+                        共 {total} 个版本，只显示最新 {rows.length} 个；换成其他发行版可看到对应的版本。
+                      </p>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+
+        <div className="drawer-foot">
+          <span className="muted">加入清单只记录选择，不执行安装；预检与安装属于 M2-03 / M2-04。</span>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function BasketDrawer({
+  state,
+  open,
+  configDir,
+  notice,
+  saving,
+  onClose,
+  onRetry,
+  onRemove,
+  onScope,
+  onBrowseTools
+}: {
+  state: BasketState;
+  open: boolean;
+  configDir: string | null;
+  notice: string | null;
+  saving: boolean;
+  onClose: () => void;
+  onRetry: () => void;
+  onRemove: (key: string) => void;
+  onScope: (key: string, scope: Scope) => void;
+  onBrowseTools: () => void;
+}) {
+  if (!open) return null;
+
+  return (
+    <div
+      className="overlay side"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <aside className="drawer basket-drawer" role="dialog" aria-modal="true" aria-labelledby="basketTitle">
+        <div className="drawer-head">
+          <div>
+            <div className="drawer-title" id="basketTitle">安装清单</div>
+            <div className="drawer-sub">
+              {state.status === "ready" ? basketSummary(state.basket) : "所有选择都集中在这里，统一安装"}
+            </div>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="关闭安装清单">×</button>
+        </div>
+
+        <div className="drawer-body">
+          {notice && <p className="error-text">{notice}</p>}
+
+          {state.status === "idle" && <p className="muted">浏览器预览下不提供清单草稿。</p>}
+          {state.status === "loading" && <p className="muted">正在读取清单草稿…</p>}
+
+          {state.status === "blocked" && (
+            <section className="card">
+              <div className="card-head">
+                <div>
+                  <span className="card-kicker">草稿无法读取</span>
+                  <h2>{state.kind === "corrupt" ? "清单草稿已损坏" : "读取清单草稿失败"}</h2>
+                </div>
+                <span className="pill red">已停用写入</span>
+              </div>
+              <p className="error-text">{state.message}</p>
+              {state.path && (
+                <p className="muted note-line">
+                  文件位置：<span className="mono">{state.path}</span>
+                </p>
+              )}
+              <p className="muted note-line">
+                原文件未被修改。为避免覆盖你的选择，写入已停用；请先备份或修复该文件，再重新读取。
+              </p>
+              <button className="btn" onClick={onRetry}>重新读取</button>
+            </section>
+          )}
+
+          {state.status === "ready" && state.basket.items.length === 0 && (
+            <div className="basket-empty">
+              <b>安装清单还是空的</b>
+              <p>在工具页点「加入清单」；这里只保存选择，不会立刻安装。</p>
+              <button className="btn" onClick={onBrowseTools}>去工具页挑选</button>
+            </div>
+          )}
+
+          {state.status === "ready" && state.basket.items.length > 0 && (
+            <div className="basket-list">
+              {state.basket.items.map((item) => {
+                const key = basketKey(item);
+                const spec = itemSpec(item);
+                return (
+                  <div className="basket-item" key={key} data-basket-item={key} data-basket-spec={spec}>
+                    <div className="basket-item-main">
+                      <div className="basket-item-name mono">{spec}</div>
+                      <div className="basket-item-meta">来源：{item.sources.length ? item.sources.join(" · ") : "—"}</div>
+                      <div className="seg basket-scope" role="group" aria-label={`${spec} 安装范围`}>
+                        {SCOPES.map((scope) => (
+                          <button
+                            key={scope}
+                            className={item.scope === scope ? "on" : ""}
+                            data-basket-scope={scope}
+                            aria-pressed={item.scope === scope}
+                            onClick={() => onScope(key, scope)}
+                          >
+                            {SCOPE_LABEL[scope]}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="basket-note">{scopeNote(item.scope, configDir)}</p>
+                    </div>
+                    <button
+                      className="icon-btn basket-remove"
+                      data-basket-remove={key}
+                      aria-label={`从清单移除 ${spec}`}
+                      onClick={() => onRemove(key)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+              <p className="muted note-line">
+                版本与发行版选择（M2-02）、预检分类（M2-03）尚未接入；当前每项按已安装版本记录。
+              </p>
+            </div>
+          )}
+
+          {state.status === "ready" && (
+            <p className="muted note-line basket-path">
+              草稿保存在 <span className="mono">{state.path}</span>（仅本机，不上传）。
+            </p>
+          )}
+        </div>
+
+        <div className="drawer-foot basket-foot">
+          <span className="basket-summary">
+            {saving ? "正在保存草稿…" : "预检与安装尚未接入（M2-03 / M2-04）；清单只保存选择，不执行任何 mise 命令。"}
+          </span>
+          <button className="btn primary" disabled>统一安装 · M2-04</button>
+        </div>
+      </aside>
+    </div>
   );
 }
 
@@ -432,7 +1028,7 @@ function DiagnosticsPage({ state }: { state: ReadyState }) {
           <div><dt>shims 目录</dt><dd title={info.shimsDir ?? ""}>{info.shimsDir ?? "未报告"}</dd></div>
           <div><dt>缓存目录</dt><dd title={info.cacheDir ?? ""}>{info.cacheDir ?? "未报告"}</dd></div>
         </dl>
-        <p className="muted note-line">M1 只解释当前状态，不写入 shell profile；activate 引导属于 M4-04。</p>
+        <p className="muted note-line">当前只解释状态，不写入 shell profile；activate 引导属于 M4-04。</p>
       </section>
 
       <section className="card">

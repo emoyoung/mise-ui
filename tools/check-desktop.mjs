@@ -1,4 +1,4 @@
-// 桌面壳只读页面的自动化验收：通过 CDP 读取真实 WebView2 页面。
+// 桌面壳页面的自动化验收：通过 CDP 读取真实 WebView2 页面。
 //
 // 前置：以开启调试端口的配置启动应用，例如
 //   pnpm tauri dev --config <本地 cdp 覆盖配置>
@@ -6,10 +6,15 @@
 // 不要把这些参数写进 tauri.conf.json，也不要提交带来安全降级的参数。
 //
 // 用法：
-//   node tools/check-desktop.mjs [--port 9223] [--out docs/design]
+//   node tools/check-desktop.mjs [--port 9223] [--out docs/design] [--keep-basket] [--expect-item <spec>]
 //
-// 检查内容：概览/工具/诊断三页的真实文案、工具表 6 列与安装路径、更新检查可完成、控制台 0 错误。
+// 检查内容：概览/工具/诊断三页的真实文案、工具表 7 列与安装路径、更新检查可完成、
+// 安装清单（加入 / 范围切换 / 刷新后仍在 / 移除），以及控制台 0 错误。
 // 失败时退出码为 1。
+//
+// 清单草稿会被真实写入应用数据目录；默认在检查结束后清空，
+// `--keep-basket` 保留草稿（用于重启应用后配合 `--expect-item` 验证恢复）。
+// `--expect-item node@24.21.0` 断言重启后草稿里仍有该项且范围为「仅安装」。
 
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -22,7 +27,9 @@ function argValue(flag, fallback) {
 
 const PORT = argValue("--port", process.env.CDP_PORT ?? "9223");
 const OUT_DIR = resolve(argValue("--out", "docs/design"));
-const EXPECTED_HEADERS = ["工具", "版本", "配置请求", "安装路径", "来源", "状态"];
+const KEEP_BASKET = args.includes("--keep-basket");
+const EXPECT_ITEM = argValue("--expect-item", null);
+const EXPECTED_HEADERS = ["工具", "版本", "配置请求", "安装路径", "来源", "状态", "清单"];
 
 const failures = [];
 function check(condition, message) {
@@ -117,6 +124,52 @@ async function main() {
     })()
   `);
 
+  const openBasket = () => evaluate(`
+    (() => {
+      const button = document.querySelector('.topbar [data-basket-open]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()
+  `);
+
+  const closeBasket = () => evaluate(`
+    (() => {
+      const button = document.querySelector('.drawer [aria-label="关闭安装清单"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    })()
+  `);
+
+  const drawerItems = () => evaluate(`
+    [...document.querySelectorAll('[data-basket-item]')].map((node) => ({
+      spec: node.getAttribute('data-basket-spec'),
+      scope: node.querySelector('[data-basket-scope].on')?.getAttribute('data-basket-scope') ?? null,
+      note: node.querySelector('.basket-note')?.innerText ?? ''
+    }))
+  `);
+
+  const basketLabel = () => evaluate(`
+    document.querySelector('.topbar [data-basket-open]')?.innerText.trim() ?? ''
+  `);
+
+  async function clearBasketItems() {
+    for (let round = 0; round < 20; round += 1) {
+      const removed = await evaluate(`
+        (() => {
+          const button = document.querySelector('[data-basket-remove]');
+          if (!button) return false;
+          button.click();
+          return true;
+        })()
+      `);
+      if (!removed) break;
+      await sleep(200);
+    }
+    await waitFor("!!document.querySelector('.basket-empty')", "清单清空", 15_000);
+  }
+
   const shots = [];
 
   // 概览
@@ -159,6 +212,263 @@ async function main() {
   const missingSource = (rows ?? []).filter((cells) => (!cells[4] || cells[4] === "—") && cells[5] === "激活");
   check(missingSource.length === 0, `有 ${missingSource.length} 个激活版本缺少来源`);
   shots.push(await screenshot("app-tools.png"));
+
+  // 固定列宽 + 长版本号/长路径的回归检查：单元格不允许横向溢出（文字会压到相邻列）。
+  const overflowing = await evaluate(`
+    [...document.querySelectorAll('td')]
+      .filter((td) => td.scrollWidth > td.clientWidth + 1)
+      .map((td) => td.innerText.trim().slice(0, 60))
+  `);
+  check(
+    (overflowing ?? []).length === 0,
+    `有 ${(overflowing ?? []).length} 个单元格横向溢出：${JSON.stringify((overflowing ?? []).slice(0, 3))}`
+  );
+
+  // 工具详情：已安装版本 + 按需加载的可安装版本 + 发行版下拉（M2-02 / ADR-0016）
+  const detailTool = await evaluate(`
+    (() => {
+      const rows = [...document.querySelectorAll('tbody tr')];
+      const name = (tr) => tr.querySelector('[data-tool-open]')?.getAttribute('data-tool-open') ?? '';
+      const target = rows.find((tr) => /^(java|python)$/.test(name(tr))) ?? rows[0];
+      const button = target?.querySelector('[data-tool-open]');
+      if (!button) return null;
+      const tool = name(target);
+      button.click();
+      return tool;
+    })()
+  `);
+  check(Boolean(detailTool), "工具表没有可打开详情的工具名按钮");
+
+  if (detailTool) {
+    await waitFor("!!document.querySelector('.drawer [data-load-remote]')", "工具详情抽屉", 15_000);
+    // 「按需」必须是真的按需：加载前不能已经有远端结果。
+    check(
+      !(await evaluate("!!document.querySelector('[data-edition-summary]')")),
+      "工具详情在点击加载前就出现了版本摘要"
+    );
+
+    check(
+      await evaluate("(() => { const b = document.querySelector('[data-load-remote]'); if (!b) return false; b.click(); return true; })()"),
+      "未找到「加载可安装版本」按钮"
+    );
+
+    // 远端请求走网络，java 可达上千条，给足等待时间。
+    await waitFor("!!document.querySelector('[data-edition-summary]')", "发行版摘要", 90_000);
+    const editionSummaryText = await evaluate(
+      "document.querySelector('[data-edition-summary]')?.innerText.trim() ?? ''"
+    );
+    check(/个发行版/.test(editionSummaryText), `发行版摘要文案不符：${editionSummaryText}`);
+
+    const selectInfo = await evaluate(`
+      (() => {
+        const select = document.querySelector('[data-edition-select]');
+        if (!select) return null;
+        return { count: select.options.length, first: select.options[0].textContent.trim() };
+      })()
+    `);
+
+    if (selectInfo) {
+      check(selectInfo.count >= 3, `多发行版工具的下拉项过少：${JSON.stringify(selectInfo)}`);
+      check(/请选择发行版/.test(selectInfo.first), `下拉首项应为占位提示，实际 ${selectInfo.first}`);
+      // 未选发行版时不允许加入：版本列表不出现，且给出原因。
+      check(
+        !(await evaluate("!!document.querySelector('[data-remote-list]')")),
+        "未选择发行版时就显示了版本列表"
+      );
+      check(
+        await evaluate("!!document.querySelector('.drawer .warning')"),
+        "未选择发行版时没有说明原因"
+      );
+
+      const picked = await evaluate(`
+        (() => {
+          const select = document.querySelector('[data-edition-select]');
+          if (!select) return null;
+          const option = [...select.options].find((entry) => entry.value !== '');
+          if (!option) return null;
+          const setValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+          setValue.call(select, option.value);
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          return option.textContent.trim();
+        })()
+      `);
+      check(Boolean(picked), "无法选择发行版");
+      await waitFor("!!document.querySelector('[data-remote-list]')", "选定发行版后的版本列表", 15_000);
+    } else {
+      // 单发行版工具：不出现下拉框，但必须能看到版本列表。
+      check(
+        /只有 1 个发行版/.test(editionSummaryText),
+        `单发行版摘要文案不符：${editionSummaryText}`
+      );
+      await waitFor("!!document.querySelector('[data-remote-list]')", "单发行版的版本列表", 15_000);
+    }
+
+    const remoteRows = await evaluate(
+      "document.querySelectorAll('[data-remote-list] .version-row').length"
+    );
+    check((remoteRows ?? 0) > 0, "可安装版本列表为空");
+    shots.push(await screenshot("app-tool-detail.png"));
+
+    // 从详情里加入清单，验证发行版随选择一起写入（判重键含 edition）。
+    const detailSpec = await evaluate(`
+      (() => {
+        const selector = ['[data-remote-list] [data-basket-add]:not([disabled])', '[data-basket-add]:not([disabled])'];
+        for (const part of selector) {
+          const button = document.querySelector(part);
+          if (!button) continue;
+          const spec = button.getAttribute('data-basket-add');
+          button.click();
+          return spec;
+        }
+        return null;
+      })()
+    `);
+    check(Boolean(detailSpec), "工具详情里没有可用的「加入清单」按钮");
+    if (detailSpec) {
+      await waitFor(
+        "document.querySelector('.topbar [data-basket-open]')?.innerText.includes('· 1')",
+        "详情加入后顶栏计数变为 1",
+        15_000
+      );
+      await waitFor(
+        "!!document.querySelector('.drawer [data-basket-add] ~ *') || !!document.querySelector('.drawer .muted')",
+        "详情内的加入状态更新",
+        15_000
+      );
+      const shownEdition = await evaluate("document.querySelector('[data-edition-select]')?.value ?? null");
+      check(
+        shownEdition === null || shownEdition !== "",
+        `详情加入后发行版选择被重置：${shownEdition}`
+      );
+    }
+
+    check(
+      await evaluate("(() => { const b = document.querySelector('.drawer .icon-btn'); if (!b) return false; b.click(); return true; })()"),
+      "无法关闭工具详情抽屉"
+    );
+    await waitFor("!document.querySelector('[data-load-remote]')", "工具详情关闭", 15_000);
+  }
+
+  // 失败路径：命令必须把 mise 的原因原样回传，界面才有「重试」可点，而不是静默空列表。
+  const remoteFailure = await evaluate(`
+    (async () => {
+      try {
+        await window.__TAURI_INTERNALS__.invoke('list_remote_versions', { tool: 'mise-ui-no-such-tool' });
+        return 'resolved-without-error';
+      } catch (error) {
+        return String(error);
+      }
+    })()
+  `);
+  check(
+    remoteFailure !== "resolved-without-error",
+    "查询不存在的工具时命令没有报错（失败会被静默吞掉）"
+  );
+  check(
+    /not found|ERROR/i.test(remoteFailure ?? ""),
+    `查询失败未回传 mise 的原因：${remoteFailure}`
+  );
+
+  // 安装清单
+  if (EXPECT_ITEM) {
+    // 重启后的恢复验证：只读断言，不改动草稿。
+    check(await openBasket(), "未找到顶栏「安装清单」按钮");
+    await waitFor("!!document.querySelector('[data-basket-item]')", "重启后的清单项", 15_000);
+    const items = (await drawerItems()) ?? [];
+    const found = items.find((entry) => entry.spec === EXPECT_ITEM);
+    check(Boolean(found), `重启后清单缺少 ${EXPECT_ITEM}：${JSON.stringify(items)}`);
+    if (found) {
+      check(found.scope === "installOnly", `重启后范围应为 installOnly，实际 ${found.scope}`);
+      check(/不修改任何配置文件/.test(found.note), "重启后范围说明未保留");
+    }
+    shots.push(await screenshot("app-basket-restart.png"));
+    check(await closeBasket(), "无法关闭清单抽屉");
+  } else {
+    // 基线：先清掉历史草稿，保证本次断言从空清单开始。
+    check(await openBasket(), "未找到顶栏「安装清单」按钮");
+    await waitFor("!!document.querySelector('.drawer')", "清单抽屉", 15_000);
+    const existing = (await drawerItems()) ?? [];
+    if (existing.length > 0) await clearBasketItems();
+    check(await closeBasket(), "无法关闭清单抽屉");
+
+    const addSpec = await evaluate(`
+      (() => {
+        const button = document.querySelector('tbody [data-basket-add]:not([disabled])');
+        if (!button) return null;
+        const spec = button.getAttribute('data-basket-add');
+        button.click();
+        return spec;
+      })()
+    `);
+    check(Boolean(addSpec), "工具页没有可用的「加入清单」按钮");
+
+    if (addSpec) {
+      await waitFor(
+        "document.querySelector('.topbar [data-basket-open]')?.innerText.includes('· 1')",
+        "顶栏清单计数变为 1",
+        15_000
+      );
+      await waitFor("!!document.querySelector('tbody [data-basket-open]')", "行按钮变为「已在清单」", 15_000);
+
+      check(await openBasket(), "未找到顶栏「安装清单」按钮");
+      await waitFor("!!document.querySelector('[data-basket-item]')", "清单项", 15_000);
+      const added = (await drawerItems()) ?? [];
+      check(added.length === 1, `清单应只有 1 项，实际 ${added.length}`);
+      check(added[0]?.spec === addSpec, `清单项应为 ${addSpec}，实际 ${added[0]?.spec}`);
+      check(added[0]?.scope === "global", `默认范围应为 global，实际 ${added[0]?.scope}`);
+      check(/写入全局配置/.test(added[0]?.note ?? ""), "全局范围说明未展示配置影响");
+
+      const draftPath = await evaluate("document.querySelector('.basket-path')?.innerText ?? ''");
+      check(/basket\.json/.test(draftPath), `未展示草稿位置：${draftPath}`);
+
+      const installDisabled = await evaluate(`
+        [...document.querySelectorAll('.drawer-foot button')].some((button) => button.disabled)
+      `);
+      check(installDisabled, "「统一安装」应保持禁用：安装能力尚未接入");
+      shots.push(await screenshot("app-basket.png"));
+
+      // 切换范围：说明必须立即更新。
+      await evaluate(`
+        (() => {
+          const button = document.querySelector('[data-basket-scope="installOnly"]');
+          if (button) button.click();
+          return Boolean(button);
+        })()
+      `);
+      await waitFor(
+        "document.querySelector('[data-basket-item] [data-basket-scope].on')?.getAttribute('data-basket-scope') === 'installOnly'",
+        "范围切换为仅安装",
+        15_000
+      );
+      const switched = (await drawerItems()) ?? [];
+      check(/不修改任何配置文件/.test(switched[0]?.note ?? ""), "切换范围后说明未更新");
+
+      // 刷新页面：草稿必须从磁盘恢复，而不是依赖内存状态。
+      await send("Page.reload");
+      await waitFor("!!document.querySelector('.app')", "刷新后的应用外壳");
+      await clickNav("工具");
+      await waitFor("!!document.querySelector('table')", "刷新后的工具表");
+      check(await openBasket(), "刷新后未找到顶栏「安装清单」按钮");
+      await waitFor("!!document.querySelector('[data-basket-item]')", "刷新后的清单项", 15_000);
+      const reloaded = (await drawerItems()) ?? [];
+      const kept = reloaded.find((entry) => entry.spec === addSpec);
+      check(Boolean(kept), `刷新后清单缺少 ${addSpec}：${JSON.stringify(reloaded)}`);
+      check(kept?.scope === "installOnly", `刷新后范围应为 installOnly，实际 ${kept?.scope}`);
+
+      if (!KEEP_BASKET) {
+        await clearBasketItems();
+        check(await closeBasket(), "无法关闭清单抽屉");
+        await waitFor(
+          "document.querySelector('.topbar [data-basket-open]')?.innerText.includes('· 0')",
+          "顶栏清单计数归零",
+          15_000
+        );
+      } else {
+        check(await closeBasket(), "无法关闭清单抽屉");
+        console.log(`basket kept: ${addSpec} (installOnly)`);
+      }
+    }
+  }
 
   // 诊断页
   check(await clickNav("诊断"), "未找到「诊断」导航项");
@@ -203,10 +513,12 @@ async function main() {
   check(consoleErrors.length === 0, `控制台错误：${consoleErrors.join(" | ")}`);
   check(exceptions.length === 0, `未捕获异常：${exceptions.join(" | ")}`);
 
+  const finalBasketLabel = await basketLabel();
   socket.close();
 
   console.log(`overview: ${overview.split("\n")[0]}`);
   console.log(`tools: ${(rows ?? []).length} 行，列 ${headers.join("/")}`);
+  console.log(`basket label: ${finalBasketLabel}`);
   console.log(`screenshots: ${shots.length}`);
   if (failures.length > 0) {
     console.error("desktop check failed:");

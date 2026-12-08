@@ -17,7 +17,8 @@
     "check:docs": "node tools/check-docs.mjs",
     "check:prototype": "node tools/check-prototype.mjs",
     "check:desktop": "node tools/check-desktop.mjs",
-    "check": "node tools/check-docs.mjs && node tools/check-prototype.mjs && pnpm build",
+    "check:design": "node tools/check-design.mjs",
+    "check": "node tools/check-docs.mjs && node tools/check-design.mjs && node tools/check-prototype.mjs && pnpm build",
     "test:ui": "node --experimental-strip-types --test apps/desktop/src/viewModel.test.ts"
   }
 }

@@ -1,7 +1,7 @@
 # 架构说明
 
-Last updated: 2026-12-07
-Status: 已定方向，M1 待落地
+Last updated: 2026-12-08
+Status: M1 只读切片已落地；M2-01 清单草稿已接入命令层与界面
 
 ## 目标
 
@@ -86,6 +86,8 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 | `mise outdated --json` | 可升级工具（需网络） | map: tool → `{name, requested, current, bump, latest, release_url, source}` |
 
 M1 已捕获上述全部夹具（`crates/mise-core/tests/fixtures/`，路径脱敏为 `C:\Users\dev`）。
+
+**发行版不是字段，是前缀**：`ls --json` 与 `ls-remote --json` 都没有 `edition`，发行版编码在版本字符串里（`cpython-3.12.0`、`temurin-21.0.1+12`、`graalvm-community-innovation-25.0.3`）。因此 `raw` 层保留 mise 原样字段，`model` 层增加**派生**字段 `edition`（`crates/mise-core/src/edition.rs`，规则见 ADR-0016）。派生字段不可直接反序列化，只能经 `raw` → `model` 转换产生。
 
 仍需在 M1 补齐：
 
@@ -240,6 +242,29 @@ UI 点击安装
 - 不在用户未确认时修改 shell profile；`mise activate` 只展示/引导。
 - 配置文件备份作为 M5 增强项；不能替代预检。
 
+## 清单草稿（M2-01）
+
+清单草稿是**唯一会被本应用写入的文件**，与 mise 配置无关：不执行任何 mise 命令，不触碰 `mise.toml`。
+
+```text
+前端（乐观推演，规则与 Rust 一致）
+   │  load_basket / save_basket（IPC）
+   ▼
+src-tauri  解析 app_data_dir → basket.json；错误转成结构化 { path, kind, message }
+   ▼
+mise-core::basket  判重键、归一、原子写入（tmp + rename）、损坏报错
+```
+
+约定（ADR-0012 / ADR-0014）：
+
+- 路径：Tauri `app_data_dir()`（Windows 为 `%APPDATA%\dev.miseui.app\basket.json`），核心层不猜目录，路径随结果返回并展示在界面上。
+- 读取：文件不存在 → 空清单；JSON 损坏 → 返回 `kind: "corrupt"`，**保留原文件**；界面进入 blocked 态并停用全部写入入口，直到用户「重新读取」成功。
+- 写入：前端即时更新 → 保存串行化（按点击顺序）→ 成功后以 Rust 回传的归一结果覆盖本地状态；失败则回读磁盘，磁盘是唯一事实。
+- 读取时机：只在应用加载时读取；外部修改需重新读取或重启。
+- 前端不得直接读写文件；草稿路径不作为参数暴露给前端，避免任意路径写入。
+
+当前阶段边界：清单保存 `tool + version + edition + scope + sources`，并且版本/发行版选择已接入（M2-02：工具详情按需调用 `list_remote_versions`，多发行版时要求显式选择，选中项连同 edition 写入清单）；预检（M2-03）与安装（M2-04）尚未接入，界面上的「统一安装」仍为禁用占位。
+
 ## 安全模型
 
 | 风险 | 措施 |
@@ -283,7 +308,9 @@ canonical(path) starts_with(canonical(allowed_root))
 ```text
 apps/
   desktop/                 React + TS + Vite
-    src/                   App.tsx / api.ts / styles.css（概览、工具、诊断）
+    src/                   App.tsx / api.ts / viewModel.ts（概览、工具、诊断）
+    src/ui/                设计令牌与组件层（tokens/base/components，见设计系统）
+    src/styles.css         应用外壳：导入 ui/ 并定义侧栏、顶栏、内容区
     src-tauri/             Tauri 壳、命令层、图标、配置
 crates/
   mise-core/               CLI 契约、进程、预检、安装方式
@@ -292,6 +319,7 @@ crates/
     src/raw.rs             mise JSON 反序列化（snake_case）
     src/model.rs           输出模型（camelCase）
     src/parse.rs           JSON → 模型 + 诊断字段组装
+    src/basket.rs          清单模型、判重、归一、草稿原子读写
     tests/fixtures.rs      夹具契约测试
     tests/fixtures/        脱敏后的真实输出
     tests/live.rs          真实 mise 验证（默认 #[ignore]）
@@ -301,7 +329,23 @@ tools/                     校验脚本
 .github/                   CI/模板
 ```
 
-原型（`docs/design/src`）保持独立，不参与 Tauri 构建；正式 UI 在 M1 从原型的布局与设计令牌迁移，避免原型代码直接进产品。
+原型（`docs/design/src`）保持独立，不参与 Tauri 构建，也不参与产品样式；正式 UI 继承原型的布局与信息架构，视觉基线由设计系统决定（ADR-0015）。
+
+## 样式分层
+
+界面样式分四层，单向依赖，禁止越层：
+
+```text
+ui/tokens.css      令牌：颜色 / 字阶 / 间距 / 圆角 / 阴影（明暗两套，唯一事实源）
+ui/base.css        元素基线：重置、排版、焦点环、滚动条
+ui/components.css  组件：按钮 / 徽章 / 卡片 / 表格 / 输入 / 分段 / 抽屉 / 提示
+styles.css         外壳：侧栏 / 顶栏 / 内容区 / 页面标题，仅导入上述三层
+```
+
+- 页面组件（`App.tsx` 内的各个 Page）不拥有独立样式，只能用组件类与工具类组合。
+- 颜色只能出现在 `tokens.css`；其余文件使用 `var(--token)`，由 `tools/check-design.mjs` 强制。
+- 字号下限 12px，同样由脚本强制；这是为了避免回到「9px 微缩界面」。
+- `docs/design/styleguide.html` 由同一批 CSS 生成，改样式不重建会 CI 失败，因此文档与实现不会分叉。
 
 ## 测试策略
 
@@ -310,8 +354,9 @@ tools/                     校验脚本
 - **错误夹具**：mise 不存在、命令非零退出、JSON 截断、旧版本缺字段、含 BOM/CRLF。
 - **预检单测**：reuse/new/upgrade、发行版未知、重复清单项、大小写路径。
 - **进程测试**：参数数组、取消、stderr、退出码；Windows CI 上可用假 `mise` 脚本。
-- **前端逻辑**：`apps/desktop/src/viewModel.test.ts` 用 Node 内置 `node:test` + `--experimental-strip-types` 直接跑 TS，覆盖安装方式文案、shell 摘要、告警截断、工具扁平化与过滤，不引入 DOM 环境（`pnpm test:ui`）。
-- **前端集成**：`tools/check-desktop.mjs` 通过 CDP 断言真实页面的文案、表格列与更新检查；需要 DOM 级组件测试时再引入 Vitest + Testing Library。
+- **前端逻辑**：`apps/desktop/src/viewModel.test.ts` 用 Node 内置 `node:test` + `--experimental-strip-types` 直接跑 TS，覆盖安装方式文案、shell 摘要、告警截断、工具扁平化与过滤，以及清单判重/范围/排序/摘要（`pnpm test:ui`）。
+- **设计约束**：`node tools/check-design.mjs` 校验令牌唯一源、明暗令牌成对、颜色字面量、字号下限、`!important` 与样式指南同步。
+- **前端集成**：`tools/check-desktop.mjs` 通过 CDP 断言真实页面的文案、表格列、更新检查与清单流程（加入 → 切范围 → 刷新后仍在 → 移除）；`--keep-basket` 与 `--expect-item <spec>` 用于重启应用后验证草稿恢复。需要 DOM 级组件测试时再引入 Vitest + Testing Library。
 - **桌面壳验证**：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动 `pnpm tauri dev`，用 CDP 断言真实页面文案、表格列与控制台错误数（M1 已按此验证概览/工具/诊断三页）。
 - **发布前**：Windows 真机安装、检测已有 mise、安装一个工具、升级 mise（按安装方式）。
 

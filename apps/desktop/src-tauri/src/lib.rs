@@ -1,3 +1,8 @@
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use tauri::{AppHandle, Manager};
+
 #[tauri::command]
 fn detect_mise() -> Result<mise_core::MiseInfo, String> {
     mise_core::detect_mise().map_err(|error| error.to_string())
@@ -15,13 +20,97 @@ fn check_outdated() -> Result<Vec<mise_core::OutdatedTool>, String> {
     mise_core::list_outdated().map_err(|error| error.to_string())
 }
 
+/// 按需读取某个工具的可安装版本（`mise ls-remote --json <tool>`）。
+///
+/// 只读且会访问 registry/远端，必须由用户在工具详情里显式触发，不在启动时自动调用。
+/// 失败直接把原因回传前端，由界面提供重试，不做静默降级。
+#[tauri::command]
+fn list_remote_versions(tool: String) -> Result<Vec<mise_core::RemoteVersion>, String> {
+    mise_core::list_remote_versions(&tool).map_err(|error| error.to_string())
+}
+
+/// 清单草稿的读取结果：草稿路径 + 归一后的清单。
+///
+/// 路径一并返回，是为了让界面能说明「选择保存在哪里」，而不是静默写文件。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BasketDraft {
+    path: String,
+    basket: mise_core::Basket,
+}
+
+/// 草稿读写失败时的结构化错误。
+///
+/// `kind` 让前端区分「草稿损坏」与「读写失败」：损坏时必须提示并保留原文件，
+/// 不能静默重置（ADR-0012），因此写入入口需要被阻断。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BasketFailure {
+    path: String,
+    kind: &'static str,
+    message: String,
+}
+
+fn draft_path(app: &AppHandle) -> Result<PathBuf, BasketFailure> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| mise_core::basket::draft_path(&dir))
+        .map_err(|error| BasketFailure {
+            path: String::new(),
+            kind: "path",
+            message: format!("could not resolve the application data directory: {error}"),
+        })
+}
+
+fn failure(path: &Path, error: mise_core::Error) -> BasketFailure {
+    let kind = match &error {
+        mise_core::Error::Json { .. } => "corrupt",
+        mise_core::Error::Io { .. } => "io",
+        mise_core::Error::InvalidArgument { .. } => "invalid",
+        _ => "error",
+    };
+    BasketFailure {
+        path: path.display().to_string(),
+        kind,
+        message: error.to_string(),
+    }
+}
+
+/// 读取清单草稿。文件不存在视为首次使用（空清单）；损坏则报错并保留原文件。
+#[tauri::command]
+fn load_basket(app: AppHandle) -> Result<BasketDraft, BasketFailure> {
+    let path = draft_path(&app)?;
+    let basket = mise_core::basket::load_draft(&path).map_err(|error| failure(&path, error))?;
+    Ok(BasketDraft {
+        path: path.display().to_string(),
+        basket,
+    })
+}
+
+/// 保存清单草稿（原子写入），并回传磁盘上的归一结果，避免前端与草稿出现两套事实。
+///
+/// 只写应用数据目录下的草稿文件，不触碰 mise 配置，也不执行任何 mise 命令。
+#[tauri::command]
+fn save_basket(app: AppHandle, basket: mise_core::Basket) -> Result<BasketDraft, BasketFailure> {
+    let path = draft_path(&app)?;
+    mise_core::basket::save_draft(&path, &basket).map_err(|error| failure(&path, error))?;
+    let saved = mise_core::basket::load_draft(&path).map_err(|error| failure(&path, error))?;
+    Ok(BasketDraft {
+        path: path.display().to_string(),
+        basket: saved,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             detect_mise,
             list_tools,
-            check_outdated
+            list_remote_versions,
+            check_outdated,
+            load_basket,
+            save_basket
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

@@ -13,6 +13,7 @@ mod parse;
 mod raw;
 
 pub mod basket;
+pub mod edition;
 
 use std::fmt;
 

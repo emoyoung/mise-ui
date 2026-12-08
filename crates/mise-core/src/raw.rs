@@ -43,6 +43,7 @@ impl From<RawToolSource> for ToolSource {
 impl From<RawToolVersion> for ToolVersion {
     fn from(raw: RawToolVersion) -> Self {
         Self {
+            edition: crate::edition::from_version(&raw.version),
             version: raw.version,
             requested_version: raw.requested_version,
             install_path: raw.install_path,
@@ -63,6 +64,7 @@ pub(crate) struct RawRemoteVersion {
 impl From<RawRemoteVersion> for RemoteVersion {
     fn from(raw: RawRemoteVersion) -> Self {
         Self {
+            edition: crate::edition::from_version(&raw.version),
             version: raw.version,
             created_at: raw.created_at,
         }

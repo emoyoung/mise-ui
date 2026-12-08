@@ -17,14 +17,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build prototype
+      - name: Build prototype and style guide
         run: node docs/design/build.mjs
       - name: Check docs and local links
         run: node tools/check-docs.mjs
+      - name: Check design system
+        run: node tools/check-design.mjs
       - name: Check prototype
         run: node tools/check-prototype.mjs
-      - name: Ensure prototype artifact is committed
-        run: git diff --exit-code docs/design/prototype.html
+      - name: Ensure design artifacts are committed
+        run: git diff --exit-code docs/design/prototype.html docs/design/styleguide.html
 
   web:
     name: web build
