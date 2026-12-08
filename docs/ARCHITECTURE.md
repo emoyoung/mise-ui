@@ -1,7 +1,7 @@
 # 架构说明
 
 Last updated: 2026-12-08
-Status: M1 只读切片已落地；M2-01 清单草稿已接入命令层与界面
+Status: M1 只读切片已落地；M2-01~M2-06 已接入命令层与界面（清单、预检、单项/批量安装、首启）
 
 ## 目标
 
@@ -256,7 +256,7 @@ UI 点击安装
 
 ## 清单草稿（M2-01）
 
-清单草稿是**唯一会被本应用写入的文件**，与 mise 配置无关：不执行任何 mise 命令，不触碰 `mise.toml`。
+本应用只写两处自有文件，都与 mise 配置无关：`basket.json`（清单草稿）与 `ui-state.json`（首启标记，见下节）。两者都不执行任何 mise 命令，也不触碰 `mise.toml`。
 
 ```text
 前端（乐观推演，规则与 Rust 一致）
@@ -274,6 +274,30 @@ mise-core::basket  判重键、归一、原子写入（tmp + rename）、损坏�
 - 写入：前端即时更新 → 保存串行化（按点击顺序）→ 成功后以 Rust 回传的归一结果覆盖本地状态；失败则回读磁盘，磁盘是唯一事实。
 - 读取时机：只在应用加载时读取；外部修改需重新读取或重启。
 - 前端不得直接读写文件；草稿路径不作为参数暴露给前端，避免任意路径写入。
+
+## 首启引导与界面状态（M2-06）
+
+首启要判两件互不替代的事：**用户有没有看过引导**（界面状态）与**本机有没有 mise**（检测结果）。前者只决定浮层是否出现，后者决定给「引导装 mise」还是「直接挑工具」（ADR-0020）。
+
+```text
+启动
+   │  load_ui_state（IPC）→ app_data_dir/ui-state.json
+   ▼
+onboardingDone = false → 浮层（检测 → 挑选 → 完成）
+       检测：detect_mise 的结果决定分支；未装时按平台给命令（只展示/复制，不执行）
+       挑选：list_registry（mise registry --json）→ 过滤 → 加入清单（version = null）
+   │  mark_onboarding_done（IPC，原子写入）
+   ▼
+深链不变：detect_mise 失败（MiseNotFound）始终显示完整引导，与标记无关
+```
+
+约定：
+
+- `ui_state.rs` 与 `basket.rs` 共用同一套写入纪律（父目录按需创建、tmp + rename、`schemaVersion`），但**失败语义不同**：草稿损坏必须阻塞写入；首启标记损坏只回传 `recovered = true` 并按首次启动处理，读取阶段不改文件。
+- 状态文件不含任何用户数据，只有 `onboardingDone`；删除它等价于「再看一次引导」，不需要迁移逻辑。
+- `list_registry` 是只读命令，但输出上千条且可能首次联网，只在用户进入挑选步骤时调用一次；过滤在前端纯函数里做（`registryMatches`），便于单测。
+- 首启加入清单的项带 `sources: ["onboarding"]`、`version: null`；具体版本/发行版仍走工具详情，不在首启里复制一套版本选择逻辑。
+- 界面用 `.app[data-onboarding-state]`（`loading` / `detect` / `pick` / `done` / `hidden`）暴露判定进度：异步读取必须先区分「还在读」与「确认不显示」，否则验收脚本与用户都可能误判。
 
 ## 安装执行（M2-04 阶段 A）
 

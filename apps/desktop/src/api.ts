@@ -51,6 +51,20 @@ export interface RemoteVersion {
   createdAt: string | null;
 }
 
+/**
+ * registry 里的一条工具（`mise registry --json`）。
+ *
+ * `short` 是可以直接交给 `mise` 的名字；`backends` / `bins` / `aliases` 只用于解释与搜索，
+ * 界面不据此推断安装方式。
+ */
+export interface RegistryTool {
+  short: string;
+  description: string | null;
+  backends: string[];
+  bins: string[];
+  aliases: string[];
+}
+
 export interface OutdatedTool {
   name: string;
   requested: string | null;
@@ -81,6 +95,22 @@ export interface Basket {
 export interface BasketDraft {
   path: string;
   basket: Basket;
+}
+
+/**
+ * 首启状态：只记录「引导是否看过」，不代表 mise 是否安装。
+ *
+ * `recovered` 为真表示状态文件损坏、已按首次启动处理，原文件未被修改（ADR-0020）。
+ */
+export interface UiState {
+  schemaVersion: number;
+  onboardingDone: boolean;
+}
+
+export interface UiStateDraft {
+  path: string;
+  state: UiState;
+  recovered: boolean;
 }
 
 /** 草稿读写失败时的结构化错误，`kind` 用于区分「损坏」与「读写失败」。 */
@@ -229,6 +259,25 @@ export async function checkOutdated(): Promise<OutdatedTool[]> {
  */
 export async function listRemoteVersions(tool: string): Promise<RemoteVersion[]> {
   return invoke<RemoteVersion[]>("list_remote_versions", { tool });
+}
+
+/**
+ * 读取 registry 快照（`mise registry --json`），用于首启挑工具。
+ *
+ * 只读；结果可能上千条，只在用户进入挑选步骤时调用一次，不在启动时自动请求。
+ */
+export async function listRegistry(): Promise<RegistryTool[]> {
+  return invoke<RegistryTool[]>("list_registry");
+}
+
+/** 读取首启状态；文件不存在或损坏都返回「未完成」，不阻塞应用。 */
+export async function loadUiState(): Promise<UiStateDraft> {
+  return invoke<UiStateDraft>("load_ui_state");
+}
+
+/** 记录「已看过引导」；只写应用数据目录下的 ui-state.json。 */
+export async function markOnboardingDone(): Promise<UiStateDraft> {
+  return invoke<UiStateDraft>("mark_onboarding_done");
 }
 
 /** 读取清单草稿；文件不存在返回空清单，损坏则抛出 `BasketFailure` 且不改文件。 */

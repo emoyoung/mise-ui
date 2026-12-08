@@ -6,6 +6,11 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Added
 
+- 首启引导（M2-06）：首次启动出现一次性浮层「检测 → 挑选 → 完成」，任何一步可跳过；已装 mise 时显示版本与安装方式并直接进入挑选，绝不重复安装，也不调用包管理器。
+- 挑工具接真实数据：首启列表来自本机 `mise registry`（实测 1084 条），可按名称、别名、可执行文件搜索，列出前 24 条并给出「共 N 个」计数；选中即加入安装清单（版本为「最新」，来源记为 `onboarding`），具体版本与发行版仍到工具详情里改。
+- 未装 mise 的引导可用：按当前平台给命令（Windows WinGet / macOS Homebrew / Linux 官方脚本；未识别平台只给官方文档），可「复制命令」与「重新检测」，并说明复制不等于执行、一键安装属 M4-02。
+- 首启状态可保持：`ui-state.json` 只记录「看过引导」，缺失或损坏都按首次启动处理且不改原文件（损坏时界面如实提示）；侧栏新增「重新查看引导」，误关后能再打开。
+- `load_ui_state` / `mark_onboarding_done` / `list_registry` 三个命令；`tools/check-desktop.mjs` 新增首启断言（停在「检测」、关闭后 `onboardingDone = true`、侧栏入口存在）。
 - 批量安装（M2-05）：「统一安装 · N 项」先出批量计划（逐项命令、复用/新装/升级/需确认、下载数与写配置数），确认后串行执行，显示当前项、进度条与滚动日志（真实 mise 输出，按 `\r` 拆行、只留尾部 300 行）；随时可取消。
 - 取消不算失败：取消后当前项记「取消」、剩余项记「未执行」，汇总分开计数；Windows 用 `taskkill /T /F` 终止整棵进程树，下载子进程不会残留。失败项可一次性重试（重新出计划再确认）。
 - 远端版本查询加 30s 超时：`ls-remote` 网络卡住时会终止并给出原因，界面不再无限等待。
@@ -44,6 +49,7 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Fixed
 
+- 修正界面里已过期的能力描述：概览说明、侧栏状态块与顶栏阶段标记不再声称「批量安装、升级与日志尚未接入」或「统一安装保持禁用」，诊断页更新检查的归属改为 M4；界面说法与 M2 已交付能力一致。
 - 修复 `mise ls --json` 的 snake_case 字段被按 camelCase 解析导致「配置请求 / 安装路径 / 来源」始终为空的问题；解析层与输出模型已分离。
 
 ### Changed

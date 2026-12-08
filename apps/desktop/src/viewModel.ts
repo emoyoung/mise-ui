@@ -11,6 +11,7 @@ import type {
   PreflightItem,
   PreflightKind,
   PreflightReport,
+  RegistryTool,
   RemoteVersion,
   Scope,
   ToolInstall,
@@ -519,4 +520,127 @@ export function editionSummary(groups: EditionGroup[], limit = 6): string {
   const more = groups.length > limit ? ` 等（共 ${groups.length} 个）` : "";
   return `该工具有 ${groups.length} 个发行版：${names}${more}；选一个后才会列出对应版本。`;
 }
+
+// ---------------------------------------------------------------------------
+// 首次启动（M2-06）
+//
+// 首启的三步是「检测 → 挑选 → 完成」，这里只放与渲染无关的判断与文案：
+// - 平台分派决定给哪条安装命令（本应用**不执行**这条命令，一键安装属 M4-02）；
+// - registry 过滤决定「挑工具」列什么，全部数据来自 `mise registry --json`；
+// - 文案必须说明「加入清单不等于安装」，否则首启会被理解成装完即用。
+// ---------------------------------------------------------------------------
+
+export type PlatformFamily = "windows" | "macos" | "linux" | "unknown";
+
+/** 从 WebView 的 userAgent 判断平台，只用于选择安装指引，不参与任何能力判断。 */
+export function platformFamily(userAgent: string): PlatformFamily {
+  const value = userAgent.toLowerCase();
+  if (value.includes("windows")) return "windows";
+  if (value.includes("mac os") || value.includes("macintosh") || value.includes("macos")) return "macos";
+  if (value.includes("linux") || value.includes("x11")) return "linux";
+  return "unknown";
+}
+
+export interface InstallGuidance {
+  platform: PlatformFamily;
+  /** 推荐方式的名字，例如 `WinGet`。 */
+  method: string;
+  /** 展示给用户复制的命令；`unknown` 平台为空，不猜测命令。 */
+  command: string;
+  note: string;
+}
+
+/**
+ * 当前平台的 mise 安装指引（**只展示与复制，不执行**）。
+ *
+ * Windows 走 WinGet；macOS 走 Homebrew；Linux 给官方脚本。未知平台不给命令，
+ * 只指向官方文档——猜一条命令比不给更糟。
+ */
+export function installGuidance(family: PlatformFamily): InstallGuidance {
+  switch (family) {
+    case "windows":
+      return {
+        platform: family,
+        method: "WinGet",
+        command: "winget install --id jdx.mise -e",
+        note: "会调用系统包管理器，可能弹出 UAC；装完请新开一个终端，让 PATH 生效。"
+      };
+    case "macos":
+      return {
+        platform: family,
+        method: "Homebrew",
+        command: "brew install mise",
+        note: "Homebrew 安装后 mise 由 brew 管理，后续升级也走 brew。"
+      };
+    case "linux":
+      return {
+        platform: family,
+        method: "官方安装脚本",
+        command: "curl https://mise.run | sh",
+        note: "官方脚本把 mise 装到用户目录；装完按脚本提示启用 shell 集成。"
+      };
+    default:
+      return {
+        platform: family,
+        method: "未知平台",
+        command: "",
+        note: "没有识别出当前平台，请参考 mise 官方安装文档：https://mise.jdx.dev/getting-started.html"
+      };
+  }
+}
+
+/** 「挑工具」一次最多列多少条：registry 有上千条，全铺出来等于没有列表。 */
+export const REGISTRY_LIMIT = 24;
+
+/**
+ * 过滤 registry：名字直接命中优先，其次是别名 / 可执行文件命中，最后按字母序。
+ *
+ * 空查询不做「随机热门」——产品还没有热度数据，假装有排序会误导（M3 才做推荐组合）。
+ */
+export function registryMatches(
+  tools: RegistryTool[],
+  query: string,
+  limit = REGISTRY_LIMIT
+): RegistryTool[] {
+  const needle = query.trim().toLowerCase();
+  const sorted = [...tools].sort((a, b) => a.short.localeCompare(b.short));
+  if (needle === "") return sorted.slice(0, limit);
+
+  const hit = (values: string[]) => values.some((value) => value.toLowerCase().includes(needle));
+  const ranked: { tool: RegistryTool; rank: number }[] = [];
+  for (const tool of sorted) {
+    const short = tool.short.toLowerCase();
+    let rank = Number.POSITIVE_INFINITY;
+    if (short === needle) rank = 0;
+    else if (short.startsWith(needle)) rank = 1;
+    else if (hit(tool.aliases) || hit(tool.bins)) rank = 2;
+    else if (short.includes(needle)) rank = 3;
+    if (rank !== Number.POSITIVE_INFINITY) ranked.push({ tool, rank });
+  }
+
+  return ranked
+    .sort((a, b) => a.rank - b.rank || a.tool.short.localeCompare(b.tool.short))
+    .slice(0, limit)
+    .map((entry) => entry.tool);
+}
+
+/** 挑选步骤的计数文案：说清「匹配到多少、只显示多少」，不让用户以为列表到底了。 */
+export function registrySummary(matched: number, shown: number, query: string): string {
+  const needle = query.trim();
+  if (needle === "") {
+    return matched === 0
+      ? "mise registry 没有返回任何工具。"
+      : `共 ${matched} 个可安装工具，先显示 ${shown} 个；输入名字可以更快定位。`;
+  }
+  if (matched === 0) return `没有匹配「${needle}」的工具，换个名字试试。`;
+  if (matched <= shown) return `匹配「${needle}」的 ${matched} 个工具。`;
+  return `匹配「${needle}」的 ${matched} 个工具，先显示 ${shown} 个；再加几个字缩小范围。`;
+}
+
+/** 首启结束时的清单提示：加入清单 ≠ 安装，这句话必须在完成页出现。 */
+export function onboardingBasketNote(count: number): string {
+  if (count === 0) return "清单还是空的：随时可以在工具页继续挑选。";
+  return `清单里已有 ${count} 项；安装还需要你在安装清单里看一次计划并确认。`;
+}
+
 

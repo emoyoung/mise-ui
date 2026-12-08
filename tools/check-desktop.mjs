@@ -8,9 +8,9 @@
 // 用法：
 //   node tools/check-desktop.mjs [--port 9223] [--out docs/design] [--keep-basket] [--expect-item <spec>]
 //
-// 检查内容：概览/工具/诊断三页的真实文案、工具表 7 列与安装路径、更新检查可完成、
-// 安装清单（加入 / 范围切换 / 刷新后仍在 / 移除）、预检分类（复用 / 新装 / 升级 / 需确认），
-// 以及控制台 0 错误。失败时退出码为 1。
+// 检查内容：首启引导（检测步骤 + 关闭后落盘 + 重新查看入口）、概览/工具/诊断三页的真实文案、
+// 工具表 7 列与安装路径、更新检查可完成、安装清单（加入 / 范围切换 / 刷新后仍在 / 移除）、
+// 预检分类（复用 / 新装 / 升级 / 需确认），以及控制台 0 错误。失败时退出码为 1。
 //
 // 清单草稿会被真实写入应用数据目录；默认在检查结束后清空，
 // `--keep-basket` 保留草稿（用于重启应用后配合 `--expect-item` 验证恢复）。
@@ -177,6 +177,45 @@ async function main() {
   }
 
   const shots = [];
+
+  // 首启引导（M2-06）：首次运行应停在「检测」；关闭后必须落盘 onboardingDone。
+  // 已看过引导的运行不会再出现，这种情况不算失败。
+  await waitFor("!!document.querySelector('.app')", "应用外壳");
+  await waitFor(
+    "!!document.querySelector('.app[data-onboarding-state]:not([data-onboarding-state=\"loading\"])')",
+    "首启判定完成",
+    20_000
+  );
+  const onboarding = await evaluate("!!document.querySelector('[data-onboarding]')");
+  if (onboarding) {
+    check(
+      (await evaluate("document.querySelector('[data-onb-step].on')?.getAttribute('data-onb-step')")) === "detect",
+      "首启引导应停在「检测」步骤"
+    );
+    shots.push(await screenshot("app-onboarding.png"));
+    check(
+      await evaluate(`
+        (() => {
+          const button = document.querySelector('[data-onb-skip], [data-onb-later], [data-onb-finish], [data-onb-close]');
+          if (!button) return false;
+          button.click();
+          return true;
+        })()
+      `),
+      "首启引导没有可用的跳过/关闭按钮"
+    );
+    await waitFor("!document.querySelector('[data-onboarding]')", "首启引导关闭", 10_000);
+    check(
+      await evaluate(`
+        window.__TAURI_INTERNALS__.invoke('load_ui_state').then((draft) => draft.state.onboardingDone === true)
+      `),
+      "关闭引导后没有记录 onboardingDone"
+    );
+    check(
+      await evaluate("!!document.querySelector('[data-onboarding-open]')"),
+      "缺少「重新查看引导」入口，误关后无法再次进入"
+    );
+  }
 
   // 概览
   await waitFor("!!document.querySelector('.app')", "应用外壳");
@@ -572,8 +611,14 @@ async function main() {
       );
 
       // 刷新页面：草稿必须从磁盘恢复，而不是依赖内存状态。
+      // 先埋一个只存在于旧文档的标记：Page.reload 是「已发起」而非「已完成」，
+      // 直接等 `.app` 会匹配到还没卸载的旧文档，后续点击就落在旧 React 树上（实测会卡在导航）。 
+      await evaluate("window.__misePreReload = true");
       await send("Page.reload");
-      await waitFor("!!document.querySelector('.app')", "刷新后的应用外壳");
+      await waitFor(
+        "window.__misePreReload === undefined && !!document.querySelector('.app')",
+        "刷新后的应用外壳"
+      );
       await clickNav("工具");
       await waitFor("!!document.querySelector('table')", "刷新后的工具表");
       check(await openBasket(), "刷新后未找到顶栏「安装清单」按钮");

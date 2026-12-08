@@ -101,6 +101,58 @@ fn save_basket(app: AppHandle, basket: mise_core::Basket) -> Result<BasketDraft,
     })
 }
 
+/// 首启状态：路径 + 状态 + 是否从损坏文件恢复。
+///
+/// `recovered` 用于界面如实说明「记录读不出来，按首次启动处理」，
+/// 而不是假装用户从没看过引导（ADR-0020）。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UiStateDraft {
+    path: String,
+    state: mise_core::UiState,
+    recovered: bool,
+}
+
+fn ui_state_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| mise_core::ui_state::state_path(&dir))
+        .map_err(|error| format!("could not resolve the application data directory: {error}"))
+}
+
+/// 读取首启状态。文件不存在或损坏都按「未完成引导」返回，不阻塞应用。
+#[tauri::command]
+fn load_ui_state(app: AppHandle) -> Result<UiStateDraft, String> {
+    let path = ui_state_path(&app)?;
+    let loaded = mise_core::ui_state::load_state(&path).map_err(|error| error.to_string())?;
+    Ok(UiStateDraft {
+        path: path.display().to_string(),
+        state: loaded.state,
+        recovered: loaded.recovered,
+    })
+}
+
+/// 记录「已看过引导」。只写应用数据目录下的 `ui-state.json`，不改 mise 配置。
+#[tauri::command]
+fn mark_onboarding_done(app: AppHandle) -> Result<UiStateDraft, String> {
+    let path = ui_state_path(&app)?;
+    let state =
+        mise_core::ui_state::mark_onboarding_done(&path).map_err(|error| error.to_string())?;
+    Ok(UiStateDraft {
+        path: path.display().to_string(),
+        state,
+        recovered: false,
+    })
+}
+
+/// 读取 registry 快照（`mise registry --json`），用于工具搜索。
+///
+/// 只读；结果可能较大（上千条），由界面按需过滤，不在启动时调用。
+#[tauri::command]
+fn list_registry() -> Result<Vec<mise_core::RegistryTool>, String> {
+    mise_core::list_registry().map_err(|error| error.to_string())
+}
+
 /// 预检：把清单项与本机 `mise ls` 快照对照，算出复用 / 新装 / 升级 / 需确认。
 ///
 /// M2-03 的边界是**只计算与展示**：本命令不调用任何 mise 子命令（快照由前端把启动或
@@ -210,8 +262,11 @@ pub fn run() {
             list_tools,
             list_remote_versions,
             check_outdated,
+            list_registry,
             load_basket,
             save_basket,
+            load_ui_state,
+            mark_onboarding_done,
             preflight_basket,
             plan_install,
             install_item,

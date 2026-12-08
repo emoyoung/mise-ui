@@ -157,6 +157,15 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 `.overlay.side` + `.drawer`（460px、`--popover`、`--shadow-lg`、遮罩 `--scrim`）。Escape 关闭，点击遮罩关闭；危险或耗时操作进入可取消的操作面板。
 
+### 首次启动引导
+
+`.overlay.onboarding` + `.onb-card`（640px、圆角 `--radius-xl`、`--popover`、`--shadow-lg`、`max-height: 88vh`，内容区独立滚动）。
+
+- 头部：`>_` 标记 + 产品名 + `.pill`「首次启动」+ 三步指示 `.onb-steps > .onb-step`（当前步 `.on` 用 `--primary`，未到步用 `--faint`）+ 关闭按钮。
+- 每屏只有一个 `.btn.primary`（「挑选工具」/「下一步」/「查看安装清单」）；跳过类动作一律 `.btn.ghost`。
+- 列表行 `.onb-row`：名称与描述各占一行（长名字与长描述都省略号截断，`title` 给全文），右侧只放一个 `.btn.sm`。**不要把后端串、路径塞进行内**——会把名称挤断。
+- 任何一步都能关闭；关闭即记录「看过引导」，所以文案必须说清这一步是可选的。
+
 ### 提示与空状态
 
 - 错误：`.error-text`（等宽、低饱和错误底板，可换行）。
