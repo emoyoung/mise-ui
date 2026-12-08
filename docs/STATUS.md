@@ -97,6 +97,19 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Verification
 
+2026-12-08 打包与签名（M5-04 / M5-03 第一步）：
+
+```text
+pnpm --dir apps/desktop exec tauri build
+→ release 二进制编译通过；NSIS 首次打包因下载 nsis-3.13.zip 被代理掐断而失败
+→ 手动下载解压到 %LOCALAPPDATA%\tauri\NSIS 后重跑：
+   Finished 1 bundle: target/release/bundle/nsis/mise-ui_0.0.0_x64-setup.exe（2.14 MiB）
+Get-AuthenticodeSignature（未签名构建）→ NotSigned
+Get-AuthenticodeSignature（自签名构建）→ UnknownError
+   SignerCertificate = CN=mise-ui self-signed, O=mise-ui, C=CN（指纹由 tools/sign-selfsigned.ps1 生成，不入库）
+   TimeStamperCertificate = 空 → 未配 timestampUrl，记为发布阻塞项
+```
+
 2026-12-08 三条并行分支的**集成态**验证（本地分支 `integration/m3-m4-m5`，从 `7785f8c` 依次合并 m3 → m4 → m5）：
 
 ```text
