@@ -113,6 +113,17 @@ node tools/check-desktop.mjs --port 9337（identifier=verify-final，vite 1441�
 
 合并共解决 20 处冲突（8 个文件），无逻辑冲突；其中 6 处是 git 把共享的闭合花括号提到冲突区外导致的解析错误，逐个补回而不是删掉相邻块。
 
+2026-12-08 多平台 CI（M5-02，run 48020291345，`workflow_dispatch` on `integration/m3-m4-m5`）：
+
+```text
+desktop shell (ubuntu-latest): success     ← WebKitGTK 4.1 + appindicator 依赖装齐后 cargo check 通过
+desktop shell (macos-latest):  success
+desktop shell (windows):       success
+rust core / web build / docs:  success
+```
+
+只证明两侧能编译链接；运行时检测与工具清单仍需真机（见 Known gaps）。
+
 2026-12-08 打包与签名（M5-04 / M5-03 第一步）：
 
 ```text
