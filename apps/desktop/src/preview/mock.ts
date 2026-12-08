@@ -9,6 +9,7 @@
 import type {
   Basket,
   BasketItem,
+  InstallMethodReport,
   MiseInfo,
   OutdatedTool,
   PreflightItem,
@@ -108,6 +109,25 @@ function remoteVersions(tool: string): RemoteVersion[] {
     createdAt: "2026-11-20T00:00:00Z"
   }));
 }
+
+/**
+ * 安装方式证据链的示例（与 `crates/mise-core/src/install_method.rs` 同结构）。
+ * 示例数据固定为「独立安装」，不随本机状态变化。
+ */
+const installMethodReport: InstallMethodReport = {
+  kind: "standalone",
+  evidence: [
+    {
+      kind: "path",
+      detail: `可执行文件位于 mise 官方安装器的默认目录（不能单独证明是独立安装）：${MISE_BIN}`
+    },
+    {
+      kind: "doctor",
+      detail: "doctor 没有安装方式字段（mise 2026.12.4 的 doctor --json 不含该字段）"
+    },
+    { kind: "selfUpdate", detail: "self_update_available = true：mise 允许自更新" }
+  ]
+};
 
 const outdatedList: OutdatedTool[] = [
   {
@@ -453,6 +473,8 @@ async function invoke(command: string, args: Record<string, unknown> = {}): Prom
         },
         140
       );
+    case "detect_install_method":
+      return delay(installMethodReport, 120);
     case "load_basket":
       return delay({ path: BASKET_PATH, basket });
     case "save_basket":

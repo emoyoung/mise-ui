@@ -4,7 +4,9 @@ import type {
   BasketItem,
   BatchEvent,
   BatchPlan,
+  EvidenceKind,
   InstallMethod,
+  InstallMethodReport,
   InstallOutcome,
   InstallPlan,
   InstallStatus,
@@ -43,6 +45,32 @@ export function shellSummary(activated: boolean, shimsOnPath: boolean): string {
   if (activated) return "activate 已启用";
   if (shimsOnPath) return "Shims 模式";
   return "未激活";
+}
+
+/** 证据来源的标签（M4-01）。三类证据各自可解释，不合并成一句结论。 */
+export const EVIDENCE_KIND_LABEL: Record<EvidenceKind, string> = {
+  path: "路径",
+  doctor: "doctor 字段",
+  selfUpdate: "自更新"
+};
+
+/**
+ * 证据链摘要：说清「有几条证据、覆盖哪几类」。
+ *
+ * `unknown` 时不假装有答案——只说明证据不足以定案，不猜更新命令（ADR-0006）。
+ */
+export function evidenceSummary(report: InstallMethodReport): string {
+  const total = report.evidence.length;
+  if (total === 0) return "没有拿到任何证据，因此不判定安装方式。";
+  const counts = (["path", "doctor", "selfUpdate"] as const)
+    .map((kind) => ({ kind, count: report.evidence.filter((item) => item.kind === kind).length }))
+    .filter((entry) => entry.count > 0)
+    .map((entry) => `${EVIDENCE_KIND_LABEL[entry.kind]} ${entry.count}`)
+    .join(" · ");
+  if (report.kind === "unknown") {
+    return `共 ${total} 条证据（${counts}）：证据不足或互相矛盾，因此不判定安装方式，也不猜更新命令。`;
+  }
+  return `共 ${total} 条证据（${counts}），结论为${METHOD_LABEL[report.kind]}。`;
 }
 
 /**

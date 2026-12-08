@@ -8,6 +8,16 @@ fn detect_mise() -> Result<mise_core::MiseInfo, String> {
     mise_core::detect_mise().map_err(|error| error.to_string())
 }
 
+/// 安装方式检测（M4-01）：结论 + 证据链（路径 / doctor 字段 / 自更新可用性）。
+///
+/// 与 `detect_mise` 分开的理由：`MiseInfo` 只带一个结论，而证据链是「可解释」的独立产物，
+/// 会随重新检测变化；单独一条命令让界面能只刷新证据、不必重读工具清单。
+/// 只读：读一次可执行文件路径与 `mise doctor --json`，不调用 winget/scoop/brew，不联网。
+#[tauri::command]
+fn detect_install_method() -> Result<mise_core::InstallMethodReport, String> {
+    mise_core::detect_install_method().map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 fn list_tools() -> Result<Vec<mise_core::ToolInstall>, String> {
     mise_core::list_tools().map_err(|error| error.to_string())
@@ -292,7 +302,8 @@ pub fn run() {
             install_item,
             plan_batch,
             start_batch,
-            cancel_batch
+            cancel_batch,
+            detect_install_method
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

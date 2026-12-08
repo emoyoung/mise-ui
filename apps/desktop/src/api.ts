@@ -110,6 +110,29 @@ export interface PresetCatalogDraft {
   issues: PresetIssue[];
 }
 
+/**
+ * 安装方式证据的来源（M4-01）：路径命中包管理器目录、doctor 的安装方式字段、自更新可用性。
+ *
+ * 三类各自可解释，界面按 `kind` 分组展示，`detail` 是核心层观察到的事实原文。
+ */
+export type EvidenceKind = "path" | "doctor" | "selfUpdate";
+
+export interface InstallEvidence {
+  kind: EvidenceKind;
+  detail: string;
+}
+
+/**
+ * 安装方式检测结果：结论 + 证据链。
+ *
+ * `kind` 与 `MiseInfo.installMethod` 由同一个核心函数得出，不会互相矛盾；
+ * 证据不足或冲突时 `kind = "unknown"`，界面不得据此猜更新命令（ADR-0006）。
+ */
+export interface InstallMethodReport {
+  kind: InstallMethod;
+  evidence: InstallEvidence[];
+}
+
 export interface OutdatedTool {
   name: string;
   requested: string | null;
@@ -284,6 +307,16 @@ export function isTauri(): boolean {
 
 export async function detectMise(): Promise<MiseInfo> {
   return invoke<MiseInfo>("detect_mise");
+}
+
+/**
+ * 安装方式检测（只读）：结论 + 证据链。
+ *
+ * 会多跑一次 `mise doctor --json`（本机约 0.4s），不调用 winget/scoop/brew、不联网；
+ * 只在诊断页挂载时调用，不在应用启动时批量预取。
+ */
+export async function detectInstallMethod(): Promise<InstallMethodReport> {
+  return invoke<InstallMethodReport>("detect_install_method");
 }
 
 export async function listTools(): Promise<ToolInstall[]> {
