@@ -385,12 +385,19 @@ canonical(path) starts_with(canonical(allowed_root))
 - 前端不轮询；后端事件推送；窗口隐藏时暂停刷新。
 - 安装日志环形缓冲（例如 2000 行），避免无限内存。
 
-## 目录规划（M1 落地）
+## 目录规划（M1 落地，M2 收尾调整前端分层）
 
 ```text
 apps/
   desktop/                 React + TS + Vite
-    src/                   App.tsx / api.ts / viewModel.ts（概览、工具、诊断）
+    src/App.tsx            应用外壳：取数、跨页状态编排、页面切换（不定义页面内部状态）
+    src/appTypes.ts        跨页视图类型（View / LoadState / 清单与预检状态）与导航元数据
+    src/ErrorBoundary.tsx  渲染错误边界；异常降级为卡片，只写本机控制台
+    src/api.ts             命令封装与 DTO（invoke 的唯一边界）
+    src/viewModel.ts       纯函数视图模型（文案、过滤、reducer），可单测
+    src/pages/             页面：只接 props，不取数（概览 / 工具 / 诊断）
+    src/features/          有业务含义的功能组件（onboarding / tools / basket / install）
+    src/components/        无业务语义的通用组件（加载、浏览器预览、缺 mise、错误卡片）
     src/ui/                设计令牌与组件层（tokens/base/components，见设计系统）
     src/styles.css         应用外壳：导入 ui/ 并定义侧栏、顶栏、内容区
     src-tauri/             Tauri 壳、命令层、图标、配置
@@ -412,6 +419,8 @@ tools/                     校验脚本
 ```
 
 原型（`docs/design/src`）保持独立，不参与 Tauri 构建，也不参与产品样式；正式 UI 继承原型的布局与信息架构，视觉基线由设计系统决定（ADR-0015）。
+
+前端分层的判定标准只有一条：**新增文件放哪里，取决于它是否需要取数**。需要取数与跨页状态编排的只有 `App.tsx`；页面只接收 props；有业务含义的交互放 `features/`；纯展示放 `components/`。多会话并行时的文件归属与验证约定见 [notes/PARALLEL-WORK.md](notes/PARALLEL-WORK.md)（ADR-0021）。
 
 ## 样式分层
 
