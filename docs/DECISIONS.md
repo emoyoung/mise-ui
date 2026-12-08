@@ -614,6 +614,42 @@ M2 收尾时 `App.tsx` 已到 2094 行：装着 12 个组件（首启浮层、�
 
 ---
 
+## ADR-0022 — 安装方式给「结论 + 证据链」，证据冲突时降级为 unknown
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M1 的 `parse::install_method_from` 只有两段判断：路径里出现 `winget` / `scoop` / `homebrew` / `cellar` 就认包管理器，否则看 `self_update_available`，两者都没有就是 `unknown`。界面据此显示「独立安装」或「不确定」，但用户看不到**为什么**——同一个结论可能来自路径，也可能来自自更新标志。而 ADR-0006 要求「更新按安装方式分派」，分派错就会给出跑不通的命令（WinGet 安装的 mise 上执行 `mise self-update`）。M4-01 的验收是「有证据链」，本质是要求结论可复核、不可猜。
+
+同时确认了一个事实：mise `2026.12.4` 的 `doctor --json` **没有**安装方式字段（顶层键为 `activated` / `aqua` / `build_info` / `config_files` / `dirs` / `env_files` / `env_vars` / `ignored_config_files` / `paths` / `plugins` / `self_update_available` / `settings` / `shell` / `shims_on_path` / `toolset` / `version` / `warnings`）。因此「doctor 字段」这条证据当前必然缺失，界面必须如实说明「没有这个字段」，而不是假装读过。
+
+**Decision**
+1. 新增 `crates/mise-core/src/install_method.rs`：纯函数 `detect(binary_path, doctor_method, self_update_available)` → `InstallMethodReport { kind, evidence }`；证据三类（`path` / `doctor` / `selfUpdate`），每条带具体观察值。
+2. 判定保守：候选（路径命中的包管理器 ∪ doctor 字段）必须唯一才定案。两个包管理器目录同时命中、路径与 doctor 不一致、包管理器路径与 `self_update_available = true` 矛盾，三种情况一律 `unknown` 并写明冲突原因。无包管理器证据且自更新可用 → `standalone`；其余 `unknown`。**不猜命令**。
+3. 只读、不查包管理器：不执行 `winget list` / `scoop list` / `brew list`（`ARCHITECTURE.md` 里的「优先级 3」）。那要起额外进程，结果同样可能过期；本次把「能解释」放在「更多证据」之前，包管理器查询留到 M4-03 真需要时再加。
+4. 单一事实源：`parse::install_method_from` 改为委托 `install_method::detect(...).kind`（签名不变），`MiseInfo.install_method` 与 `detect_install_method` 命令不会再出现两个结论。
+5. 命令层新增 `detect_install_method`，而不是给 `MiseInfo` 加字段：证据链只属于诊断页且会随重新检测变化，独立命令让界面能只刷证据。代价是进页面多跑一次 `mise doctor --json`（本机 ~0.37s，只读、不联网）。
+6. 文案分层：核心层只陈述「观察到什么」，界面标签与摘要（`EVIDENCE_KIND_LABEL` / `evidenceSummary`）放 `viewModel.ts`，沿用 ADR-0017「核心层不承担文案」。证据用 `details` 默认折叠，与 doctor 告警全文同一交互；未新增 CSS。
+
+**Consequences**
+- 结论可复核：用户能看出结论凭哪条路径、哪个标志；`unknown` 时也说得清缺什么。
+- `unknown` 会比 M1 多：`winget` 目录 + `self_update_available = true` 这种自相矛盾的机器从「WinGet」变成「不确定」。这是刻意的——冲突时宁可不下结论。
+- 每次进诊断页多一个 mise 进程（~0.37s）；不缓存，避免装完更新后仍显示旧结论。
+- `doctor_method` 入参当前恒为 `None`；等 mise 提供该字段时只认 `/install_method`，界面不用改。
+- M4-03 可直接消费 `kind`：`standalone` + 自更新可用才显示 `mise self-update`，其余按包管理器分派，`unknown` 只给手动说明。
+
+**Alternatives**
+- 给 `MiseInfo` 加 `installEvidence` 字段：一次 doctor 调用就够，但把诊断证据塞进每次启动都读的主模型，`detect_mise` 的契约会变重；拒绝。
+- 用 `winget list --id jdx.mise` / `scoop list` / `brew list` 交叉验证：证据更强，但要起额外进程且要求各自 CLI 在 PATH；本次不做，留待 M4-03。
+- 冲突时按「路径优先」定案（M1 的行为）：会让矛盾的机器得到一个确定但可能错的命令；拒绝。
+- 把证据文案写在 Rust：与 ADR-0017 冲突，且前端无法按来源分组；拒绝（Rust 只陈述观察事实）。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 77 单测（新增 16 项：WinGet Packages/Links、Scoop apps/shims、Homebrew 三个前缀、官方目录 + 自更新、证据不足、路径冲突、路径与自更新冲突、doctor 字段命中/矛盾/不可识别、反斜杠与大小写、三类证据齐全、枚举映射、doctor 字段只认约定名）+ 10 夹具；`cargo test -p mise-core --test live -- --ignored` → 4 项全绿（新增 1 项：真实环境 `kind` 与 `MiseInfo.install_method` 一致，本机输出 `Standalone` + 3 条证据）；`pnpm test:ui` → 56 项全绿（新增 4 项：证据标签、摘要计数、`unknown` 不猜命令、空证据）；`pnpm --filter @mise-ui/desktop build`、`node tools/check-design.mjs` 通过。真机（`--config .mise-ui/tauri.cdp.conf.json`，identifier `dev.miseui.app.verify-m4`，vite 1432 / CDP 9326）：`check-desktop` ok（9 张截图，控制台 0 错误）；一次性脚本断言诊断页证据块默认折叠、展开后 3 条证据分别带真实可执行文件路径与 `self_update_available = true`。全程只读，`E:\workspace\Env\Mise\config\config.toml` sha256 前后一致（`dae38f13…7dcce`）。
+
+---
+
 ## 待决（尚未接受）
 
 | 议题 | 选项 | 推荐 |

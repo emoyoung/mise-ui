@@ -1,7 +1,13 @@
-import { useCallback, useState } from "react";
-import { checkOutdated, errorText, type OutdatedTool } from "../api";
+import { useCallback, useEffect, useState } from "react";
+import {
+  checkOutdated,
+  detectInstallMethod,
+  errorText,
+  type InstallMethodReport,
+  type OutdatedTool
+} from "../api";
 import type { ReadyState } from "../appTypes";
-import { METHOD_LABEL, methodNote, shellSummary } from "../viewModel";
+import { EVIDENCE_KIND_LABEL, METHOD_LABEL, evidenceSummary, methodNote, shellSummary } from "../viewModel";
 
 type OutdatedState =
   | { status: "idle" }
@@ -9,9 +15,34 @@ type OutdatedState =
   | { status: "error"; message: string }
   | { status: "done"; list: OutdatedTool[] };
 
+/**
+ * 安装方式证据链（M4-01）。与 `info.installMethod` 同源，但证据要单独取：
+ * 结论可能变（例如装完更新后），证据链也要跟着刷新。
+ */
+type MethodState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; report: InstallMethodReport };
+
 export function DiagnosticsPage({ state }: { state: ReadyState }) {
   const { info } = state;
   const [outdated, setOutdated] = useState<OutdatedState>({ status: "idle" });
+  const [method, setMethod] = useState<MethodState>({ status: "loading" });
+
+  const loadMethod = useCallback(async () => {
+    setMethod({ status: "loading" });
+    try {
+      const report = await detectInstallMethod();
+      setMethod({ status: "ready", report });
+    } catch (error) {
+      setMethod({ status: "error", message: errorText(error) });
+    }
+  }, []);
+
+  // 只读：进页面读一次，不在应用启动时预取，也不轮询。
+  useEffect(() => {
+    void loadMethod();
+  }, [loadMethod]);
 
   const runCheck = useCallback(async () => {
     setOutdated({ status: "loading" });
@@ -40,6 +71,32 @@ export function DiagnosticsPage({ state }: { state: ReadyState }) {
           <div><dt>平台</dt><dd>{info.platform ?? "未报告"}</dd></div>
           <div><dt>自更新可用</dt><dd>{info.selfUpdateAvailable ? "是" : "否"}</dd></div>
         </dl>
+
+        {method.status === "loading" && <p className="muted note-line">正在读取安装方式证据…</p>}
+        {method.status === "error" && (
+          <>
+            <p className="error-text">证据链读取失败：{method.message}</p>
+            <div className="actions">
+              <button className="btn sm" onClick={() => void loadMethod()}>重试</button>
+            </div>
+          </>
+        )}
+        {method.status === "ready" && (
+          <>
+            <p className="muted note-line">{evidenceSummary(method.report)}</p>
+            <details className="warning-details" data-install-evidence>
+              <summary>展开安装方式证据（{method.report.evidence.length} 条）</summary>
+              <ul className="notes">
+                {method.report.evidence.map((item, index) => (
+                  <li key={`${item.kind}-${index}`}>
+                    <span className="mono">{EVIDENCE_KIND_LABEL[item.kind]}</span>
+                    {item.detail}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </>
+        )}
       </section>
 
       <section className="card">

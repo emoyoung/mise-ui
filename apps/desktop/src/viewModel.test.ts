@@ -5,6 +5,7 @@ import type {
   Basket,
   BasketItem,
   BatchPlan,
+  InstallMethodReport,
   InstallPlan,
   PreflightItem,
   PreflightReport,
@@ -14,6 +15,7 @@ import type {
 import {
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
+  EVIDENCE_KIND_LABEL,
   EMPTY_BATCH,
   MAX_BATCH_LOG_LINES,
   EMPTY_PREFLIGHT,
@@ -34,6 +36,7 @@ import {
   clearBasket,
   editionGroups,
   editionSummary,
+  evidenceSummary,
   filterTools,
   findItem,
   installOutcomeNote,
@@ -118,6 +121,47 @@ test("methodNote only allows self-update for standalone installs", () => {
   assert.match(methodNote("standalone", true), /允许 mise self-update/);
   assert.match(methodNote("standalone", false), /未识别安装方式/);
   assert.match(methodNote("unknown", false), /不猜测更新命令/);
+});
+
+test("EVIDENCE_KIND_LABEL names every evidence source", () => {
+  assert.deepEqual(Object.keys(EVIDENCE_KIND_LABEL).sort(), ["doctor", "path", "selfUpdate"]);
+  assert.equal(EVIDENCE_KIND_LABEL.path, "路径");
+});
+
+test("evidenceSummary counts each evidence source instead of merging them", () => {
+  const report: InstallMethodReport = {
+    kind: "standalone",
+    evidence: [
+      { kind: "path", detail: "可执行文件位于 mise 官方安装器的默认目录：C:////mise.exe" },
+      { kind: "doctor", detail: "doctor 没有安装方式字段" },
+      { kind: "selfUpdate", detail: "self_update_available = true：mise 允许自更新" }
+    ]
+  };
+  const summary = evidenceSummary(report);
+  assert.match(summary, /共 3 条证据/);
+  assert.match(summary, /路径 1/);
+  assert.match(summary, /doctor 字段 1/);
+  assert.match(summary, /自更新 1/);
+  assert.match(summary, /独立安装/);
+});
+
+test("evidenceSummary admits an unknown method and never guesses a command", () => {
+  const report: InstallMethodReport = {
+    kind: "unknown",
+    evidence: [
+      { kind: "path", detail: "可执行文件不在已知的包管理器或官方安装目录：C:////tools////mise.exe" },
+      { kind: "doctor", detail: "doctor 没有安装方式字段" },
+      { kind: "selfUpdate", detail: "self_update_available = false：不能据此断定由包管理器安装" }
+    ]
+  };
+  const summary = evidenceSummary(report);
+  assert.match(summary, /不判定安装方式/);
+  assert.match(summary, /不猜更新命令/);
+  assert.doesNotMatch(summary, /self-update/);
+});
+
+test("evidenceSummary handles an empty evidence chain without inventing a reason", () => {
+  assert.equal(evidenceSummary({ kind: "unknown", evidence: [] }), "没有拿到任何证据，因此不判定安装方式。");
 });
 
 test("shellSummary distinguishes activate, shims and inactive", () => {

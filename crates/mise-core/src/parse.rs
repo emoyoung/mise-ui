@@ -61,19 +61,18 @@ pub(crate) fn info(binary: &Path, version: String, doctor: &Value) -> MiseInfo {
     }
 }
 
+/// 安装方式的唯一判定入口：委托给 `install_method` 的证据链检测（M4-01 / ADR-0022）。
+///
+/// 这里只取结论（`kind`），证据链由 `detect_install_method` 命令单独提供给界面；
+/// 两处用同一个函数，避免「概览说 WinGet、诊断说不确定」这种自相矛盾。
 pub(crate) fn install_method_from(binary: &Path, doctor: &Value) -> InstallMethod {
-    let path = binary.to_string_lossy().to_lowercase();
-    if path.contains("winget") {
-        InstallMethod::Winget
-    } else if path.contains("scoop") {
-        InstallMethod::Scoop
-    } else if path.contains("homebrew") || path.contains("/cellar/") {
-        InstallMethod::Homebrew
-    } else if bool_at(doctor, "/self_update_available") {
-        InstallMethod::Standalone
-    } else {
-        InstallMethod::Unknown
-    }
+    crate::install_method::detect(
+        &binary.display().to_string(),
+        crate::install_method::doctor_install_method(doctor),
+        bool_at(doctor, "/self_update_available"),
+    )
+    .kind
+    .as_install_method()
 }
 
 fn decode<T: DeserializeOwned>(text: &str, context: &str) -> Result<T, Error> {

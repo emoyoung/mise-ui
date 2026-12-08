@@ -16,6 +16,7 @@ pub mod basket;
 pub mod batch;
 pub mod edition;
 pub mod install;
+pub mod install_method;
 pub mod preflight;
 pub mod stream;
 pub mod ui_state;
@@ -27,6 +28,7 @@ use serde_json::Value;
 pub use basket::{Basket, BasketItem, Scope};
 pub use batch::{BatchEvent, BatchItemResult, BatchPlan, BatchResult};
 pub use install::{InstallOutcome, InstallPlan, InstallResult, InstallStatus};
+pub use install_method::{Evidence, EvidenceKind, InstallMethodKind, InstallMethodReport};
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
@@ -131,6 +133,14 @@ pub fn detect_mise() -> Result<MiseInfo, Error> {
     let doctor_text = binary::run_json(&binary, &["doctor", "--json"])?;
     let doctor: Value = parse_json(&doctor_text, "mise doctor --json")?;
     Ok(parse::info(&binary, version, &doctor))
+}
+
+/// 检测 mise 的安装方式，并给出证据链（M4-01）。
+///
+/// 只读：读一次可执行文件路径与 `mise doctor --json`，**不**调用 winget/scoop/brew，
+/// 不联网，不写文件。证据不足或冲突时返回 `unknown`，不猜更新命令（ADR-0006 / ADR-0022）。
+pub fn detect_install_method() -> Result<InstallMethodReport, Error> {
+    install_method::detect_current()
 }
 
 /// 读取已安装/已配置的工具清单（`mise ls --json`）。
