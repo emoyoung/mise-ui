@@ -253,7 +253,7 @@ export default function App() {
             <button className="btn" data-basket-open onClick={() => setBasketOpen(true)}>
               {basketLabel}
             </button>
-            <button className="btn" onClick={() => void load()}>重新检测</button>
+            <button className="btn ghost" onClick={() => void load()}>重新检测</button>
           </div>
         </header>
 
@@ -543,7 +543,7 @@ function ToolsPage({
                     </td>
                     <td className="basket-cell">
                       {inBasket ? (
-                        <button className="btn sm" data-basket-open onClick={onOpenBasket}>已在清单</button>
+                        <button className="btn sm ghost" data-basket-open onClick={onOpenBasket}>已在清单</button>
                       ) : (
                         <button
                           className="btn sm"

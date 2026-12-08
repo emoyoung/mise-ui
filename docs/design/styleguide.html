@@ -1,0 +1,1935 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>mise-ui · 设计系统</title>
+    <style>
+/*
+ * mise-ui 设计令牌 —— 唯一事实源（Single Source of Truth）
+ *
+ * 来源：Magpie（桌面应用骨架：固定侧栏、卡片分组、紧凑密度、单一强调色）
+ *     × shadcn/ui（视觉纪律：OKLCH 语义成对令牌、radius 阶梯、克制边框与阴影、清晰字阶）
+ *
+ * 规则见 docs/design/DESIGN-SYSTEM.md；可视对照见 docs/design/styleguide.html。
+ *
+ * 硬约束：
+ * 1. 颜色只能在这里定义。其他样式文件一律使用 var(--token)，不得出现 #hex / rgb() / hsl() / oklch() 字面量。
+ * 2. 每个语义令牌成对出现：--x 是底色，--x-foreground 是它上面的文字色。
+ * 3. 明暗两套必须定义同一批令牌，缺一个就会在另一种主题下露出未定义色。
+ */
+
+:root {
+  /* ---------- 字体 ---------- */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Microsoft YaHei UI",
+    "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, "SF Mono", Consolas, "Liberation Mono", monospace;
+
+  /* 字阶：桌面密度下 12px 是下限，正文 14px，标题 15/22/26px */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+
+  --leading-tight: 1.3;
+  --leading-snug: 1.45;
+  --leading-relaxed: 1.6;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  --tracking-tight: -0.015em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.06em;
+
+  /* ---------- 圆角（由 --radius 派生，改一个数即整体缩放） ---------- */
+  --radius: 10px;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-full: 999px;
+
+  /* ---------- 间距（4px 网格） ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ---------- 控件高度 ---------- */
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 36px;
+
+  /* ---------- 骨架尺寸 ---------- */
+  --sidebar-width: 232px;
+  --topbar-height: 56px;
+  --drawer-width: 460px;
+
+  /* ---------- 动效 ---------- */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 120ms;
+  --duration-base: 160ms;
+}
+
+/* ---------- 深色（默认） ---------- */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: oklch(0.152 0.006 285);
+  --foreground: oklch(0.97 0.002 285);
+
+  --card: oklch(0.206 0.008 285);
+  --card-foreground: oklch(0.97 0.002 285);
+
+  --popover: oklch(0.228 0.008 285);
+  --popover-foreground: oklch(0.97 0.002 285);
+
+  --secondary: oklch(0.255 0.008 285);
+  --secondary-foreground: oklch(0.95 0.003 285);
+
+  --muted: oklch(0.245 0.008 285);
+  --muted-foreground: oklch(0.72 0.012 285);
+  --faint: oklch(0.58 0.01 285);
+
+  --accent: oklch(0.27 0.012 285);
+  --accent-foreground: oklch(0.97 0.002 285);
+
+  --primary: oklch(0.66 0.17 289);
+  --primary-hover: oklch(0.71 0.155 289);
+  --primary-foreground: oklch(0.17 0.02 289);
+  --primary-surface: oklch(0.3 0.06 289);
+
+  --destructive: oklch(0.68 0.19 25);
+  --destructive-surface: oklch(0.32 0.06 25);
+
+  --success: oklch(0.75 0.14 158);
+  --success-surface: oklch(0.31 0.05 158);
+
+  --warning: oklch(0.8 0.13 78);
+  --warning-surface: oklch(0.32 0.05 72);
+
+
+  --border: oklch(1 0 0 / 12%);
+  --border-strong: oklch(1 0 0 / 20%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.66 0.17 289 / 55%);
+  --scrim: oklch(0.08 0.01 285 / 62%);
+
+  --sidebar: oklch(0.142 0.006 285);
+  --sidebar-foreground: oklch(0.93 0.003 285);
+  --sidebar-accent: oklch(1 0 0 / 7%);
+  --sidebar-border: oklch(1 0 0 / 7%);
+
+  --shadow-card: 0 1px 1px oklch(0 0 0 / 22%);
+  --shadow-sm: 0 1px 2px oklch(0 0 0 / 26%);
+  --shadow-md: 0 10px 28px -10px oklch(0 0 0 / 55%);
+  --shadow-lg: 0 28px 72px -24px oklch(0 0 0 / 65%);
+}
+
+/* ---------- 浅色 ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --background: oklch(0.976 0.002 285);
+  --foreground: oklch(0.18 0.006 285);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.006 285);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.006 285);
+
+  --secondary: oklch(0.962 0.003 285);
+  --secondary-foreground: oklch(0.24 0.006 285);
+
+  --muted: oklch(0.965 0.003 285);
+  --muted-foreground: oklch(0.52 0.012 285);
+  --faint: oklch(0.66 0.01 285);
+
+  --accent: oklch(0.955 0.006 285);
+  --accent-foreground: oklch(0.2 0.006 285);
+
+  --primary: oklch(0.53 0.19 289);
+  --primary-hover: oklch(0.48 0.19 289);
+  --primary-foreground: oklch(0.99 0.004 289);
+  --primary-surface: oklch(0.955 0.028 289);
+
+  --destructive: oklch(0.55 0.21 27);
+  --destructive-surface: oklch(0.96 0.03 25);
+
+  --success: oklch(0.51 0.13 158);
+  --success-surface: oklch(0.955 0.035 158);
+
+  --warning: oklch(0.53 0.12 68);
+  --warning-surface: oklch(0.965 0.045 82);
+
+
+  --border: oklch(0.905 0.004 285);
+  --border-strong: oklch(0.86 0.005 285);
+  --input: oklch(0.88 0.005 285);
+  --ring: oklch(0.53 0.19 289 / 40%);
+  --scrim: oklch(0.28 0.02 285 / 32%);
+
+  --sidebar: oklch(0.962 0.003 285);
+  --sidebar-foreground: oklch(0.24 0.006 285);
+  --sidebar-accent: oklch(0.2 0.01 285 / 7%);
+  --sidebar-border: oklch(0.905 0.004 285);
+
+  --shadow-card: 0 1px 2px oklch(0.2 0.02 285 / 5%);
+  --shadow-sm: 0 1px 2px oklch(0.2 0.02 285 / 8%);
+  --shadow-md: 0 10px 28px -12px oklch(0.2 0.02 285 / 18%);
+  --shadow-lg: 0 28px 72px -28px oklch(0.2 0.02 285 / 26%);
+}
+
+/*
+ * 基础层：重置、排版基线、滚动条、焦点可见性。
+ * 只允许使用 tokens.css 中的令牌。
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 960px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
+}
+
+/* hidden 属性优先于任何组件 display，避免 <div hidden> 被 .app/.card 的 display 覆盖 */
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+h3,
+p,
+figure,
+dl,
+dd {
+  margin: 0;
+}
+
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+svg {
+  display: block;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  letter-spacing: -0.01em;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+::selection {
+  background: color-mix(in oklch, var(--primary) 30%, transparent);
+  color: var(--foreground);
+}
+
+/* 焦点环：只在键盘导航时出现，2px 环 + 2px 偏移（shadcn 语义） */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-full);
+  background: color-mix(in oklch, var(--muted-foreground) 32%, transparent);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+  background-clip: content-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/*
+ * 组件层：按 shadcn/ui 的组件语义实现，密度按 Magpie 的桌面比例收紧。
+ * 每个组件只消费 tokens.css 的令牌；新增组件先看 docs/design/DESIGN-SYSTEM.md。
+ */
+
+/* ============ 按钮 ============ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.btn:hover {
+  background: var(--accent);
+  border-color: var(--border-strong);
+}
+
+.btn:active {
+  background: var(--secondary);
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: var(--weight-semibold);
+}
+
+.btn.primary:hover {
+  background: var(--primary-hover);
+  border-color: transparent;
+}
+
+.btn.primary:active {
+  background: var(--primary);
+}
+
+.btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.btn.ghost:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.btn.sm {
+  height: var(--control-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.btn:disabled,
+.btn:disabled:hover {
+  opacity: 0.45;
+  background: var(--background);
+  border-color: var(--input);
+  color: var(--foreground);
+  cursor: not-allowed;
+}
+
+.btn.primary:disabled,
+.btn.primary:disabled:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  opacity: 0.4;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  flex: none;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--text-md);
+  line-height: 1;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.icon-btn:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+/* ============ 徽章 ============ */
+.pill,
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pill.accent,
+.status-pill {
+  background: var(--primary-surface);
+  color: var(--primary);
+}
+
+.pill.green {
+  background: var(--success-surface);
+  color: var(--success);
+}
+
+.pill.amber {
+  background: var(--warning-surface);
+  color: var(--warning);
+}
+
+.pill.red {
+  background: var(--destructive-surface);
+  color: var(--destructive);
+}
+
+.pill.out {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+/* ============ 卡片 ============ */
+.card {
+  margin-bottom: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+.card:last-child {
+  margin-bottom: 0;
+}
+
+.card.centered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 260px;
+  text-align: center;
+}
+
+.card.centered .card-kicker {
+  margin-bottom: 0;
+}
+
+.card.centered > b {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.card.centered p {
+  max-width: 46ch;
+  margin-top: var(--space-1);
+}
+
+.card.centered code {
+  margin-top: var(--space-3);
+  padding: 7px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--primary);
+  font-size: var(--text-sm);
+}
+
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.card-head > div {
+  min-width: 0;
+}
+
+.card-kicker {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  letter-spacing: var(--tracking-normal);
+}
+
+.card-head h2,
+.card h2 {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+  color: var(--foreground);
+}
+
+.card > p,
+.method-card p,
+.card .note-line {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.card > p + p {
+  margin-top: var(--space-3);
+}
+
+/* ============ 统计卡 ============ */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.stat {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+.stat span {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.stat b {
+  display: block;
+  margin-top: var(--space-2);
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.15;
+  letter-spacing: var(--tracking-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stat b em {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: var(--weight-normal);
+  letter-spacing: var(--tracking-normal);
+}
+
+.stat small {
+  display: block;
+  margin-top: var(--space-1);
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============ 键值表 ============ */
+.kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+
+.kv > div {
+  min-width: 0;
+}
+
+.kv dt {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.kv dd {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============ 代码块 ============ */
+.command {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-x: auto;
+}
+
+.command code {
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  letter-spacing: -0.01em;
+}
+
+.strong {
+  color: var(--foreground);
+  font-weight: var(--weight-medium);
+}
+
+.muted {
+  color: var(--muted-foreground);
+}
+
+/* ============ 表格 ============ */
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 calc(var(--space-1) * -1);
+  padding: 0 var(--space-1);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  padding: 0 var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  text-align: left;
+  white-space: nowrap;
+}
+
+td {
+  padding: var(--space-3);
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  vertical-align: middle;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr {
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+tbody tr:hover {
+  background: var(--accent);
+}
+
+td.strong {
+  font-weight: var(--weight-medium);
+}
+
+.version {
+  display: block;
+  margin-bottom: 2px;
+}
+
+td .pill {
+  margin-right: var(--space-1);
+}
+
+td.path,
+.path {
+  max-width: 340px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tools-table {
+  table-layout: fixed;
+  min-width: 880px;
+}
+
+.tools-table th:nth-child(1) {
+  width: 16%;
+}
+.tools-table th:nth-child(2) {
+  width: 12%;
+}
+.tools-table th:nth-child(3) {
+  width: 10%;
+}
+.tools-table th:nth-child(4) {
+  width: 29%;
+}
+.tools-table th:nth-child(5) {
+  width: 10%;
+}
+.tools-table th:nth-child(6) {
+  width: 9%;
+}
+.tools-table th:nth-child(7) {
+  width: 14%;
+}
+
+.tools-table td.path {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.basket-cell {
+  white-space: nowrap;
+}
+
+/* ============ 输入框 ============ */
+.search,
+.input {
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  outline: none;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.search {
+  width: 270px;
+}
+
+.input {
+  width: 260px;
+}
+
+.search::placeholder,
+.input::placeholder {
+  color: var(--faint);
+}
+
+.search:focus,
+.input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* ============ 提示 / 告警 ============ */
+.warning {
+  color: var(--warning);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.note-line {
+  margin-top: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.error-text {
+  padding: var(--space-3);
+  border: 1px solid color-mix(in oklch, var(--destructive) 22%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklch, var(--destructive-surface) 38%, transparent);
+  color: var(--destructive);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 列表用分隔行，不再用「输入框式」盒子，减少卡片内的方框噪音 */
+.notes li {
+  padding: var(--space-3) 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notes li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.notes li:last-child {
+  padding-bottom: 0;
+}
+
+.notes li .mono {
+  margin-right: var(--space-2);
+}
+
+.warning-details {
+  margin-top: var(--space-3);
+}
+
+.warning-details summary {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.warning-details summary:hover {
+  color: var(--foreground);
+}
+
+.warning-details[open] summary {
+  margin-bottom: var(--space-2);
+}
+
+.warning-box {
+  max-height: 220px;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ============ 加载 ============ */
+.spinner {
+  width: 22px;
+  height: 22px;
+  margin-bottom: var(--space-2);
+  border: 2px solid color-mix(in oklch, var(--muted-foreground) 28%, transparent);
+  border-top-color: var(--primary);
+  border-radius: var(--radius-full);
+  animation: spin 720ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ============ 分段控件 ============ */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+}
+
+.seg button {
+  flex: 1;
+  height: 26px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.seg button:hover {
+  color: var(--foreground);
+}
+
+.seg button.on {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ============ 浮层与抽屉 ============ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  background: var(--scrim);
+}
+
+.overlay.side {
+  justify-content: flex-end;
+}
+
+.drawer {
+  display: flex;
+  flex-direction: column;
+  width: var(--drawer-width);
+  max-width: 92%;
+  height: 100%;
+  border-left: 1px solid var(--border);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+.drawer-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.drawer-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-tight);
+}
+
+.drawer-sub {
+  margin-top: 3px;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.drawer-head .icon-btn {
+  margin-left: auto;
+}
+
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5);
+}
+
+.drawer-foot {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+/* ============ 安装清单 ============ */
+.basket-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+}
+
+.basket-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.basket-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.basket-item-name {
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.basket-item-meta {
+  margin: 3px 0 var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.basket-scope {
+  width: 100%;
+}
+
+.basket-note {
+  margin-top: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.basket-remove:hover {
+  background: var(--destructive-surface);
+  color: var(--destructive);
+}
+
+.basket-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-5);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.basket-empty b {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.basket-empty p {
+  max-width: 42ch;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  text-wrap: balance;
+}
+
+.basket-empty .btn {
+  margin-top: var(--space-2);
+}
+
+.basket-foot {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.basket-summary {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.basket-path {
+  overflow-wrap: anywhere;
+}
+
+.basket-list {
+  display: flex;
+  flex-direction: column;
+}
+
+</style>
+    <style>
+      .sg-shell {
+        min-height: 100%;
+        background: var(--background);
+      }
+
+      .sg-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        height: var(--topbar-height);
+        padding: 0 var(--space-6);
+        border-bottom: 1px solid var(--border);
+        background: var(--background);
+      }
+
+      .sg-topbar b {
+        font-size: var(--text-base);
+        font-weight: var(--weight-semibold);
+        letter-spacing: var(--tracking-tight);
+      }
+
+      .sg-topbar .sg-ver {
+        padding: 0 var(--space-2);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-full);
+        color: var(--muted-foreground);
+        font-size: var(--text-xs);
+      }
+
+      .sg-topbar nav {
+        display: flex;
+        gap: var(--space-1);
+        margin-left: var(--space-4);
+      }
+
+      .sg-topbar nav a {
+        padding: 4px var(--space-2);
+        border-radius: var(--radius-sm);
+        color: var(--muted-foreground);
+        font-size: var(--text-xs);
+      }
+
+      .sg-topbar nav a:hover {
+        background: var(--accent);
+        color: var(--foreground);
+        text-decoration: none;
+      }
+
+      .sg-actions {
+        display: flex;
+        gap: var(--space-2);
+        margin-left: auto;
+      }
+
+      .sg-main {
+        width: 100%;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: var(--space-8) var(--space-6) var(--space-12);
+      }
+
+      .sg-hero {
+        margin-bottom: var(--space-8);
+      }
+
+      .sg-hero h1 {
+        font-size: var(--text-2xl);
+      }
+
+      .sg-hero p {
+        max-width: 76ch;
+        margin-top: var(--space-2);
+        color: var(--muted-foreground);
+        font-size: var(--text-base);
+        line-height: var(--leading-relaxed);
+      }
+
+      .sg-section {
+        margin-bottom: var(--space-10);
+        scroll-margin-top: 80px;
+      }
+
+      .sg-section > h2 {
+        font-size: var(--text-lg);
+        font-weight: var(--weight-semibold);
+        letter-spacing: var(--tracking-tight);
+      }
+
+      .sg-section > h2 + p {
+        max-width: 76ch;
+        margin-top: var(--space-1);
+        margin-bottom: var(--space-4);
+        color: var(--muted-foreground);
+        font-size: var(--text-sm);
+        line-height: var(--leading-relaxed);
+      }
+
+      .sg-grid {
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .sg-grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .sg-grid.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .sg-grid.four {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      .sg-swatch {
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+      }
+
+      .sg-swatch .sg-chip {
+        position: relative;
+        height: 52px;
+        border-bottom: 1px solid var(--border);
+        background: var(--card);
+      }
+
+      .sg-swatch .sg-chip i {
+        position: absolute;
+        inset: 0;
+        display: block;
+      }
+
+      .sg-swatch .sg-meta {
+        padding: var(--space-2) var(--space-3);
+        background: var(--card);
+      }
+
+      .sg-swatch code {
+        display: block;
+        color: var(--foreground);
+        font-size: var(--text-xs);
+      }
+
+      .sg-swatch span {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted-foreground);
+        font-size: var(--text-xs);
+      }
+
+      .sg-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-3);
+      }
+
+      .sg-row + .sg-row {
+        margin-top: var(--space-4);
+        padding-top: var(--space-4);
+        border-top: 1px solid var(--border);
+      }
+
+      .sg-label {
+        width: 96px;
+        flex: none;
+        color: var(--muted-foreground);
+        font-size: var(--text-xs);
+      }
+
+      .sg-type {
+        display: grid;
+        grid-template-columns: 176px minmax(0, 1fr) 130px;
+        gap: var(--space-4);
+        align-items: baseline;
+        padding: var(--space-3) 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .sg-type:last-child {
+        border-bottom: 0;
+      }
+
+      .sg-type .sg-token {
+        color: var(--muted-foreground);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .sg-type .sg-use {
+        color: var(--muted-foreground);
+        font-size: var(--text-xs);
+        text-align: right;
+      }
+
+      .sg-bars {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .sg-bar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+      }
+
+      .sg-bar i {
+        display: block;
+        height: 12px;
+        border-radius: 2px;
+        background: var(--primary);
+        opacity: 0.55;
+      }
+
+      .sg-bar span {
+        color: var(--muted-foreground);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      .sg-drawer-layout {
+        display: grid;
+        grid-template-columns: 480px minmax(0, 1fr);
+        gap: var(--space-6);
+        align-items: start;
+      }
+
+      .sg-drawer-frame {
+        width: 100%;
+        height: 440px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--background);
+      }
+
+      .sg-drawer-frame .drawer {
+        height: 100%;
+        width: 100%;
+        max-width: none;
+        border-left: 0;
+        box-shadow: none;
+      }
+
+      .sg-drawer-notes {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        padding-top: var(--space-1);
+      }
+
+      .sg-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .sg-list li {
+        position: relative;
+        padding-left: var(--space-3);
+        color: var(--muted-foreground);
+        font-size: var(--text-sm);
+        line-height: var(--leading-relaxed);
+      }
+
+      .sg-list li::before {
+        content: "";
+        position: absolute;
+        top: 9px;
+        left: 0;
+        width: 4px;
+        height: 4px;
+        border-radius: var(--radius-full);
+        background: var(--border-strong);
+      }
+
+      .sg-specs {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+      }
+
+      .sg-rule {
+        padding: var(--space-4);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--card);
+      }
+
+      .sg-rule h3 {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        margin-bottom: var(--space-2);
+        font-size: var(--text-sm);
+        font-weight: var(--weight-semibold);
+      }
+
+      .sg-rule ul {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .sg-rule li {
+        color: var(--muted-foreground);
+        font-size: var(--text-sm);
+        line-height: var(--leading-relaxed);
+      }
+
+      .sg-rule li code {
+        color: var(--foreground);
+      }
+
+      .sg-check {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .sg-check label {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--space-2);
+        color: var(--foreground);
+        font-size: var(--text-sm);
+        line-height: var(--leading-relaxed);
+      }
+
+      .sg-check input {
+        width: 15px;
+        height: 15px;
+        margin-top: 3px;
+        accent-color: var(--primary);
+      }
+
+      .sg-note {
+        margin-top: var(--space-3);
+        padding: var(--space-3);
+        border-left: 2px solid var(--primary);
+        border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+        background: var(--primary-surface);
+        color: var(--foreground);
+        font-size: var(--text-sm);
+        line-height: var(--leading-relaxed);
+      }
+
+      .sg-spec {
+        color: var(--muted-foreground);
+        font-family: var(--font-mono);
+        font-size: var(--text-xs);
+      }
+
+      @media (max-width: 860px) {
+        .sg-grid.four,
+        .sg-grid.three {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .sg-drawer-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .sg-type {
+          grid-template-columns: 130px minmax(0, 1fr);
+        }
+        .sg-type .sg-use {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sg-shell">
+      <header class="sg-topbar">
+        <b>mise-ui 设计系统</b>
+        <span class="sg-ver">v1 · 2026-12-08</span>
+        <nav>
+          <a href="#color">颜色</a>
+          <a href="#type">排版</a>
+          <a href="#space">间距</a>
+          <a href="#components">组件</a>
+          <a href="#rules">规则</a>
+        </nav>
+        <div class="sg-actions">
+          <button class="btn sm" id="themeToggle" type="button">切换主题</button>
+        </div>
+      </header>
+
+      <main class="sg-main">
+        <section class="sg-hero">
+          <h1>Magpie 的骨架 · shadcn 的纪律</h1>
+          <p>
+            结构来自 Magpie：固定侧栏、卡片分组、独立滚动内容区、单一强调色、紧凑但可读的桌面密度。
+            视觉来自 shadcn/ui：OKLCH 语义令牌成对使用、由单一 <code>--radius</code> 派生的圆角阶梯、
+            克制的 1px 边框与低幅度阴影、12/13/14 三档字阶与可见的焦点环。
+            本页渲染的 CSS 与应用完全相同（<code>apps/desktop/src/ui/*.css</code>），不是另画一套。
+          </p>
+        </section>
+
+        <section class="sg-section" id="color">
+          <h2>颜色</h2>
+          <p>
+            每对令牌 <code>--x</code> / <code>--x-foreground</code> 表示「底色 + 其上的文字色」。
+            除状态语义外不使用彩色装饰；强调色全局只有一处，即 <code>--primary</code>。
+          </p>
+          <div class="sg-grid four" id="swatches"></div>
+          <div class="sg-note">
+            规则：其他样式文件不得出现颜色字面量。需要新的语义色，先在本页补齐，再在 <code>tokens.css</code> 中同时定义深浅两套。
+          </div>
+        </section>
+
+        <section class="sg-section" id="type">
+          <h2>排版</h2>
+          <p>12px 是下限（仅用于元信息），13px 是界面默认，14px 用于正文段落，标题 15 / 22 / 26px。</p>
+          <div class="sg-type">
+            <span class="sg-token">--text-2xl · 26 · 600</span>
+            <span style="font-size: var(--text-2xl); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight)">本机 mise</span>
+            <span class="sg-use">引导页大标题</span>
+          </div>
+          <div class="sg-type">
+            <span class="sg-token">--text-xl · 22 · 600</span>
+            <span style="font-size: var(--text-xl); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight)">已安装工具</span>
+            <span class="sg-use">页面 h1</span>
+          </div>
+          <div class="sg-type">
+            <span class="sg-token">--text-lg · 17 · 600</span>
+            <span style="font-size: var(--text-lg); font-weight: var(--weight-semibold)">安装清单</span>
+            <span class="sg-use">抽屉标题 / 分节</span>
+          </div>
+          <div class="sg-type">
+            <span class="sg-token">--text-md · 15 · 600</span>
+            <span style="font-size: var(--text-md); font-weight: var(--weight-semibold)">诊断告警</span>
+            <span class="sg-use">卡片 h2</span>
+          </div>
+          <div class="sg-type">
+            <span class="sg-token">--text-base · 14 · 400</span>
+            <span style="font-size: var(--text-base)">加入清单只记录工具、版本与范围，不执行安装。</span>
+            <span class="sg-use">正文 / 引导文案</span>
+          </div>
+          <div class="sg-type">
+            <span class="sg-token">--text-sm · 13 · 400</span>
+            <span style="font-size: var(--text-sm)">表格单元格、按钮、导航、键值对</span>
+            <span class="sg-use">界面默认</span>
+          </div>
+          <div class="sg-type">
+            <span class="sg-token">--text-xs · 12 · 400</span>
+            <span class="muted" style="font-size: var(--text-xs)">元信息、辅助说明、徽章、表头</span>
+            <span class="sg-use">下限，不再更小</span>
+          </div>
+          <div class="sg-row">
+            <span class="sg-label">等宽</span>
+            <span class="mono">C:\Users\dev\AppData\Local\mise\bin\mise.EXE</span>
+            <span class="sg-spec">--font-mono · 版本号、路径、命令</span>
+          </div>
+        </section>
+
+        <section class="sg-section" id="space">
+          <h2>间距、圆角与控件高度</h2>
+          <p>4px 网格。卡片内边距 20、卡片间距 16、页面内边距 24–40，随窗口宽度收缩。</p>
+          <div class="sg-grid two">
+            <div class="card" style="margin: 0">
+              <span class="card-kicker">space</span>
+              <h2>间距阶梯</h2>
+              <div class="sg-bars" style="margin-top: 16px">
+                <div class="sg-bar"><i style="width: 4px"></i><span>space-1 · 4</span></div>
+                <div class="sg-bar"><i style="width: 8px"></i><span>space-2 · 8</span></div>
+                <div class="sg-bar"><i style="width: 12px"></i><span>space-3 · 12</span></div>
+                <div class="sg-bar"><i style="width: 16px"></i><span>space-4 · 16</span></div>
+                <div class="sg-bar"><i style="width: 20px"></i><span>space-5 · 20</span></div>
+                <div class="sg-bar"><i style="width: 24px"></i><span>space-6 · 24</span></div>
+                <div class="sg-bar"><i style="width: 32px"></i><span>space-8 · 32</span></div>
+                <div class="sg-bar"><i style="width: 40px"></i><span>space-10 · 40</span></div>
+              </div>
+            </div>
+            <div class="card" style="margin: 0">
+              <span class="card-kicker">radius</span>
+              <h2>圆角由 --radius 派生</h2>
+              <div class="sg-row" style="margin-top: 16px">
+                <div style="width: 88px; height: 56px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--muted)"></div>
+                <div style="width: 88px; height: 56px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--muted)"></div>
+                <div style="width: 88px; height: 56px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--muted)"></div>
+                <div style="width: 88px; height: 56px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--muted)"></div>
+              </div>
+              <div class="sg-specs" style="margin-top: 12px">
+                <span class="sg-spec">--radius-sm · 6 — 小按钮 / 输入内元素</span>
+                <span class="sg-spec">--radius-md · 8 — 按钮 / 输入框 / 菜单项</span>
+                <span class="sg-spec">--radius-lg · 10 — 卡片 / 分段控件 / 抽屉</span>
+                <span class="sg-spec">--radius-full — 徽章 / 头像</span>
+                <span class="sg-spec">--control-sm 28 · --control-md 32 · --control-lg 36</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="sg-section" id="components">
+          <h2>组件</h2>
+          <p>以下标记与真实应用共用同一批类名。新增界面时从这里复制，不要另起样式。</p>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">button</span>
+                <h2>按钮</h2>
+              </div>
+              <span class="pill accent">3 变体 · 2 尺寸</span>
+            </div>
+            <div class="sg-row">
+              <button class="btn primary">统一安装</button>
+              <button class="btn">加入清单</button>
+              <button class="btn ghost">取消</button>
+              <button class="btn" disabled>禁用</button>
+              <button class="btn primary" disabled>禁用主操作</button>
+            </div>
+            <div class="sg-row">
+              <button class="btn primary sm">检查更新</button>
+              <button class="btn sm">已在清单</button>
+              <button class="icon-btn" aria-label="关闭示例">×</button>
+              <span class="sg-spec">主操作每屏最多一个，且只用于「会改变系统状态」的动作</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">badge</span>
+                <h2>徽章</h2>
+              </div>
+            </div>
+            <div class="sg-row">
+              <span class="pill accent">只读</span>
+              <span class="pill green">激活</span>
+              <span class="pill amber">需要安装</span>
+              <span class="pill red">错误</span>
+              <span class="pill">已安装</span>
+              <span class="pill out">未安装</span>
+            </div>
+            <p class="note-line">状态色只表达状态，不用来强调重点；同一行最多两个徽章。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">table</span>
+                <h2>表格</h2>
+              </div>
+              <span class="pill">行高 40 · 表头 12</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>工具</th>
+                    <th>版本</th>
+                    <th>配置请求</th>
+                    <th>安装路径</th>
+                    <th>状态</th>
+                    <th>清单</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono strong">node</td>
+                    <td class="mono">24.21.0</td>
+                    <td class="mono muted">24.21.0</td>
+                    <td class="mono path" style="color: var(--muted-foreground); font-size: var(--text-xs)">…\installs\node\24.21.0</td>
+                    <td><span class="pill green">激活</span></td>
+                    <td class="basket-cell"><button class="btn sm">加入清单</button></td>
+                  </tr>
+                  <tr>
+                    <td class="mono strong">java</td>
+                    <td class="mono">temurin-17.0.20+101</td>
+                    <td class="mono muted">—</td>
+                    <td class="mono path" style="color: var(--muted-foreground); font-size: var(--text-xs)">…\installs\java\temurin-17.0.20+101</td>
+                    <td><span class="pill out">已安装</span></td>
+                    <td class="basket-cell"><button class="btn sm">已在清单</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="note-line">数字与版本用等宽并启用 tabular-nums；长路径换行而不是省略，避免用户无法复制判断。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">input · segmented</span>
+                <h2>输入与分段控件</h2>
+              </div>
+            </div>
+            <div class="sg-row">
+              <input class="search" placeholder="过滤工具、版本或来源路径" />
+              <div class="seg" role="group" aria-label="安装范围">
+                <button class="on">全局</button>
+                <button>仅安装</button>
+              </div>
+            </div>
+            <p class="note-line">聚焦时描边变为主色并附 3px 低透明焦点环；分段控件用抬起的卡面表示选中，不用彩色填充。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">alert · empty · loading</span>
+                <h2>提示与空状态</h2>
+              </div>
+            </div>
+            <p class="error-text">清单草稿已损坏：unexpected end of JSON input</p>
+            <p class="warning" style="margin-top: 16px">有 2 个版本没有安装路径：可能未安装，或 mise 未报告该字段。</p>
+            <div class="basket-empty" style="margin-top: 16px">
+              <b>安装清单还是空的</b>
+              <p>在工具页点「加入清单」；这里只保存选择，不会立刻安装。</p>
+              <button class="btn">去工具页挑选</button>
+            </div>
+            <div class="sg-row" style="margin-top: 16px">
+              <span class="spinner" style="margin: 0"></span>
+              <span class="mono">正在读取 mise…</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">drawer</span>
+                <h2>抽屉</h2>
+              </div>
+              <span class="pill out">宽 460 · 浮层阴影</span>
+            </div>
+            <div class="sg-drawer-layout">
+              <div class="sg-drawer-frame">
+                <aside class="drawer">
+                  <div class="drawer-head">
+                    <div>
+                      <div class="drawer-title">安装清单</div>
+                      <div class="drawer-sub">2 项 · 全部为全局安装</div>
+                    </div>
+                    <button class="icon-btn" aria-label="关闭示例">×</button>
+                  </div>
+                  <div class="drawer-body">
+                    <div class="basket-list">
+                      <div class="basket-item">
+                        <div class="basket-item-main">
+                          <div class="basket-item-name">node@24.21.0</div>
+                          <div class="basket-item-meta">来源：mise.toml</div>
+                          <div class="seg basket-scope" role="group" aria-label="node 安装范围">
+                            <button class="on">全局</button>
+                            <button>仅安装</button>
+                          </div>
+                          <p class="basket-note">全局会写入 mise 配置，影响所有项目。</p>
+                        </div>
+                        <button class="icon-btn basket-remove" aria-label="移除">×</button>
+                      </div>
+                      <div class="basket-item">
+                        <div class="basket-item-main">
+                          <div class="basket-item-name">pnpm@12.7.0</div>
+                          <div class="basket-item-meta">来源：tools</div>
+                          <div class="seg basket-scope" role="group" aria-label="pnpm 安装范围">
+                            <button>全局</button>
+                            <button class="on">仅安装</button>
+                          </div>
+                          <p class="basket-note">仅安装不写配置，工具可用但不自动激活。</p>
+                        </div>
+                        <button class="icon-btn basket-remove" aria-label="移除">×</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="drawer-foot basket-foot">
+                    <span class="basket-summary">预检与安装尚未接入；清单只保存选择。</span>
+                    <button class="btn primary" disabled>统一安装 · M2-04</button>
+                  </div>
+                </aside>
+              </div>
+              <div class="sg-drawer-notes">
+                <div class="sg-specs">
+                  <span class="sg-spec">宽 460 · 右侧推入 · 遮罩 --scrim</span>
+                  <span class="sg-spec">表面 --popover · 阴影 --shadow-lg</span>
+                  <span class="sg-spec">页头、正文、页脚三段；只有正文滚动</span>
+                  <span class="sg-spec">Escape 关闭，点击遮罩关闭</span>
+                </div>
+                <ul class="sg-list">
+                  <li>顶部只写结论（「安装清单」「2 项 · 全部为全局安装」），不写内部状态。</li>
+                  <li>每项的名字用等宽，范围用分段控件，范围后果用一句话紧跟其后。</li>
+                  <li>页脚固定：一句说明 + 一个主操作；未接入时主操作保持禁用并标注里程碑。</li>
+                  <li>危险或耗时操作进入可取消的操作面板，不直接在抽屉里执行。</li>
+                </ul>
+              </div>
+            </div>
+            <p class="note-line">抽屉从右侧推入并附遮罩，Escape 关闭；危险或耗时操作必须进入可取消的操作面板。</p>
+          </div>
+        </section>
+
+        <section class="sg-section" id="rules">
+          <h2>使用规则</h2>
+          <p>每条都对应 <code>tools/check-design.mjs</code> 能校验的部分，或代码评审时的人工判断项。</p>
+          <div class="sg-grid two">
+            <div class="sg-rule">
+              <h3><span class="pill green">Do</span> 这样做</h3>
+              <ul>
+                <li>新增界面先复用 <code>.card</code> / <code>.btn</code> / <code>.pill</code>，再考虑新类。</li>
+                <li>文字大小只取 <code>--text-*</code>；正文 14，界面 13，元信息 12。</li>
+                <li>颜色只取语义令牌：<code>--background</code>、<code>--card</code>、<code>--muted-foreground</code>。</li>
+                <li>层级靠「表面 + 边框 + 字重」建立，不靠阴影堆叠和彩色块。</li>
+                <li>主操作每屏一个，且一定改变系统状态；只读动作使用 <code>.btn</code> 或 <code>.ghost</code>。</li>
+                <li>状态用徽章表达，文案写结果（「已激活」「需处理」），不写内部状态名。</li>
+              </ul>
+            </div>
+            <div class="sg-rule">
+              <h3><span class="pill red">Don't</span> 不要这样做</h3>
+              <ul>
+                <li>不要写 9px / 10px / 11px 的正文或标签——这是上一版看起来「旧」的主因。</li>
+                <li>不要在组件里写 <code>#hex</code>、<code>rgb()</code>、<code>oklch()</code> 字面量。</li>
+                <li>不要用彩色描边、渐变、发光表示可点击或选中。</li>
+                <li>不要为单页需求新增令牌；先确认它能否复用现有语义。</li>
+                <li>不要用 <code>!important</code> 覆盖组件样式来「修一下」。</li>
+                <li>不要在只读页放主色按钮诱导用户以为能执行。</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 16px">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">checklist</span>
+                <h2>新功能合入前</h2>
+              </div>
+              <span class="pill accent">PR 勾选</span>
+            </div>
+            <div class="sg-check">
+              <label><input type="checkbox" checked /> 只使用 <code>ui/*.css</code> 已有组件类，或在本页补充后再用</label>
+              <label><input type="checkbox" checked /> 字号取自字阶，最小 12px；未出现 9/10/11px 标签</label>
+              <label><input type="checkbox" checked /> 颜色全部走令牌，明暗两种主题都看过</label>
+              <label><input type="checkbox" checked /> 键盘可聚焦，焦点环可见；抽屉与浮层可按 Escape 关闭</label>
+              <label><input type="checkbox" checked /> 文案说明「会发生什么」，只读能力不写成可执行</label>
+              <label><input type="checkbox" checked /> <code>node tools/check-design.mjs</code> 通过</label>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const root = document.documentElement;
+      document.getElementById("themeToggle").addEventListener("click", () => {
+        root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+        renderSwatches();
+      });
+
+      const SWATCHES = [
+        ["--background", "应用底色"],
+        ["--card", "卡片表面"],
+        ["--popover", "浮层 / 抽屉"],
+        ["--sidebar", "侧栏"],
+        ["--muted", "次级表面"],
+        ["--accent", "悬停 / 选中表面"],
+        ["--border", "边框"],
+        ["--muted-foreground", "辅助文字"],
+        ["--primary", "强调 / 主操作"],
+        ["--primary-surface", "强调底板"],
+        ["--success", "成功状态"],
+        ["--warning", "警告状态"],
+        ["--destructive", "错误 / 危险"]
+      ];
+
+      function renderSwatches() {
+        const host = document.getElementById("swatches");
+        host.innerHTML = SWATCHES.map(
+          ([token, use]) =>
+            `<div class="sg-swatch"><div class="sg-chip" style="background: var(--card)">` +
+            `<i style="background: var(${token})"></i></div>` +
+            `<div class="sg-meta"><code>${token}</code><span>${use}</span></div></div>`
+        ).join("");
+      }
+
+      renderSwatches();
+    </script>
+  </body>
+</html>
