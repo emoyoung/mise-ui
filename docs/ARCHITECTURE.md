@@ -299,6 +299,40 @@ onboardingDone = false → 浮层（检测 → 挑选 → 完成）
 - 首启加入清单的项带 `sources: ["onboarding"]`、`version: null`；具体版本/发行版仍走工具详情，不在首启里复制一套版本选择逻辑。
 - 界面用 `.app[data-onboarding-state]`（`loading` / `detect` / `pick` / `done` / `hidden`）暴露判定进度：异步读取必须先区分「还在读」与「确认不显示」，否则验收脚本与用户都可能误判。
 
+## mise 自身的安装与更新（M4-02 / M4-03）
+
+「怎么把 mise 装上」与「怎么把 mise 升上去」共用一套计划语义（ADR-0006 / ADR-0029）：
+
+```text
+plan_mise_install(platform)            plan_mise_update()
+  Probe::current()                       detect_mise()（只读）
+  → winget 在 PATH?                      → install_method（kind）+ self_update_available
+  → LifecyclePlan                        → Probe::current()
+     action / strategy / program          → LifecyclePlan（按 kind 分派）
+     args[] / display / available
+     effects / elevation / rollback
+     risks / doc_url / blocked_reason
+
+execute_lifecycle(action, platform, confirmed)   cancel_lifecycle()
+  命令层重新出计划（不信任前端命令）              runner.cancel() → taskkill /T /F
+  → execute(plan, confirmed, runner)
+     未确认 / 手动策略 / 程序已消失 → InvalidArgument（零执行）
+     → run_streaming(...) → 重新 detect_mise()
+     → LifecycleOutcome { status, exit_code, stdout, stderr, duration_ms,
+                          detected, version_before, version_after }
+```
+
+约束：
+
+- **探测决定给不给命令**：`winget` / `scoop` / `brew` 不在 PATH 时 `display` 为空、`available = false`，
+  界面只有文档链接与手动说明，没有执行按钮。`unknown` 安装方式同理（不给命令）。
+- **只动 mise**：不升级用户工具、不写 `config.toml`；工具升级仍在清单里走预检 + 计划。
+- **执行后必须复检**：安装后 `detected = false` 是正常现象（WinGet 写的是用户 PATH 注册表，
+  当前进程不刷新），界面写「重启应用或新开终端」，不写「安装成功」。
+- **安装入口只在缺失态出现**：首启检测步骤与缺失态卡片；已装 mise 时诊断页只有更新卡片（ADR-0020）。
+- **按需探测**：计划与探测都由用户点击触发，不在启动或页面加载时运行。
+- **不执行远程脚本**：Linux 的 `curl … | sh` 只作可复制文本；Windows 的 WinGet 是唯一会执行的安装命令。
+
 ## 安装执行（M2-04 阶段 A）
 
 单项安装分两步，**计划不写、执行才写**（ADR-0018）：

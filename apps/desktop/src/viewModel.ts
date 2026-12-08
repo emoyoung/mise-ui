@@ -10,6 +10,12 @@ import type {
   InstallOutcome,
   InstallPlan,
   InstallStatus,
+  LifecycleAction,
+  LifecycleElevation,
+  LifecycleOutcome,
+  LifecyclePlan,
+  LifecycleStatus,
+  LifecycleStrategy,
   PreflightItem,
   PreflightKind,
   PreflightReport,
@@ -42,7 +48,7 @@ export function methodNote(method: InstallMethod, selfUpdateAvailable: boolean):
   if (method === "winget") return "由 WinGet 管理；更新由 WinGet 完成，不使用 mise self-update。";
   if (method === "scoop") return "由 Scoop 管理；更新由 Scoop 完成。";
   if (method === "homebrew") return "由 Homebrew 管理；更新由 Homebrew 完成。";
-  if (selfUpdateAvailable) return "独立安装；允许 mise self-update。M4 才提供执行入口。";
+  if (selfUpdateAvailable) return "独立安装；允许 mise self-update，更新入口在诊断页「更新 mise 本身」。";
   return "未识别安装方式；只展示只读信息，不猜测更新命令。";
 }
 
@@ -592,6 +598,10 @@ export interface InstallGuidance {
  *
  * Windows 走 WinGet；macOS 走 Homebrew；Linux 给官方脚本。未知平台不给命令，
  * 只指向官方文档——猜一条命令比不给更糟。
+ *
+ * M4-02 起真正的安装计划由核心层生成（`lifecycle.rs` 的 `plan_install`，含探测与回滚），
+ * 界面用 `LifecycleGuide` 展示；本函数只保留作未知平台/无核心层时的兜底与文案参考，
+ * 新代码不要再从这里取命令。
  */
 export function installGuidance(family: PlatformFamily): InstallGuidance {
   switch (family) {
@@ -861,4 +871,110 @@ export function projectSummaryText(scan: ProjectScan): string {
 export function projectRequestLabel(request: ProjectRequest): string {
   if (request.state === "unknown") return request.note ?? "无法解析";
   return request.version ?? "未指定版本";
+}
+
+// ---------------------------------------------------------------------------
+// mise 自身的安装与更新（M4-02 / M4-03）
+//
+// 分派、探测与执行都在 Rust（`crates/mise-core/src/lifecycle.rs`，ADR-0006 / ADR-0029）。
+// 这里只负责：策略用词、可用性说明、权限语气、结果文案。
+// 三条硬约束：
+// 1. `available = false` 时**不给命令**，也不给执行按钮；
+// 2. 结果必须如实说「仍找不到 mise」，不把「命令跑完」说成「装好了」；
+// 3. 取消不是失败（沿用 ADR-0019 的记账方式）。
+// ---------------------------------------------------------------------------
+
+export const LIFECYCLE_STRATEGY_LABEL: Record<LifecycleStrategy, string> = {
+  selfUpdate: "mise self-update",
+  winget: "WinGet",
+  scoop: "Scoop",
+  homebrew: "Homebrew",
+  manual: "手动处理"
+};
+
+export const LIFECYCLE_ELEVATION_LABEL: Record<LifecycleElevation, string> = {
+  none: "不需要提权",
+  maybe: "可能提权（UAC）",
+  unknown: "权限未知"
+};
+
+export const LIFECYCLE_STATUS_LABEL: Record<LifecycleStatus, string> = {
+  succeeded: "命令执行成功",
+  failed: "命令执行失败",
+  cancelled: "已取消"
+};
+
+/** 卡片标题：说清「装」还是「更新」，以及走哪条路。 */
+export function lifecycleHeadline(plan: LifecyclePlan): string {
+  const verb = plan.action === "install" ? "安装 mise" : "更新 mise";
+  if (plan.strategy === "manual") return `${verb} · 只能手动处理`;
+  return `${verb} · 通过 ${LIFECYCLE_STRATEGY_LABEL[plan.strategy]}`;
+}
+
+/**
+ * 可用性说明：可执行时给出探测到的路径，不可执行时说明原因。
+ * 「不可执行」的文案必须让人明白：不是我们忘了给命令，而是本机跑不通。
+ */
+export function lifecycleAvailabilityNote(plan: LifecyclePlan): string {
+  if (plan.available) {
+    return plan.programPath
+      ? `已在 PATH 找到 ${plan.program}：${plan.programPath}`
+      : `已确认 ${plan.program} 可用`;
+  }
+  const reason = plan.blockedReason ?? "没有可执行的命令";
+  return `不提供执行入口：${reason}。`;
+}
+
+/** 权限与 PATH 影响：更新不改 PATH，安装（WinGet）会加用户 PATH。 */
+export function lifecycleScopeNote(plan: LifecyclePlan): string {
+  const path =
+    plan.action === "install"
+      ? plan.modifiesPath
+        ? "会把 mise 的链接目录加入用户 PATH（新终端生效）"
+        : "不会改 PATH"
+      : "不改 PATH";
+  return `${LIFECYCLE_ELEVATION_LABEL[plan.elevation]} · ${path}`;
+}
+
+/** 命令是否可复制：手动策略下没有命令就不显示复制按钮。 */
+export function lifecycleHasCommand(plan: LifecyclePlan): boolean {
+  return plan.display.trim() !== "";
+}
+
+/**
+ * 结果：状态 + 退出码 + 用时 + 版本变化。
+ *
+ * 安装后仍检测不到 mise 是常见情况（PATH 未刷新），必须说出来，
+ * 不能因为退出码是 0 就写「安装成功」。
+ */
+export function lifecycleOutcomeNote(
+  action: LifecycleAction,
+  outcome: LifecycleOutcome
+): string {
+  const code = outcome.exitCode === null ? "退出码未报告" : `退出码 ${outcome.exitCode}`;
+  const head = `${LIFECYCLE_STATUS_LABEL[outcome.status]} · ${code} · 用时 ${(outcome.durationMs / 1000).toFixed(1)}s`;
+
+  if (action === "install") {
+    if (outcome.detected) {
+      return `${head}；已检测到 mise ${outcome.versionAfter ?? ""}`.trim();
+    }
+    return `${head}；仍检测不到 mise。PATH 变更要重启应用或新开终端后才生效，请以新终端里的 \`mise --version\` 为准。`;
+  }
+
+  if (!outcome.detected) {
+    return `${head}；更新后检测不到 mise，请重启应用后再看版本。`;
+  }
+  const before = outcome.versionBefore;
+  const after = outcome.versionAfter;
+  if (before && after && before !== after) {
+    return `${head}；版本 ${before} → ${after}`;
+  }
+  return `${head}；版本未变化（${after ?? "未知"}），可能已是最新版本或更新被跳过。`;
+}
+
+/** 调试覆盖变量的提醒：生效时检测不看 PATH，别把「未检测到」当成安装失败。 */
+export function lifecycleDebugNote(plan: LifecyclePlan): string | null {
+  return plan.debugOverride
+    ? "当前进程设置了 MISE_UI_MISE_BIN（仅调试）：检测结果来自这个变量，安装/更新完成后本进程仍可能显示未检测到。"
+    : null;
 }

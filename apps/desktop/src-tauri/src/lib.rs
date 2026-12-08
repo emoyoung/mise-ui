@@ -282,6 +282,97 @@ fn cancel_batch(batch: State<'_, BatchRunner>) -> Result<bool, String> {
     }
 }
 
+/// mise 安装指引的计划（M4-02）：**只读**，不执行任何命令。
+///
+/// 探测 `winget` 是否在 PATH，按平台返回可执行的一键安装计划或手动说明。
+/// 只在「检测不到 mise」时由界面调用；已装 mise 时不得出现安装入口（ADR-0020）。
+#[tauri::command]
+fn plan_mise_install(platform: String) -> mise_core::LifecyclePlan {
+    mise_core::plan_mise_install(&platform)
+}
+
+/// mise 更新计划（M4-03）：按安装方式分派 + 探测包管理器是否在 PATH。
+///
+/// 只读：一次 doctor（拿安装方式与 `self_update_available`）+ 一次版本读取，不执行更新。
+/// 必须由用户显式触发，不在页面加载时自动运行（ADR-0011）。
+#[tauri::command]
+fn plan_mise_update() -> Result<mise_core::LifecyclePlan, String> {
+    mise_core::plan_mise_update().map_err(|error| error.to_string())
+}
+
+/// 当前安装/更新任务的执行器：同一时间只允许一个，避免两个包管理器抢同一份安装目录。
+#[derive(Default)]
+struct LifecycleRunner(std::sync::Mutex<Option<mise_core::Runner>>);
+
+/// 执行安装/更新计划。命令**自己重新出计划**再执行，不接受前端传来的命令文本。
+///
+/// 用 `#[tauri::command(async)]` 放到线程池：执行可能持续数十秒，
+/// 且必须让并发的 `cancel_lifecycle` 能被处理（Windows 用 `taskkill /T /F` 终止进程树）。
+/// 失败不是 `Err`：非零退出码属于结果，原样回传（ADR-0018 / ADR-0029）。
+#[tauri::command(async)]
+fn execute_lifecycle(
+    lifecycle: State<'_, LifecycleRunner>,
+    action: mise_core::LifecycleAction,
+    platform: String,
+    confirmed: bool,
+) -> Result<mise_core::LifecycleResult, String> {
+    let runner = {
+        let mut slot = lifecycle
+            .0
+            .lock()
+            .map_err(|_| "lifecycle state poisoned".to_string())?;
+        if slot.is_some() {
+            return Err("已有一个安装或更新任务正在执行".to_string());
+        }
+        let runner = mise_core::Runner::new();
+        *slot = Some(runner.clone());
+        runner
+    };
+
+    let result = mise_core::run_lifecycle(action, &platform, confirmed, &runner);
+
+    if let Ok(mut slot) = lifecycle.0.lock() {
+        *slot = None;
+    }
+
+    let result = result.map_err(|error| error.to_string())?;
+
+    // ------------------------------------------------------------------
+    // M4-05 操作历史写入点（ADR-0026：本机 SQLite，可清理、导出前提示）。
+    //
+    // 这里是唯一「一次安装/更新真正结束」的位置，记录所需字段已经齐了，
+    // 不需要再从界面或 plan 里二次拼装：
+    //   action            = result.plan.action            （install / update）
+    //   strategy          = result.plan.strategy          （selfUpdate / winget / scoop / homebrew / manual）
+    //   command           = result.plan.display / result.plan.args
+    //   status            = result.outcome.status         （succeeded / failed / cancelled）
+    //   exit_code         = result.outcome.exit_code
+    //   duration_ms       = result.outcome.duration_ms
+    //   version_before/after = result.outcome.version_*
+    //   detected          = result.outcome.detected      （安装后是否真的检测到 mise）
+    //
+    // 约束：写历史失败只记录日志，不改变本次结果；取消的记录也要落库（不算失败）。
+    // 计划阶段不写历史——「看过计划但没执行」不是一次操作。
+    // ------------------------------------------------------------------
+    Ok(result)
+}
+
+/// 取消当前安装/更新：置位信号并终止进程树；没有任务时返回 false。
+#[tauri::command]
+fn cancel_lifecycle(lifecycle: State<'_, LifecycleRunner>) -> Result<bool, String> {
+    let slot = lifecycle
+        .0
+        .lock()
+        .map_err(|_| "lifecycle state poisoned".to_string())?;
+    match slot.as_ref() {
+        Some(runner) => {
+            runner.cancel();
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
 /// 项目扫描（M5-01）：从界面传入的目录向上找项目根，解析 `mise.toml` / `.tool-versions`，
 /// 再与传入的 `mise ls` 快照对照出「已满足 / 有差异 / 缺失 / 不确定」。
 ///
@@ -300,6 +391,7 @@ fn scan_project(
 pub fn run() {
     tauri::Builder::default()
         .manage(BatchRunner::default())
+        .manage(LifecycleRunner::default())
         .invoke_handler(tauri::generate_handler![
             detect_mise,
             list_tools,
@@ -318,6 +410,10 @@ pub fn run() {
             start_batch,
             cancel_batch,
             detect_install_method,
+            plan_mise_install,
+            plan_mise_update,
+            execute_lifecycle,
+            cancel_lifecycle,
             scan_project
         ])
         .run(tauri::generate_context!())

@@ -1,12 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type { Basket, BasketItem } from "../../api";
 import type { LoadState, OnboardingStep } from "../../appTypes";
-import {
-  METHOD_LABEL,
-  installGuidance,
-  onboardingBasketNote,
-  platformFamily
-} from "../../viewModel";
+import { METHOD_LABEL, onboardingBasketNote, platformFamily } from "../../viewModel";
+import { LifecycleGuide } from "../lifecycle/LifecycleGuide";
 import { OnboardingPick } from "./OnboardingPick";
 
 const ONBOARDING_STEPS: { key: OnboardingStep; label: string }[] = [
@@ -49,8 +45,6 @@ export function OnboardingOverlay({
   onClose: () => void;
 }) {
   const family = useMemo(() => platformFamily(navigator.userAgent), []);
-  const guidance = useMemo(() => installGuidance(family), [family]);
-  const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -59,16 +53,6 @@ export function OnboardingOverlay({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-
-  const copyCommand = useCallback(async () => {
-    if (!guidance.command) return;
-    try {
-      await navigator.clipboard.writeText(guidance.command);
-      setCopied("ok");
-    } catch {
-      setCopied("fail");
-    }
-  }, [guidance.command]);
 
   return (
     <div className="overlay onboarding" data-onboarding={step}>
@@ -128,40 +112,19 @@ export function OnboardingOverlay({
 
               {state.status === "missing" && (
                 <>
-                  <p>本机没有找到 mise。装好之后回来点一次「重新检测」即可，不必重启应用。</p>
-                  <dl className="kv">
-                    <div><dt>推荐方式</dt><dd>{guidance.method}</dd></div>
-                    <div>
-                      <dt>命令</dt>
-                      <dd className="mono">{guidance.command || "见官方安装文档"}</dd>
-                    </div>
-                  </dl>
-                  <p className="muted note-line">{guidance.note}</p>
-                  <div className="onb-actions">
-                    <button
-                      className="btn"
-                      data-onb-copy
-                      disabled={!guidance.command}
-                      onClick={() => void copyCommand()}
-                    >
-                      {copied === "ok" ? "已复制" : "复制命令"}
-                    </button>
-                    <button className="btn primary" data-onb-redetect onClick={onRetryDetect}>
-                      重新检测
-                    </button>
-                    <button className="btn ghost" data-onb-later onClick={onClose}>
-                      稍后处理
-                    </button>
-                  </div>
-                  {copied === "fail" && (
-                    <p className="warning note-line">复制失败：请手动选中上面的命令再复制。</p>
-                  )}
-                  <p className="muted note-line">
-                    复制不等于执行：本版本不会替你调用包管理器；一键安装与权限说明属于 M4-02。
+                  <p>
+                    本机没有找到 mise。可以先看安装计划（命令、PATH、权限、失败原因），确认后由本应用执行；
+                    也可以按官方文档手动安装，装好回来点「重新检测」即可，不必重启应用。
                   </p>
                   <p className="muted note-line">
                     检测结果：<span className="mono">{state.message}</span>
                   </p>
+                  <LifecycleGuide action="install" platform={family} onRedetect={onRetryDetect} />
+                  <div className="onb-actions">
+                    <button className="btn ghost" data-onb-later onClick={onClose}>
+                      稍后处理
+                    </button>
+                  </div>
                 </>
               )}
 

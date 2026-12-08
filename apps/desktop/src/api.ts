@@ -133,6 +133,69 @@ export interface InstallMethodReport {
   evidence: InstallEvidence[];
 }
 
+/** 安装还是更新；两者共用同一套计划/确认/执行语义。 */
+export type LifecycleAction = "install" | "update";
+
+/**
+ * 执行策略（ADR-0006 / ADR-0029）。`manual` = 没有可执行命令，界面只给说明。
+ * 中文标签在 `viewModel.ts`，核心层只给枚举。
+ */
+export type LifecycleStrategy = "selfUpdate" | "winget" | "scoop" | "homebrew" | "manual";
+
+/** 是否需要提权；`maybe` = 由系统或安装器决定，不能承诺「一定不弹 UAC」。 */
+export type LifecycleElevation = "none" | "maybe" | "unknown";
+
+/**
+ * 安装/更新计划：只描述「跑什么、改什么、有什么风险」，本身不执行（ADR-0018）。
+ *
+ * `available = false` 时 `display` 通常为空——**空就是不给命令**，
+ * 避免用户去跑一条本机跑不通的命令（ADR-0029）。
+ */
+export interface LifecyclePlan {
+  action: LifecycleAction;
+  strategy: LifecycleStrategy;
+  /** 程序名（`winget` / `scoop` / `brew` / `mise`）；手动策略为 null。 */
+  program: string | null;
+  /** 探测到的绝对路径；null = 不在 PATH。 */
+  programPath: string | null;
+  args: string[];
+  display: string;
+  available: boolean;
+  blockedReason: string | null;
+  effects: string[];
+  elevation: LifecycleElevation;
+  elevationNote: string;
+  /** 安装是否可能改 PATH（WinGet 会加用户 PATH）。 */
+  modifiesPath: boolean;
+  rollback: string;
+  risks: string[];
+  docUrl: string;
+  manualNote: string | null;
+  currentVersion: string | null;
+  /** 当前进程使用 MISE_UI_MISE_BIN（仅调试）：检测不看 PATH，文案必须避免误导。 */
+  debugOverride: boolean;
+}
+
+export type LifecycleStatus = "succeeded" | "failed" | "cancelled";
+
+/** 执行结果：退出码、输出尾部、用时，以及执行前后重新检测到的版本。 */
+export interface LifecycleOutcome {
+  status: LifecycleStatus;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+  /** 执行后是否检测到 mise；安装后 PATH 未刷新时为 false。 */
+  detected: boolean;
+  versionBefore: string | null;
+  versionAfter: string | null;
+}
+
+export interface LifecycleResult {
+  plan: LifecyclePlan;
+  outcome: LifecycleOutcome;
+}
+
 export interface OutdatedTool {
   name: string;
   requested: string | null;
@@ -489,6 +552,43 @@ export async function cancelBatch(): Promise<boolean> {
  */
 export async function scanProject(path: string, tools: ToolInstall[]): Promise<ProjectScan | null> {
   return invoke<ProjectScan | null>("scan_project", { path, tools });
+}
+
+/**
+ * mise 安装计划（M4-02，只读）：探测 `winget` 是否在 PATH，按平台给出命令与影响说明。
+ *
+ * 只在「检测不到 mise」时调用；已装 mise 时不得调用，也不得出现安装入口（ADR-0020）。
+ * 探测结果按需触发，不在应用启动时跑。
+ */
+export async function planMiseInstall(platform: string): Promise<LifecyclePlan> {
+  return invoke<LifecyclePlan>("plan_mise_install", { platform });
+}
+
+/**
+ * mise 更新计划（M4-03，只读）：按安装方式分派，并探测包管理器是否在 PATH。
+ *
+ * 会跑一次 `mise doctor --json`（约 0.4s）读安装方式与自更新标志；
+ * 只在用户点击时调用，不在页面加载时执行。
+ */
+export async function planMiseUpdate(): Promise<LifecyclePlan> {
+  return invoke<LifecyclePlan>("plan_mise_update");
+}
+
+/**
+ * 执行安装/更新：命令层会**自己重新出计划**再执行，不接受前端传来的命令文本。
+ * `confirmed = false` 会被核心层拒绝（计划先行）。
+ */
+export async function executeLifecycle(
+  action: LifecycleAction,
+  platform: string,
+  confirmed: boolean
+): Promise<LifecycleResult> {
+  return invoke<LifecycleResult>("execute_lifecycle", { action, platform, confirmed });
+}
+
+/** 取消当前安装/更新：核心层终止整棵进程树；没有任务时返回 false。 */
+export async function cancelLifecycle(): Promise<boolean> {
+  return invoke<boolean>("cancel_lifecycle");
 }
 
 export function errorText(error: unknown): string {

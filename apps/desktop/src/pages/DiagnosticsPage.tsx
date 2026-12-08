@@ -7,6 +7,7 @@ import {
   type OutdatedTool
 } from "../api";
 import type { ReadyState } from "../appTypes";
+import { LifecycleGuide } from "../features/lifecycle/LifecycleGuide";
 import { EVIDENCE_KIND_LABEL, METHOD_LABEL, evidenceSummary, methodNote, shellSummary } from "../viewModel";
 
 type OutdatedState =
@@ -24,7 +25,15 @@ type MethodState =
   | { status: "error"; message: string }
   | { status: "ready"; report: InstallMethodReport };
 
-export function DiagnosticsPage({ state }: { state: ReadyState }) {
+export function DiagnosticsPage({
+  state,
+  platform,
+  onRedetect
+}: {
+  state: ReadyState;
+  platform: string;
+  onRedetect: () => void;
+}) {
   const { info } = state;
   const [outdated, setOutdated] = useState<OutdatedState>({ status: "idle" });
   const [method, setMethod] = useState<MethodState>({ status: "loading" });
@@ -98,6 +107,9 @@ export function DiagnosticsPage({ state }: { state: ReadyState }) {
           </>
         )}
       </section>
+
+      {/* 按方式更新（M4-03）：入口在这里，但探测与执行都只在你点击后发生。 */}
+      <LifecycleGuide action="update" platform={platform} onRedetect={onRedetect} />
 
       <section className="card">
         <div className="card-head">
@@ -186,7 +198,9 @@ export function DiagnosticsPage({ state }: { state: ReadyState }) {
           </div>
         )}
         {outdated.status === "done" && outdated.list.length > 0 && (
-          <p className="muted note-line">升级入口属于 M4；这里只报告现状。</p>
+          <p className="muted note-line">
+            这里只报告工具现状；升级工具走安装清单（先看计划再执行），更新 mise 本身见上方「更新 mise 本身」。
+          </p>
         )}
       </section>
     </>

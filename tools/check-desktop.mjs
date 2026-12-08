@@ -689,6 +689,98 @@ async function main() {
   check(/shims 在 PATH|未报告/.test(diagnostics), "诊断页未显示 shims 状态");
   shots.push(await screenshot("app-diagnostics.png"));
 
+  // 安装引导（M4-02）：已装 mise 时**不得**出现安装入口（ADR-0020 的同一原则）。
+  check(
+    !(await evaluate("!!document.querySelector('[data-lifecycle=\"install\"]')")),
+    "已装 mise 时仍出现了安装引导卡片"
+  );
+  check(
+    !(await evaluate("document.body.innerText.includes('winget install --id jdx.mise -e')")),
+    "已装 mise 时仍展示 WinGet 安装命令"
+  );
+
+  // 按方式更新（M4-03）：只生成计划，不执行；命令必须落在 ADR-0006 的分派表里。
+  const updateCard = await evaluate("!!document.querySelector('[data-lifecycle=\"update\"]')");
+  check(updateCard, "诊断页缺少「更新 mise 本身」卡片");
+  if (updateCard) {
+    const versionBeforePlan = await evaluate(
+      "window.__TAURI_INTERNALS__.invoke('detect_mise').then((info) => info.version)"
+    );
+    check(
+      await evaluate(
+        "(() => { const b = document.querySelector('[data-lifecycle-plan=\"update\"]'); if (!b) return false; b.click(); return true; })()"
+      ),
+      "更新卡片没有「生成更新计划」按钮"
+    );
+    await waitFor(
+      "!!document.querySelector('[data-lifecycle-panel=\"confirm\"]')",
+      "更新计划面板",
+      60_000
+    );
+    const updatePlan = await evaluate(`
+      (() => {
+        const panel = document.querySelector('[data-lifecycle-panel="confirm"]');
+        return {
+          text: panel?.innerText ?? '',
+          command: document.querySelector('[data-lifecycle-command]')?.innerText.trim() ?? '',
+          available: document.querySelector('[data-lifecycle-available]')?.getAttribute('data-lifecycle-available') ?? '',
+          confirm: !!document.querySelector('[data-lifecycle-confirm="update"]')
+        };
+      })()
+    `);
+    check(/不改 mise 的配置文件/.test(updatePlan.text), `更新计划未说明影响范围：${updatePlan.text}`);
+    check(/回滚/.test(updatePlan.text), `更新计划未说明回滚：${updatePlan.text}`);
+    check(/可能的失败原因/.test(updatePlan.text), `更新计划未列出失败原因：${updatePlan.text}`);
+
+    const allowedCommands = [
+      "mise self-update",
+      "winget upgrade --id jdx.mise -e",
+      "scoop update mise",
+      "brew upgrade mise"
+    ];
+    if (updatePlan.available === "true") {
+      check(
+        allowedCommands.includes(updatePlan.command),
+        `更新命令不在分派表内：${updatePlan.command}`
+      );
+      check(updatePlan.confirm, "可用的更新计划缺少「确认执行」按钮");
+    } else {
+      // 不可用时**不给命令**，也不给执行按钮——这是「不给跑不通的命令」的界面证据。
+      check(
+        /不提供命令/.test(updatePlan.command),
+        `不可用的更新计划仍给了命令：${updatePlan.command}`
+      );
+      check(!updatePlan.confirm, "不可用的更新计划不应出现执行按钮");
+    }
+
+    // 计划阶段零执行：没有结果面板，版本也没变。
+    check(
+      !(await evaluate("!!document.querySelector('[data-lifecycle-panel=\"done\"]')")),
+      "只生成计划就出现了执行结果"
+    );
+    const versionAfterPlan = await evaluate(
+      "window.__TAURI_INTERNALS__.invoke('detect_mise').then((info) => info.version)"
+    );
+    check(
+      versionAfterPlan === versionBeforePlan,
+      `生成计划不应改动 mise：${versionBeforePlan} → ${versionAfterPlan}`
+    );
+    shots.push(await screenshot("app-lifecycle-update-plan.png"));
+    console.log(`lifecycle update: ${updatePlan.available} | ${updatePlan.command}`);
+
+    check(
+      await evaluate(
+        "(() => { const b = document.querySelector('[data-lifecycle-dismiss]'); if (!b) return false; b.click(); return true; })()"
+      ),
+      "更新计划面板没有「取消」按钮"
+    );
+    await waitFor(
+      "!document.querySelector('[data-lifecycle-panel=\"confirm\"]')",
+      "更新计划面板关闭",
+      15_000
+    );
+  }
+
   // 更新检查（用户显式触发）
   const triggered = await evaluate(`
     (() => {

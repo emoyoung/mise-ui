@@ -808,3 +808,44 @@ M5-01 要实现「识别项目根的 `mise.toml` / `.tool-versions`，展示项�
 **Evidence**
 2026-12-08：`cargo test -p mise-core` → 82 单测（新增 21 项 `project`：向上查找含文件路径、只有 `.tool-versions`、两者共存时 `mise.toml` 优先、`.tool-versions` 空行与注释、数组/整数/无 version 内联表标 unknown 且保留原值、四态各一例、别名与发行版不一致判 unknown、前缀满足、汇总计数）+ 10 夹具全绿；`pnpm test:ui` → 64 项全绿（新增 12 项项目文案）。真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m5`，vite 1433）：夹具项目（`node = "24"`、`java = "17"`、`gradle = "8.10.2"`、`python = ["3.12","3.13"]` + `.tool-versions` 的 `maven 3.9.16`／`node 22.5.0`）→ 共 5 项、已满足 2 · 未安装 1 · 不确定 2；`node` 只出现一次且请求为 `24`（优先级生效）、`java` 判 `unknown`（发行版对不上）、`gradle` 判 `missing`、`python` 判 `unknown` 且展示原值；建议命令只出现 `java` 与 `gradle`，可信点击「复制命令」后剪贴板内容为 `mise use gradle@8.10.2`；没有配置的目录显示「没有找到项目配置」而不是编一个根。扫描前后 `mise` 全局 `config.toml` 的 sha256 未变。
 
+
+## ADR-0029 — mise 自身的安装/更新：先探测再给命令，执行前后都重新检测
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M4-02（安装引导）与 M4-03（按方式更新）要解决的是「怎么把 mise 装上、怎么把它升上去」。ADR-0006 定了分派表，ADR-0022 给了 `kind` 证据链，但落地前有四件事没有答案：
+
+1. **命令可能根本跑不通**：分派表写着 `winget upgrade --id jdx.mise -e`，可 `winget` 未必在 PATH（精简系统、非交互环境、PATH 被裁剪）。给一条跑不通的命令比不给更糟：用户会以为是产品坏了。
+2. **`unknown` 怎么办**：ADR-0006 说「只给手动说明」，但没说界面长什么样，也没说会不会顺手给一条「猜的」命令。
+3. **安装完成 ≠ 装好了**：WinGet 装完会把 `Links` 目录写进**用户 PATH 注册表**，当前进程的环境变量不会刷新。`detect_mise()` 很可能仍然返回 `MiseNotFound`。把它显示成「安装失败」是撒谎，显示成「安装成功」同样是撒谎。
+4. **调试覆盖变量会误导**：`MISE_UI_MISE_BIN` 生效时检测根本不看 PATH，安装/更新完成后本进程依然可能显示「未检测到」。文案必须解释，否则会被当成 bug。
+
+**Decision**
+1. **先探测，再给命令**：新增 `lifecycle::Probe`（`mise` / `winget` / `scoop` / `brew` 在 PATH 的绝对路径）。计划里的 `available` 由探测结果决定；探测不到就降级为 `strategy = manual`，`display = ""`（**空就是不给命令**），`blocked_reason` 写明原因，`manual_note` 指向官方文档。界面只给「复制命令」与文档链接，**不给执行按钮**。
+2. **分派表严格按 ADR-0006**：`standalone` + `self_update_available` → `mise self-update`；`winget` → `winget upgrade --id jdx.mise -e`；`scoop` → `scoop update mise`；`homebrew` → `brew upgrade mise`；`unknown`（以及 `standalone` 但不可自更新）→ 手动说明，**没有命令**。参数一律数组，不拼 shell。
+3. **计划必须说清四件事**：会改什么（`effects`：只动 mise，不动用户工具，不写 `config.toml`）、命令（`args` + `display`）、是否需要提权（`elevation` = `none` / `maybe` / `unknown` + 说明）、怎么回滚（`rollback`，并写明包管理器不一定能装回旧版本）。另附 `risks`（失败原因）与 `doc_url`。
+4. **执行前重新探测、执行后重新检测**：`execute` 不信任计划里的路径，按程序名重新解析；解析不到直接 `InvalidArgument` 并声明「没有执行任何命令」。执行用 `stream::Runner` + `run_streaming`（复用 `taskkill /T /F` 进程树终止），可取消；取消不算失败（沿用 ADR-0019）。执行后重跑 `detect_mise()`，把 `version_before` / `version_after` / `detected` 交给界面：安装后仍检测不到就如实写「仍检测不到 mise，PATH 变更要重启应用或新开终端」。
+5. **命令层不接受前端传来的命令**：`execute_lifecycle(action, platform, confirmed)` 在命令层**重新出计划**再执行，界面拿到的命令与实际执行的命令不可能分叉；`confirmed = false` 由核心层拒绝（ADR-0018 的同一原则）。
+6. **安装入口只在「检测不到 mise」时出现**：首启「检测」步骤与缺失态卡片里才有；已装 mise 时诊断页只有更新卡片，没有安装按钮（ADR-0020 的同一原则）。
+7. **不执行远程脚本**：Linux 的 `curl https://mise.run | sh` 只作为可复制的手动说明；macOS 同理（本版本只在 Windows 提供一键安装，且未在 macOS 验证）。`winget install --id jdx.mise -e` 是唯一会真正执行的安装命令。
+8. **调试变量显式提示**：`debug_override = true` 时计划里多一条风险说明（`MISE_UI_MISE_BIN` 生效，检测不看 PATH），界面单独展示。
+9. **按需探测**：计划生成与探测都由用户点击触发，不在页面加载或启动时运行；现有 `mise outdated` 只读检查保持不动。
+
+**Consequences**
+- 用户不会拿到一条本机跑不通的更新命令；代价是 `unknown` 与「包管理器不在 PATH」两种情况下界面上没有可点的执行按钮，只有文档链接。
+- 安装成功后界面可能仍显示「未检测到 mise」，这是 PATH 的真实行为，文案已解释；用户需要重启应用或新开终端。
+- 执行路径需要起第二个进程（包管理器），本机验证只能做到「计划 + 探测失败分支」；真机不执行 `self-update` / `winget upgrade`，见 `docs/notes/m4-lifecycle2.md`。
+- `#[tauri::command(async)]` 让执行走线程池，`cancel_lifecycle` 才能在执行期间被处理（同步命令会占住主线程，取消永远排在后面）。
+- 更新只动 mise 自身：工具升级仍在安装清单里走预检 + 计划，两条路径不会互相覆盖。
+
+**Alternatives**
+- 只按 `kind` 给命令、不做探测：实现最短，但会在没有 `winget` 的机器上给出一条必然失败的命令；拒绝。
+- 探测失败时仍然展示命令、只把按钮置灰：用户会复制去跑，等于把「跑不通」外包给用户；拒绝（空字符串是更强的信号）。
+- 安装后强制刷新进程 PATH：Windows 上需要重新读注册表并重建环境，副作用不可控，且会掩盖「新终端才生效」这一事实；拒绝。
+- 用一条长命令 + 事件推送做流式日志：更新输出通常只有几行，收益不抵复杂度；沿用「结果 + 输出尾部」（M4-05 的操作历史会保留完整记录字段）。
+- 让前端把计划里的命令传回命令层执行：省一次探测，但界面可以构造任意命令；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 131 单测（新增 21 项 `lifecycle`：WinGet 安装的数组参数与 PATH/UAC 说明、Windows 无 winget 时不给命令、macOS/Linux/未知平台只给手动说明、`standalone` + 自更新 → `self-update`、不可自更新不提供、`winget`/`scoop`/`homebrew` 分派、包管理器缺失降级手动、`unknown` 不给命令、每个计划都有影响/回滚/风险、调试变量提示、未确认被拒、手动计划被拒、程序消失后拒绝且「没有执行任何命令」、不可执行桩回传 Io 错误、PATH 探测命中与落空、平台解析不猜、共享枚举映射）+ 10 夹具；`pnpm test:ui` → 83 项（新增 8 项生命周期文案：策略标题、可用性说明、权限与 PATH、无命令不给复制、安装后仍缺失、版本变化/未变化、取消不算失败、调试变量提示）；`cargo check`（src-tauri）与 `pnpm --filter @mise-ui/desktop build` 通过。

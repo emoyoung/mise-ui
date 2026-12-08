@@ -17,6 +17,7 @@ pub mod batch;
 pub mod edition;
 pub mod install;
 pub mod install_method;
+pub mod lifecycle;
 pub mod preflight;
 pub mod presets;
 pub mod project;
@@ -31,6 +32,10 @@ pub use basket::{Basket, BasketItem, Scope};
 pub use batch::{BatchEvent, BatchItemResult, BatchPlan, BatchResult};
 pub use install::{InstallOutcome, InstallPlan, InstallResult, InstallStatus};
 pub use install_method::{Evidence, EvidenceKind, InstallMethodKind, InstallMethodReport};
+pub use lifecycle::{
+    Elevation, LifecycleAction, LifecycleOutcome, LifecyclePlan, LifecycleResult, LifecycleStatus,
+    LifecycleStrategy, Platform, Probe,
+};
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
@@ -87,10 +92,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::MiseNotFound => write!(
-                formatter,
-                "mise was not found on PATH (set MISE_UI_MISE_BIN for development)"
-            ),
+            // 用户可见文案：不把调试用的环境变量名写进界面（AGENTS：调试变量避免误导）。
+            Error::MiseNotFound => write!(formatter, "mise was not found on PATH"),
             Error::Io { context, source } => write!(formatter, "{context}: {source}"),
             Error::Command {
                 command,
@@ -150,6 +153,51 @@ pub fn detect_mise() -> Result<MiseInfo, Error> {
 /// 不联网，不写文件。证据不足或冲突时返回 `unknown`，不猜更新命令（ADR-0006 / ADR-0022）。
 pub fn detect_install_method() -> Result<InstallMethodReport, Error> {
     install_method::detect_current()
+}
+
+/// mise 安装指引的计划（M4-02）：**只读**，不执行任何命令。
+///
+/// 探测 `winget` 是否在 PATH，按平台给出可执行的一键安装计划或手动说明。
+/// 已装 mise 时不应调用本命令——安装入口只在「检测不到 mise」时出现（ADR-0020）。
+pub fn plan_mise_install(platform: &str) -> LifecyclePlan {
+    let platform = Platform::parse(platform);
+    let probe = Probe::current();
+    lifecycle::plan_install(platform, &probe, binary::override_active())
+}
+
+/// mise 更新计划（M4-03）：按安装方式分派，探测包管理器是否在 PATH。
+///
+/// 只读：读一次 doctor（拿安装方式与 `self_update_available`）+ 版本，再探测 PATH；
+/// 不执行更新。安装方式为 `unknown` 时只给手动说明，不给命令（ADR-0006）。
+pub fn plan_mise_update() -> Result<LifecyclePlan, Error> {
+    let info = detect_mise()?;
+    let kind = lifecycle::kind_of(info.install_method);
+    let probe = Probe::current();
+    Ok(lifecycle::plan_update(
+        kind,
+        info.self_update_available,
+        Some(info.version.as_str()),
+        &probe,
+        binary::override_active(),
+    ))
+}
+
+/// 执行安装/更新计划：先按当前环境重新出计划，再执行（不信任前端传来的命令）。
+///
+/// 计划与执行共用同一份分派规则，因此界面拿到的命令与实际执行的命令不会分叉。
+/// 失败不是 `Err`：非零退出码属于结果，要原样回传（ADR-0018 / ADR-0029）。
+pub fn run_lifecycle(
+    action: LifecycleAction,
+    platform: &str,
+    confirmed: bool,
+    runner: &stream::Runner,
+) -> Result<LifecycleResult, Error> {
+    let plan = match action {
+        LifecycleAction::Install => plan_mise_install(platform),
+        LifecycleAction::Update => plan_mise_update()?,
+    };
+    let outcome = lifecycle::execute(&plan, confirmed, runner)?;
+    Ok(LifecycleResult { plan, outcome })
 }
 
 /// 读取已安装/已配置的工具清单（`mise ls --json`）。
