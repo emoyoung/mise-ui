@@ -28,32 +28,25 @@ Status: 试行（等待 ADR 确认；确认前按本文执行）
 3. `apps/desktop/src/appTypes.ts` — `View` 联合与 `VIEW_META`
 4. `apps/desktop/src/App.tsx` — 侧栏 `nav` 列表、页面分支、抽屉挂载
 
-## 端口与标识符（真机验证必须隔离）
+## 端口与数据隔离（含一条实测教训）
 
-应用数据目录由 Tauri `identifier` 决定。两个树用同一个 identifier 就会抢
-`basket.json` 与 `ui-state.json`，表现为"自己刚加进清单的项消失了"。
+真机验证是**串行资源**，不是并行资源。它同时占用三样全局唯一的东西：
 
-| 树 | vite | CDP | identifier |
-| --- | --- | --- | --- |
-| refactor | 1430 | 9323 | `dev.miseui.app.verify-refactor` |
-| m3 | 1431 | 9324 | `dev.miseui.app.verify-m3` |
-| m4 | 1432 | 9325 | `dev.miseui.app.verify-m4` |
-| m5 | 1433 | 9326 | `dev.miseui.app.verify-m5` |
+1. dev server 端口 `1420`（`build.devUrl` 固定指向它）；
+2. 应用数据目录 `%APPDATA%\dev.miseui.app`（`basket.json` / `ui-state.json`）；
+3. mise 的全局配置 `E:\workspace\Env\Mise\config\config.toml`。
 
-每棵树在本地建 `.mise-ui/tauri.cdp.conf.json`（已 gitignore，不提交）：
+因此：**同一时间只允许一棵树跑 `tauri dev`**。并行发生在写代码与 `tsc` / `pnpm test:ui` / `check-design` 阶段，不在真机阶段。
+
+CDP 端口可以用 `--config` 覆盖配置区分（9223 默认，其他树用 9324/9325/9326）：
 
 ```json
 {
-  "identifier": "dev.miseui.app.verify-m3",
-  "build": {
-    "devUrl": "http://127.0.0.1:1431",
-    "beforeDevCommand": "pnpm dev --port 1431 --strictPort"
-  },
   "app": {
     "windows": [
       {
         "label": "main",
-        "title": "mise-ui (verify m3)",
+        "title": "mise-ui",
         "width": 1280,
         "height": 800,
         "minWidth": 1024,
@@ -68,8 +61,31 @@ Status: 试行（等待 ADR 确认；确认前按本文执行）
 }
 ```
 
-`beforeDevCommand` 必须带 `--strictPort`：否则 1431 被占时 vite 会静默换端口，
-而 Tauri 仍连旧端口，结果是**验证到了别人的代码**。
+数组在 `--config` 合并时是整体替换，所以窗口对象必须写全，只改 `additionalBrowserArgs`。
+
+### 不要覆盖 `identifier` 和 `build.devUrl`
+
+2026-12-08 实测：在这份覆盖配置里同时改 `identifier`（做数据隔离）与 `build.devUrl`/`beforeDevCommand`（换端口）后，应用窗口能起来、dev server 返回 200，但 **WebView2 停在未导航状态**：
+
+- `curl /json/list` 只返回一个 `type: "page"`、`url: ""` 的目标；
+- 对其 `Runtime.evaluate` 8s 超时；
+- `check-desktop.mjs` 因找不到 `url` 含 `127.0.0.1` 的目标而报「没有可用的页面目标」。
+
+只保留 `additionalBrowserArgs`、恢复默认 `devUrl`/`identifier` 后仍未恢复，故**该现象在本次环境里无法归因到单一配置项**，暂记为环境态问题（见 STATUS 的 Known gaps）。可疑因素：同一 identifier 的 WebView2 用户数据目录被多个实例/强杀进程反复争用。
+
+### 需要独立应用数据时的做法
+
+不要改 `identifier`，改**移走目录**，验证后恢复：
+
+```powershell
+$dir = Join-Path $env:APPDATA 'dev.miseui.app'
+Move-Item $dir "$dir.bak"          # 让应用新建一份干净数据（首启态）
+# ...跑 tauri dev 与 check-desktop...
+Remove-Item $dir -Recurse -Force
+Move-Item "$dir.bak" $dir          # 恢复
+```
+
+这样做会短暂影响同一时间使用真实应用的会话：**执行前先确认没有别的会话正在手动验证**。
 
 ## 验证
 
@@ -90,14 +106,12 @@ cd apps/desktop && pnpm exec tauri dev --config <树>/.mise-ui/tauri.cdp.conf.js
 node tools/check-desktop.mjs --port <该树 CDP 端口>
 ```
 
-### 真机验证的排队规则
+### 写入类验证必须单独排队
 
-**`mise` 的全局配置只有一份**（本机为 `E:\workspace\Env\Mise\config\config.toml`），
-`mise install` 共用一个数据目录。因此：
-
-- 只读验证（`check-desktop` 默认路径、诊断页、项目页）可以在各自 identifier 下并行；
-- **写入类验证（M2-04/M2-05 安装、M4-03 更新）必须串行**，由集成树在群里排队，
-  同一时间只允许一棵树执行，并在 `docs/notes/<branch>.md` 记录 `config.toml` 的 sha256 前后值。
+`mise` 的全局配置只有一份（本机 `E:\workspace\Env\Mise\config\config.toml`），
+`mise install` 共用一个数据目录。写入类验证（M2-04/M2-05 安装、M4-03 更新）除了要满足
+上一节的"同一时间只有一棵树跑 dev"，还必须在 `docs/notes/<branch>.md` 记录
+`config.toml` 的 sha256 前后值，证明没有留下副作用。
 
 ## 文档单写者
 

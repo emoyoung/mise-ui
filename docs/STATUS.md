@@ -456,6 +456,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Known gaps
 
+- **真机 CDP 验收在重构工作树里复现失败（2026-12-08，待排查）**：用 `--config` 覆盖 `identifier` 与 `devUrl` 启动后，窗口能开、`http://127.0.0.1:1430/` 返回 200，但 WebView2 停在未导航状态——`/json/list` 只有 `url: ""` 的 page 目标，对其 `Runtime.evaluate` 8s 超时，`check-desktop.mjs` 报「没有可用的页面目标」。只保留 `additionalBrowserArgs`、恢复默认端口与 identifier、并替换 WebView2 用户数据目录后仍复现，因此暂归因为环境态，未定位到单一配置项。**受影响**：本次重构的 UI 仅通过 `tsc`/构建/52 项单测/设计校验验证，未取得 `check-desktop` 的真机证据。复现命令见 `docs/notes/PARALLEL-WORK.md`。
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
 - 清单项的版本/发行版只能在工具详情里挑选后加入；清单抽屉内不能改已有项的版本/发行版（需移除重加）。
 - 工具详情的可安装版本只显示每个发行版最新 40 条，且只能按发行版切换、不能二次搜索；大工具（java 4142 条）需要 M2-03 之后补搜索或分页。
