@@ -85,6 +85,8 @@ import {
   PRESETS_UNVERIFIED_NOTE,
   PRESET_CATEGORY_LABEL,
   PRESET_CATEGORY_ORDER,
+  APP_UPDATE_LABEL,
+  appUpdateTone,
   filterPresets,
   presetAddedNote,
   presetCardNote,
@@ -1538,4 +1540,21 @@ test("来源码转成人话，未知来源原样保留", () => {
   assert.equal(sourceLabel("elsewhere"), "elsewhere");
   assert.equal(sourcesNote(["tools", "preset:web-frontend"]), "工具页 · 推荐组合 · web-frontend");
   assert.equal(sourcesNote([]), "—");
+});
+
+// ---- 应用更新状态（M5-03） ----
+
+test("每个更新阶段都有独立标签，新增状态不会静默退化成「未检查」", () => {
+  const phases = [
+    "idle", "checking", "current", "available", "downloading",
+    "downloaded", "installing", "installed", "error"
+  ] as const;
+  const labels = phases.map((phase) => APP_UPDATE_LABEL[phase]);
+  assert.equal(new Set(labels).size, phases.length, "阶段标签不能重复");
+  for (const label of labels) assert.ok(label.length > 0);
+  assert.equal(APP_UPDATE_LABEL.downloaded, "已下载待安装");
+  assert.notEqual(APP_UPDATE_LABEL.downloaded, APP_UPDATE_LABEL.idle, "下载完成不能被显示成未检查");
+  assert.equal(appUpdateTone("downloaded"), "amber");
+  assert.equal(appUpdateTone("error"), "red");
+  assert.equal(appUpdateTone("current"), "");
 });

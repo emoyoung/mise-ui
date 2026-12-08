@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-08
 Current milestone: M5 — 交付（M3 5/5、M4 5/5 完成；M5 还剩发布说明、时间戳与更新验签、v0.1.0 发布）
-Overall: M0 100%；M1 100%；设计系统 100%（D-04 随任务进行）；M2 100%；M3 100%（5/5）；M4 100%（5/5）；M5 80%（M5-01/02/04 完成，M5-03 签名链路完成；剩时间戳、更新验签/回滚、M5-05 发布）
+Overall: M0 100%；M1 100%；设计系统 100%（D-04 随任务进行）；M2 100%；M3 100%（5/5）；M4 100%（5/5）；M5 85%（M5-01/02/04 完成；M5-03 签名+时间戳+更新链路已实现并本地验到「下载验签」，剩 install/回滚/真实端点；M5-05 待发布）
 
 ## Current state
 
@@ -112,6 +112,18 @@ node tools/check-desktop.mjs --port 9337（identifier=verify-final，vite 1441�
 ```
 
 合并共解决 20 处冲突（8 个文件），无逻辑冲突；其中 6 处是 git 把共享的闭合花括号提到冲突区外导致的解析错误，逐个补回而不是删掉相邻块。
+
+2026-12-08 应用更新链路（M5-03，本地端到端）：
+
+```text
+0.1.0 应用 + 本地测试端点（覆盖配置；dangerousInsecureTransportProtocol 仅测试用）
+点「检查更新」→ available（0.2.0 + 说明）
+点「下载」→ 载荷签名为 0.1.0 而端点称 0.2.0 → 失败，原样报
+   The update was signed for version 0.1.0 but the update endpoint announced version 0.2.0
+换成真 0.2.0 载荷（配置覆盖 version 构建）→ 下载 → downloaded
+   界面：0.2.0 已下载并通过签名校验；装不装由你决定。
+未验证：install() 实际替换、回滚、GitHub 真实端点（draft 不可读）
+```
 
 2026-12-08 版本号与时间戳（M5-03 / M5-04）：
 

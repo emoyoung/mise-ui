@@ -546,6 +546,8 @@ fn scan_project(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 应用自身的更新（M5-03）：只在用户点击后检查，不自动下载（ADR-0006）。
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BatchRunner::default())
         .manage(LifecycleRunner::default())
         .invoke_handler(tauri::generate_handler![

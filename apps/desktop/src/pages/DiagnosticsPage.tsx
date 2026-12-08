@@ -16,6 +16,7 @@ import {
   type ShellIntegrationReport
 } from "../api";
 import { LifecycleGuide } from "../features/lifecycle/LifecycleGuide";
+import { AppUpdateCard } from "../features/updater/AppUpdateCard";
 import type { ReadyState } from "../appTypes";
 import {
   EVIDENCE_KIND_LABEL,
@@ -230,6 +231,8 @@ export function DiagnosticsPage({
           </>
         )}
       </section>
+
+      <AppUpdateCard />
 
       {/* 按方式更新（M4-03）：入口在这里，但探测与执行都只在你点击后发生。 */}
       <LifecycleGuide action="update" platform={platform} onRedetect={onRedetect} />

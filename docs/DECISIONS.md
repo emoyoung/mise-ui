@@ -1013,6 +1013,46 @@ M3-05 要在首启「挑选」步加「或者从推荐组合开始」。落地�
 - 已装 mise：挑选步列出 3 个组合（`前端 Web（2 项）`、`Web 运行时（2 项）`、`Java 后端（3 项）`）；点「带入「前端 Web」」→ 完成页「已从「前端 Web」带入 2 项…」、清单 `0 → 2`，`invoke` 记录里没有任何 `install_item` / `plan_install` / `plan_batch` / `start_batch` / `preflight_basket`，也没有确认面板；
 - 未装 mise（清空 PATH 后直接运行同一 `mise-ui.exe`）：检测步显示 `missing` 与「先看看内置组合」，点击后挑选页报 `mise was not found on PATH`，组合区块仍可读、仍能带入 2 项且不触发安装；
 
+## ADR-0032 — 应用自身更新：公钥入库、检查/下载/安装三分离、端点强制 HTTPS
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M5-03 要给 mise-ui 自己加更新能力。它和「用 mise 更新工具」是两条完全不同的链路：工具更新由 mise 负责，应用更新由 Tauri 的 updater 负责，后者的信任根是一对 minisign 密钥。定这条链路时要回答四个问题：公钥放哪、私钥放哪、什么时候检查、下载与安装是否一步。
+
+**Decision**
+1. **公钥进仓库，私钥永不入库**：`tauri.conf.json` 的 `plugins.updater.pubkey` 就是公钥（公开信息，随仓库分发）；私钥由 `tauri signer generate` 生成在 `.mise-ui/`（gitignored），发布时通过 `TAURI_SIGNING_PRIVATE_KEY` 环境变量传入。CI 里放 Secrets。**丢失私钥等于再也发不出可被旧版本接受的更新**，这是该机制不可逆的代价。
+2. **三段分离：检查 → 下载 → 安装**。启动时不检查、不轮询；`check()` 只在用户点击时调用。`download()` 内部完成签名校验，因此"下载完成"就等于"这个包可以用"；`install()` 单独一步，由用户再确认一次。写成一个 `downloadAndInstall` 会少一次确认，也会让"验签失败"和"装上去了但不对"混在同一个按钮里。
+3. **端点强制 HTTPS**：插件本身会拒绝 `http://` 端点（实测报 `The configured updater endpoint must use a secure protocol like https`）。本地端到端验证需要 `dangerousInsecureTransportProtocol: true`，该开关**只允许出现在 `.mise-ui/` 的测试覆盖配置里**，不得进入 `tauri.conf.json`。
+4. **版本号是发布契约**：安装包文件名、`latest.json` 的 `version`、payload 内嵌的版本三者必须一致。实测中把"签名属于 0.1.0、端点声称 0.2.0"的载荷喂给更新器时，它**拒绝并原样报错**（`The update was signed for version 0.1.0 but the update endpoint announced version 0.2.0`）——这是防篡改检查在工作，不是 bug。
+
+**Consequences**
+- 用户永远会在"检查""下载""安装"三个节点各做一次决定，不会有后台流量与静默替换。
+- 发布流程多两个不可省的动作：私钥注入、`latest.json` 生成与上传。前者丢失即断链，后者缺失即更新器 404。
+- 本地验证无法覆盖真实端点：draft release 的资产需要鉴权，更新器取不到，所以 GitHub 端点的验证必须等到正式发布之后。
+- 端点一旦指向 `releases/latest/download/latest.json`，**草稿发布不会生效**，这也是"草稿发布不改变用户行为"的天然保证。
+
+**Alternatives**
+- 启动时自动检查更新：一次网络请求换不来什么，却会让离线用户看到失败提示；拒绝。
+- `downloadAndInstall` 一步到位：少一次确认、错误归因困难；拒绝。
+- 把私钥提交进仓库（哪怕加密）：仓库一旦公开就等于泄露；拒绝。
+- 只验证"能下载"，不验证签名绑定版本：会漏掉最关键的一类攻击（用旧签名配新版本号）；实测证明插件会挡住，验收里要保留这个反向用例。
+
+**Evidence**
+2026-12-08 本机端到端（本地 HTTPS-less 测试端点 + 覆盖配置，`dangerousInsecureTransportProtocol` 仅测试用）：
+```text
+0.1.0 应用 → 点「检查更新」→ available，显示 0.2.0 与说明
+→ 点「下载」→ 载荷签名为 0.1.0 但端点称 0.2.0 → downloaded=失败
+   报错原文：The update was signed for version 0.1.0 but the update endpoint announced version 0.2.0
+→ 换成真正的 0.2.0 载荷（配置覆盖 version 构建，不动仓库版本）→ 点「下载」→ downloaded
+   界面：0.2.0 已下载并通过签名校验；装不装由你决定。
+```
+**未验证**：`install()` 实际替换、失败回滚、GitHub 真实端点（draft 不可读）。三者都需要一次正式发布，已写进 `docs/RELEASE-NOTES-0.1.0.md` 的发布前清单。
+顺带修掉一个真 bug：状态标签原来是三元链，新增 `downloaded` 后徽标显示「未检查」；已收敛为 `APP_UPDATE_LABEL` 映射并加测试锁住「每个阶段都有独立标签」。
+
+---
+
 ## 待决（尚未接受）
 
 | 议题 | 选项 | 推荐 |

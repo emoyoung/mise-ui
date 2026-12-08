@@ -1278,3 +1278,40 @@ export function lifecycleDebugNote(plan: LifecyclePlan): string | null {
     ? "当前进程设置了 MISE_UI_MISE_BIN（仅调试）：检测结果来自这个变量，安装/更新完成后本进程仍可能显示未检测到。"
     : null;
 }
+
+// ---------------------------------------------------------------------------
+// 应用自身更新（M5-03）
+//
+// 状态机在 `features/updater/AppUpdateCard.tsx`，这里只放标签与语气：
+// 「下载完成」必须说清是**已验签**，不是"已安装"。
+// ---------------------------------------------------------------------------
+
+export type AppUpdatePhase =
+  | "idle"
+  | "checking"
+  | "current"
+  | "available"
+  | "downloading"
+  | "downloaded"
+  | "installing"
+  | "installed"
+  | "error";
+
+export const APP_UPDATE_LABEL: Record<AppUpdatePhase, string> = {
+  idle: "未检查",
+  checking: "检查中",
+  current: "已是最新",
+  available: "有新版本",
+  downloading: "下载中",
+  downloaded: "已下载待安装",
+  installing: "安装中",
+  installed: "已安装",
+  error: "失败"
+};
+
+/** 徽标语气：只有「有新版本 / 已下载」用 amber，失败用 red，其余中性。 */
+export function appUpdateTone(phase: AppUpdatePhase): "" | "amber" | "red" {
+  if (phase === "error") return "red";
+  if (phase === "available" || phase === "downloaded") return "amber";
+  return "";
+}

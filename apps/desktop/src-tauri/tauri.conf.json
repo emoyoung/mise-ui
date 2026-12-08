@@ -29,7 +29,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "mise-ui (unofficial)",
     "shortDescription": "A desktop UI for mise",
     "longDescription": "Unofficial desktop interface for mise: detect it, review installed tools, install from a single basket, and read project requirements without writing config.",
@@ -45,10 +47,22 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "SimpChinese"],
+        "languages": [
+          "English",
+          "SimpChinese"
+        ],
         "displayLanguageSelector": true
       },
       "timestampUrl": "http://timestamp.digicert.com"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEyOEQxMzE3RERERjY1MEYKUldRUFpkL2RGeE9Ob2d5Vnk0Q1NJUGlKMHpYc2RleitTWjFtRnNMUVl5M3doLzlweU1Td21BSHQK",
+      "endpoints": [
+        "https://github.com/emoyoung/mise-ui/releases/latest/download/latest.json"
+      ]
     }
   }
 }

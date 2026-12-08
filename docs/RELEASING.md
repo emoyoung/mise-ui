@@ -143,6 +143,17 @@ pnpm tauri build                             # 产出 NSIS 安装包
 - 构建时设置 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；
 - 私钥只放 GitHub Actions Secrets 与离线加密备份；丢失后无法给旧客户端签名新版本。
 
+## 应用自身更新（M5-03，已实现）
+
+代码在 `apps/desktop/src/features/updater/AppUpdateCard.tsx`，理由见 ADR-0032。
+
+- **私钥**：`tauri signer generate -w .mise-ui/updater.key`（已生成，gitignored）。发布时传 `TAURI_SIGNING_PRIVATE_KEY`；CI 放 Secrets。丢失即无法再发更新。
+- **公钥**：`tauri.conf.json` → `plugins.updater.pubkey`，随仓库分发。
+- **工件**：`bundle.createUpdaterArtifacts: true` 让打包同时产出 `*.exe.sig`（NSIS 的更新载荷就是安装器本体）。
+- **latest.json**：发布时上传，`platforms.windows-x86_64.signature` 填 `.sig` 内容，`url` 指向安装器资产。
+- **端点**：`https://github.com/emoyoung/mise-ui/releases/latest/download/latest.json`；插件拒绝 `http://`，本地验证才用 `dangerousInsecureTransportProtocol`（仅测试覆盖配置）。
+- **草稿发布不会生效**：`releases/latest` 只指向已发布版本。
+
 ### `latest.json` 示例
 
 实际平台键与文件名以构建产物为准：
