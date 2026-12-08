@@ -7,15 +7,18 @@ import {
   type BasketItem,
   type Preset,
   type PresetCategory,
-  type PresetCatalogDraft
+  type PresetCatalogDraft,
+  type PresetItem
 } from "../api";
 import { BrowserCard } from "../components/StateCards";
+import { PresetDetailDrawer } from "../features/presets/PresetDetailDrawer";
 import {
   PRESETS_UNVERIFIED_NOTE,
   PRESET_CATEGORY_LABEL,
   PRESET_CATEGORY_ORDER,
   filterPresets,
   findItem,
+  presetAddedNote,
   presetCardNote,
   presetIssueNote,
   presetIssuesHeadline,
@@ -48,6 +51,10 @@ export function PresetsPage({
 }) {
   const [state, setState] = useState<PresetsState>({ status: "loading" });
   const [category, setCategory] = useState<PresetCategory | "all">("all");
+  /** 打开详情的组合；`null` = 不显示抽屉。 */
+  const [detail, setDetail] = useState<Preset | null>(null);
+  /** 上一次「加入清单」的结果说明，只在当前页面会话内保留。 */
+  const [addedNote, setAddedNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!isTauri()) {
@@ -69,6 +76,28 @@ export function PresetsPage({
   const presets = state.status === "ready" ? state.draft.catalog.presets : [];
   const visible = useMemo(() => filterPresets(presets, category), [presets, category]);
   const issues = state.status === "ready" ? state.draft.issues : [];
+
+  /** 详情抽屉的批量加入：已在清单里的跳过，其余逐项走同一条清单写入路径。 */
+  const addMany = (preset: Preset) => (items: PresetItem[]) => {
+    let added = 0;
+    let skipped = 0;
+    for (const item of items) {
+      if (findItem(basket, item)) {
+        skipped += 1;
+        continue;
+      }
+      onAdd({
+        tool: item.tool,
+        version: item.version,
+        edition: item.edition,
+        scope: "global",
+        sources: [`preset:${preset.id}`]
+      });
+      added += 1;
+    }
+    setAddedNote(presetAddedNote(preset, added, skipped));
+    setDetail(null);
+  };
 
   return (
     <div className="presets" data-presets-page={state.status}>
@@ -129,6 +158,11 @@ export function PresetsPage({
                 {presetIssuesHeadline(issues)}
               </p>
             )}
+            {addedNote && (
+              <p className="warning note-line" data-preset-added>
+                {addedNote}
+              </p>
+            )}
             {issues.length > 0 && (
               <ul className="notes">
                 {issues.map((issue) => (
@@ -155,10 +189,21 @@ export function PresetsPage({
               basket={basket}
               basketWritable={basketWritable}
               onAdd={onAdd}
+              onOpen={setDetail}
               onOpenBasket={onOpenBasket}
             />
           ))}
         </>
+      )}
+
+      {detail && (
+        <PresetDetailDrawer
+          preset={detail}
+          basket={basket}
+          basketWritable={basketWritable}
+          onClose={() => setDetail(null)}
+          onAddMany={addMany(detail)}
+        />
       )}
     </div>
   );
@@ -169,12 +214,14 @@ function PresetCard({
   basket,
   basketWritable,
   onAdd,
+  onOpen,
   onOpenBasket
 }: {
   preset: Preset;
   basket: Basket;
   basketWritable: boolean;
   onAdd: (item: BasketItem) => void;
+  onOpen: (preset: Preset) => void;
   onOpenBasket: () => void;
 }) {
   return (
@@ -184,7 +231,11 @@ function PresetCard({
           <span className="card-kicker">{presetCardNote(preset)}</span>
           <h2>{preset.name}</h2>
         </div>
-        <span className="pill">{preset.id}</span>
+        <div className="actions">
+          <button className="btn sm" data-preset-open={preset.id} onClick={() => onOpen(preset)}>
+            详情 · 逐项挑选
+          </button>
+        </div>
       </div>
       {preset.summary && <p className="muted">{preset.summary}</p>}
 

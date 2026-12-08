@@ -750,6 +750,13 @@ export function presetIssuesHeadline(issues: PresetIssue[]): string {
 export const PRESETS_UNVERIFIED_NOTE =
   "组合只做结构校验：工具与版本是否真实可用，加入清单后由预检按本机快照判断。";
 
+/** 详情抽屉里的选中摘要。删到只剩一项也要说明「可以加入」。 */
+export function presetSelectionNote(selected: number, total: number): string {
+  if (total === 0) return "这个组合没有可加入的项。";
+  if (selected === 0) return "还没有选中任何项：至少选一项才能加入清单。";
+  return `已选 ${selected} / ${total} 项；只选一项也能加入清单。`;
+}
+
 /** 加入清单后的提示：组合不是套餐，也不代表已经安装。 */
 export function presetAddedNote(preset: Preset, added: number, skipped: number): string {
   if (added === 0) {

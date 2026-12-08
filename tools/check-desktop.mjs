@@ -681,6 +681,77 @@ async function main() {
   );
   shots.push(await screenshot("app-presets.png"));
 
+  // 组合详情（M3-03）：默认全选、可逐项取消、只剩一项仍可加入。
+  // 只读断言：不点「加入清单」，避免改动草稿破坏后面的 --keep-basket 语义。
+  check(
+    await evaluate(`
+      (() => {
+        const button = document.querySelector('[data-preset-open="java-backend"]');
+        if (!button) return false;
+        button.click();
+        return true;
+      })()
+    `),
+    "未找到 Java 组合的「详情」按钮"
+  );
+  await waitFor("!!document.querySelector('[data-preset-detail]')", "组合详情抽屉");
+  const defaultSelection = await evaluate(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected') ?? ''"
+  );
+  check(/^\d+\/\d+$/.test(defaultSelection), `详情默认选中格式异常：${defaultSelection}`);
+  const [defaultPicked, defaultTotal] = defaultSelection.split("/").map(Number);
+  check(defaultPicked === defaultTotal && defaultTotal >= 2, `详情默认应全选，实际 ${defaultSelection}`);
+
+  const uncheckAllButOne = await evaluate(`
+    (() => {
+      const boxes = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .filter((box) => !box.disabled);
+      if (boxes.length < 2) return -1;
+      for (const box of boxes.slice(1)) {
+        if (box.checked) box.click();
+      }
+      return boxes.length;
+    })()
+  `);
+  check(uncheckAllButOne > 1, `详情里可取消的项不足：${uncheckAllButOne}`);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.split('/')[0] === '1'",
+    "取消到只剩一项"
+  );
+  const singleEnabled = await evaluate(
+    "!document.querySelector('[data-preset-add-selected]')?.disabled"
+  );
+  check(singleEnabled, "只剩一项时「加入清单」应当可用（只选一项也能加入）");
+
+  await evaluate(`
+    (() => {
+      const box = [...document.querySelectorAll('[data-preset-check] input[type="checkbox"]')]
+        .find((item) => !item.disabled && item.checked);
+      box?.click();
+      return true;
+    })()
+  `);
+  await waitFor(
+    "document.querySelector('[data-preset-detail]')?.getAttribute('data-preset-selected')?.startsWith('0/')",
+    "取消全部选中"
+  );
+  const zeroDisabled = await evaluate(
+    "!!document.querySelector('[data-preset-add-selected]')?.disabled"
+  );
+  check(zeroDisabled, "一项都没选时「加入清单」应当禁用");
+  check(
+    /至少选一项/.test(await evaluate("document.querySelector('.drawer-body')?.innerText ?? ''")),
+    "未选中时缺少「至少选一项」提示"
+  );
+
+  await evaluate(`
+    (() => {
+      document.querySelector('[data-preset-detail] [aria-label="关闭组合详情"]')?.click();
+      return true;
+    })()
+  `);
+  await waitFor("!document.querySelector('[data-preset-detail]')", "组合详情关闭");
+
   // 诊断页
   check(await clickNav("诊断"), "未找到「诊断」导航项");
   await waitFor("document.body.innerText.includes('诊断与环境')", "诊断页");

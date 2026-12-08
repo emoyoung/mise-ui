@@ -63,6 +63,7 @@ import {
   presetIssueNote,
   presetIssuesHeadline,
   presetItemNote,
+  presetSelectionNote,
   platformFamily,
   preflightIndex,
   preflightNote,
@@ -1105,4 +1106,11 @@ test("project copy hint pins the project root and the project-level scope", () =
   assert.match(PROJECT_COPY_NOTE, /复制不等于执行/);
   assert.match(PROJECT_COPY_NOTE, /项目级写入/);
   assert.doesNotMatch(PROJECT_COPY_NOTE, /全局默认/);
+});
+
+test("详情抽屉的选中摘要：删到一项仍说明可以加入", () => {
+  assert.match(presetSelectionNote(2, 3), /已选 2 \/ 3 项/);
+  assert.match(presetSelectionNote(1, 3), /只选一项也能加入清单/);
+  assert.match(presetSelectionNote(0, 3), /至少选一项/);
+  assert.equal(presetSelectionNote(0, 0), "这个组合没有可加入的项。");
 });
