@@ -774,10 +774,12 @@ mod tests {
 
     #[test]
     fn bin_dir_lives_under_local_appdata() {
-        let (root, bin, exe) = paths_for(Path::new("C:\\Users\\x\\AppData\\Local"));
-        assert_eq!(root, PathBuf::from("C:\\Users\\x\\AppData\\Local"));
-        assert!(bin.ends_with("mise\\bin"));
-        assert!(exe.ends_with("mise\\bin\\mise.exe"));
+        // 用 Path::join 组合期望值，不写死分隔符——CI 会在 Linux 上跑同一份测试。
+        let root = Path::new("C:\\Users\\x\\AppData\\Local");
+        let (install_root, bin, exe) = paths_for(root);
+        assert_eq!(install_root, root);
+        assert_eq!(bin, root.join("mise").join("bin"));
+        assert_eq!(exe, root.join("mise").join("bin").join("mise.exe"));
     }
 
     #[test]
