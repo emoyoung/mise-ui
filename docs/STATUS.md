@@ -109,7 +109,7 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Verification
 
-2026-12-09 文档一致性审计（本轮，只读代码与文档）：
+2026-12-09 文档一致性审计（对照代码与文档）与合并：
 
 ```text
 pnpm test:ui                 → 108 passed / 0 failed
@@ -118,6 +118,9 @@ invoke_handler 计数          → 28 条命令（含 plan_mise_download / insta
 node tools/check-docs.mjs    → ok（25 个 markdown，链接通过；清理后再跑一次仍 ok）
 node tools/check-design.mjs  → ok（36 对令牌；颜色字面量 0；字号下限 12px）
 冲突标记扫描                 → 0 处
+pnpm check                   → docs / design / prototype / tsc + vite 全过（JS 331.23 kB / gzip 99.76）
+PR #23 合并（squash）        → main @ f8fdc30；CI 六作业全绿
+                               docs 7s / web 14s / rust core 16s / windows 1m40s / ubuntu 54s / macos 46s
 ```
 
 2026-12-09 文案瘦身（M6-04）：
@@ -204,6 +207,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-09（文档对齐合并）** — PR #23 以 squash 合并，`main` 于 `f8fdc30`，六作业全绿；分支已删除。这次改动只动文档与 `check-docs` 的必需清单，没有业务代码变化。
 - **2026-12-09（文档一致性审计与清理）** — 以代码为准修正过期陈述：测试计数 71/52 → 168/108、命令 26 → 28、`--ignored` 3 → 5、签名与「自动更新只有文档」两处已被 ADR-0033 / M5-03 推翻的结论、`check-docs` 已支持冲突标记却被记为缺口、安装包体积三个版本统一为 4,148,296 B。补齐 M6 三条能力与 M3–M5 的界面行为；PRODUCT 删掉与「用户流程」重复的首启小节，并修正「完成清空清单」「串行或受限并发」「托盘入口」「WinGet 优先」「一键安装属 M4-02」；ARCHITECTURE 补 `mise_install.rs`、一键安装边界、28 条命令、`node:test`/CDP 与 CSP 验证方式，网络出站表加入 GitHub；RELEASING 的 smoke test、签名实测块与「当前缺口」同步；design/README 的「正式实现」扩到 M1–M6；README / README.en / CONTRIBUTING / RELEASE-NOTES 的里程碑与状态同步。删除与 CONTRIBUTING 重复且含过期签名建议的 `OPEN_SOURCE.md`（同时从 `check-docs` 必需清单移除）。STATUS 的 Verification 由约 500 行收敛为「最近三轮 + 归档表」，Known gaps 去重为分组条目。
 - **2026-12-09（M6-04 文案瘦身）** — 概览删掉「升级策略」卡片，收进「安装方式」的 `?` 提示；工具页与清单把解释收进提示，页尾免责段删除。诊断页刻意保留解释（它是解释页）。M6 四项全部 Done。
 - **2026-12-09（M6-01 / M6-02 + M6-03 收尾）** — 新增 `Hint` 组件与 `.hint` 样式；首启未装 mise 改为三选一、已装收敛为一行状态；命令层新增 `plan_mise_download` / `install_mise_from_github`，一键安装真正可用。
@@ -245,8 +249,8 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-09 — main @ b7d8cb8；cargo test 168 + 10 夹具；pnpm test:ui 108 pass；
-              check-docs / check-design ok；check-desktop 未跑（无新断言）
+Last verified: 2026-12-09 — main @ f8fdc30（PR #23 合并后）；cargo test 168 + 10 夹具；pnpm test:ui 108 pass；
+              check-docs / check-design / check-prototype / build 全过；check-desktop 未跑（无新断言）
 Next: 干净 Windows smoke test → draft 转 prerelease 验 endpoint 与 install/回滚 → 正式发布（M5-05）
 Blocked by: 一台干净 Windows（smoke test 与 M6 未装分支）
 Read first: docs/STATUS.md（本节 + Known gaps）, docs/RELEASING.md, docs/RELEASE-NOTES-0.1.0.md,
