@@ -91,11 +91,20 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 M6（首次使用体验）在 2026-12-09 试用反馈后插到发布之前：先把「新用户不知道该先做什么」和「每步都有解释」解决掉，再发 v0.1.0。签名路线已定案（ADR-0033：自签名发布，不申请任何证书）。
 
-1. **M6-04 全站文案瘦身**：概览/工具/清单/诊断按 ADR-0035 收敛——正文只留「做什么」，解释移入 `?` 提示。
-2. **补 M6-02 的真机断言**：首启「未装 mise」分支需要一台没有 mise 的机器（或用干净账户），`check-desktop` 目前覆盖不到。
-3. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → README 与正式发布。
+1. **补 M6 的真机断言**：首启「未装 mise」分支需要一台没有 mise 的机器（或用干净账户）；本轮文案改动只有构建与静态校验，`check-desktop` 未覆盖新文案。
+2. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → README 与正式发布。
 
 ## Verification
+
+2026-12-09 文案瘦身（M6-04）：
+
+```text
+pnpm --filter @mise-ui/desktop build → tsc --noEmit + vite build 通过
+  dist/assets/index-*.js 331.23 kB / gzip 99.76 kB（瘦身前 332.05 / 99.79）
+pnpm test:ui → 108 passed
+node tools/check-design.mjs → ok
+未跑 check-desktop：本轮只改文案与结构，新文案没有对应断言。
+```
 
 2026-12-09 首启重构与一键安装接入（M6-01 / M6-02 / M6-03）：
 
@@ -647,6 +656,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-09（M6-04 文案瘦身）** — 概览页删掉整张「升级策略」卡片（4 行路径 + 一段说明），升级策略收进「安装方式」的 `?` 提示；工具页把「加入清单只记录不执行」收进标题提示、删掉页尾免责段；安装清单把「预检依据快照」与「草稿仅本机不上传」收进提示，底部只留路径。**诊断页刻意不动**：它是解释页，细节留在那里才是对的（ADR-0035 第 1 条针对的是入口页与操作流程）。M6 四项全部 Done。
 - **2026-12-09（M6-01 / M6-02 + M6-03 收尾）** — 新增 `Hint` 组件与 `.hint` 样式（悬停/聚焦出气泡、`aria-describedby` 关联、零依赖）；首启「未装 mise」重构为三个选择（一键安装 / 复制命令自己装 / 稍后再说），删掉关系说明、原始报错与整块生命周期面板；「已装」收敛为一行状态 + 主按钮，检测细节进提示。命令层新增 `plan_mise_download` / `install_mise_from_github`（进度事件 `mise-install://progress`），一键安装真正可用。写 ADR-0035；同步 PRODUCT、CHANGELOG、DESIGN-SYSTEM 与 ROADMAP。**未做**：全站文案瘦身（M6-04）；真机 CDP 断言未跑（本轮只到构建与纯逻辑测试）。
 - **2026-12-09（M6-03 一键安装引擎）** — 新增 `crates/mise-core/src/mise_install.rs`：查 GitHub 最新 release → 选 `windows-{arch}.zip` → 边下边算 SHA-256 并与 `digest` 比对 → 只解压 `mise/bin/mise.exe` 与 `mise-shim.exe` 到 `%LOCALAPPDATA%` → 追加**用户级** PATH；目标已存在 `mise.exe` 时拒绝执行，不覆盖。传输优先 reqwest，失败回退系统 `curl.exe`（实测经代理时 reqwest 会在拿到响应头前被断连）。新增 10 项单测 + 1 项 `#[ignore]` 真实链路测试（下载 → 校验 → 解压到临时目录）。写 ADR-0034，把 WinGet 移出推荐位；ROADMAP 新增 M6 里程碑。**未做**：命令层与界面接入（下一步）。
 - **2026-12-09（签名路线定案）** — 产品负责人确认：**自签名发布，不申请 SignPath，也不购买证书**（新增 ADR-0033，取代 ADR-0026 第 2 条的 SignPath 部分）。SmartScreen 拦截作为已接受的代价保留，信任依据改为「SHA256 + 证书指纹 + 可复现构建」。发布说明据此补齐可校验信息：安装包 SHA256 `43d1d36b…bfcca`、证书指纹 `C8377B34…8E13D`、`Get-FileHash` 校验命令，并把已知问题 1 写清「签名保证的是更新可验签，不是用户不被警告」。顺带修正安装包体积：原文写 2.89 MiB，草稿产物实际为 4,148,296 字节（约 3.96 MiB）。
