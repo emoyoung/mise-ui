@@ -54,6 +54,8 @@ v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-
 1. 干净系统（未装 mise）启动 → 检测失败 → WinGet 安装引导。
 2. 已装 mise（WinGet/Scoop 各一台）启动 → 识别版本/安装方式。
 3. 只安装一个工具（例如 Node）→ `node -v` 成功。
+
+完整步骤、必须记录的判断点与偏差归因见 [notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)。
 4. 安装清单批量 → 日志、取消、失败重试。
 5. 推荐组合只选一项 → 加入清单 → 安装。
 6. mise 更新 → 调用正确渠道 → 复检版本。
