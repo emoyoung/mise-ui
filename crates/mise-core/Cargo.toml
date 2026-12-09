@@ -11,3 +11,17 @@ description = "mise CLI adapter and read models for mise-ui"
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+# 一键安装 mise（M6-03 / ADR-0034）：下载官方 zip 并校验 SHA-256。
+#
+# 只对 Windows 生效，因为「加 PATH」这一步本来就只支持 Windows（写 HKCU\Environment）。
+# 放在 target 段还有两个好处：Linux/macOS 的 CI 不必编译 TLS 栈；`native-tls` 在
+# Windows 上落到 schannel（系统原生，无需 C 工具链，自动使用系统根证书与代理设置），
+# 比 rustls 更贴合「企业代理环境也要能下载」这个场景。
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "native-tls", "charset"] }
+sha2 = "0.11"
+hex = "0.4"
+zip = "9"
+# 只读写用户级 PATH（HKCU\Environment），不碰系统级。
+winreg = "0.56"
