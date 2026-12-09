@@ -766,7 +766,7 @@ M5-01 要让用户看清「项目要求什么、本机是什么」。实现时�
 ## ADR-0026 — 交付决策：NSIS 优先、免费签名、操作历史用 SQLite、英文文档进 MVP
 
 **Date:** 2026-12-08
-**Status:** Accepted
+**Status:** Accepted（第 2 条中「并行申请 SignPath」的部分由 **ADR-0033** 取代；其余仍有效）
 
 **Context**
 M4-05、M5-03、M5-04 之前一直卡在四个未定项上（ADR 末尾「待决」表里挂了很久）。不定这些，任务无法给出可验证的验收，也无法决定要不要加依赖。产品负责人 2026-12-08 给出方向：包格式「MSI 可以，exe 也行，哪个好用用哪个」、签名「用免费的」、操作历史「用 SQLite」、英文文档「MVP 前补」。
@@ -775,7 +775,7 @@ M4-05、M5-03、M5-04 之前一直卡在四个未定项上（ADR 末尾「待决
 1. **包格式：NSIS（`.exe`）为 v0.1 默认，MSI 作为可选项后置**。理由：Tauri 2 的 NSIS 目标不需要 WiX 工具链、支持按用户安装（不需要管理员提权）、产物体积更小；MSI 的价值在企业批量分发与组策略，v0.1 没有这个场景。`bundle.targets` 先设 `["nsis"]`，等真有企业诉求再加 `msi`。
 2. **签名：先自签名跑通链路，同时申请 SignPath（开源项目免费）**。必须写清一件事实：**免费的受信任证书不存在**——自签名会让 SmartScreen 继续警告，它只解决「更新包能被验签、能验证回滚」这条工程链路。因此：
    - M5-03 的验收改为两条：① 自签名下「签名 → 发布 → 更新验签 → 回滚」四步可复现；② 文档明确告知用户首次运行会遇到 SmartScreen 提示，并给出校验方式（哈希/签名指纹）。
-   - SignPath Foundation 申请作为并行事务推进；拿到后只换签名证书，流程不变。
+   - ~~SignPath Foundation 申请作为并行事务推进；拿到后只换签名证书，流程不变。~~ 该条已由 **ADR-0033** 取代：v0.1 不申请任何证书，拦截作为已知问题接受。
 3. **操作历史：SQLite**（`rusqlite`，`bundled` 特性，避免依赖系统 sqlite）。放弃 JSON 的理由：历史是追加写 + 区间查询（「上周装了什么」「某次失败的原因」），JSON 全量重写在大文件下会退化成 O(n) 且写坏就全丢。表结构最小化：`events(id, at, kind, tool, version, edition, scope, outcome, exit_code, message)`；只记应用自己发起的动作，不记录 mise 的其它使用。
    - 新增依赖属于「新增依赖」义务：要同时更新 `CONTRIBUTING.md` / `README.md` 的构建说明。
    - 数据库放应用数据目录（与 `basket.json` 同级），损坏时的语义与 ADR-0012 一致：报错、不静默重建、不阻塞只读页面。
@@ -837,23 +837,17 @@ M4-04 的验收是「`activate` / `shims` / 未激活可解释；不静默改 pr
 **Evidence**
 2026-12-08：`cargo test -p mise-core` → 125 单测（新增 15 项 `shell_integration`：activated 优先、shims-only、两者都无、shell 字段缺失、`(unknown)`、activated 字段缺失、shims 字段缺失、字段缺失但 paths 命中、Windows 反斜杠/大小写/尾斜杠、字段与 paths 矛盾、矛盾不影响 activated、四类证据齐全、枚举文案、doctor JSON 形状、空 paths）+ 10 夹具；`pnpm test:ui` → 82 项全绿（新增 7 项 shell 文案）；`pnpm --filter @mise-ui/desktop build`、`cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`、`node tools/check-design.mjs`、`node tools/check-docs.mjs` 通过。
 
-<<<<<<< HEAD
 真机（WebView2 + CDP，identifier `dev.miseui.app.verify-m4shell`，vite 1432 / CDP 9326，深色）用两种启动方式覆盖了两态：
 - 经 `pnpm exec tauri dev`（pnpm 是 mise 的 shim，环境里带 `__MISE_DIFF`）→ doctor `activated = true`、`shims_on_path = true`、shell `(unknown)` → `activated`；`check-desktop` ok（10 图）；一次性脚本断言证据块默认折叠、展开后 4 条（activate / shims 字段 / paths 第 42 项 / shell 名）、修复段为「已生效，无需修改 shell profile」且 0 条命令、0 个可点击入口。
 - 直接运行同一份 `target\debug\mise-ui.exe`（bash 环境无 `__MISE_DIFF`）→ `activated = false`、`shims_on_path = true` → `shimsOnly`；`check-desktop` ok（9 图）；脚本断言 4 条证据、修复段给出 `Microsoft.PowerShell_profile.ps1` 的 `mise activate pwsh` 文本、0 个可点击入口。
 两次 `E:\workspace\Env\Mise\config\config.toml` 的 sha256 前后一致（`dae38f13…7dcce`），全程只读。
 
 ## ADR-0028 — 桌面壳硬化：CSP 最小可用策略、原生焦点陷阱、窄窗口断点
-=======
-
-## ADR-0029 — mise 自身的安装/更新：先探测再给命令，执行前后都重新检测
->>>>>>> feat/m4-lifecycle2
 
 **Date:** 2026-12-08
 **Status:** Accepted
 
 **Context**
-<<<<<<< HEAD
 `docs/STATUS.md` 的跨切面缺口里挂着三条（CSP 为 `null`、抽屉没有焦点陷阱、`body` 最小宽度 960px）。它们不属于任何里程碑，但都会在其他功能之前变成返工成本：CSP 一旦在引入外部资源后才补，就会被迫放宽；焦点与窄窗口越晚做，要改的组件越多。三件事的具体约束：
 
 1. **CSP**：应用只用 Tauri IPC（`withGlobalTauri: false`），不加载远程脚本/样式/字体，图片只有本地与 `data:`。真正的未知只有一处——Tauri v2 的 IPC 在 WebView2 上到底走什么 URL。凭记忆写 `connect-src` 会把 IPC 悄悄降级到 `postMessage` 回退路径（只打一条 console.warn，不会让断言变红）。
@@ -925,6 +919,48 @@ default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-
 - 窄窗口下把侧栏收成图标条：需要新增图标资产与 tooltip，超出本次范围；先收窄，图标化留给托盘/导航改版。
 
 **Evidence**
+见 `docs/notes/shell-hardening.md`：CSP 在生产资源路径（`tauri build --no-bundle` 产物 + WebView2）实测，含 `connect-src` 缺失时的 warn 对照；焦点/aria 的键盘走查与 CDP 断言；900×700 与 1280×800 截图核对项。
+
+## ADR-0029 — mise 自身的安装/更新：先探测再给命令，执行前后都重新检测
+
+**Date:** 2026-12-08
+**Status:** Accepted
+
+**Context**
+M4-02（安装引导）与 M4-03（按方式更新）要解决的是「怎么把 mise 装上、怎么把它升上去」。ADR-0006 定了分派表，ADR-0022 给了 `kind` 证据链，但落地前有四件事没有答案：
+
+1. **命令可能根本跑不通**：分派表写着 `winget upgrade --id jdx.mise -e`，可 `winget` 未必在 PATH（精简系统、非交互环境、PATH 被裁剪）。给一条跑不通的命令比不给更糟：用户会以为是产品坏了。
+2. **`unknown` 怎么办**：ADR-0006 说「只给手动说明」，但没说界面长什么样，也没说会不会顺手给一条「猜的」命令。
+3. **安装完成 ≠ 装好了**：WinGet 装完会把 `Links` 目录写进**用户 PATH 注册表**，当前进程的环境变量不会刷新。`detect_mise()` 很可能仍然返回 `MiseNotFound`。把它显示成「安装失败」是撒谎，显示成「安装成功」同样是撒谎。
+4. **调试覆盖变量会误导**：`MISE_UI_MISE_BIN` 生效时检测根本不看 PATH，安装/更新完成后本进程依然可能显示「未检测到」。文案必须解释，否则会被当成 bug。
+
+**Decision**
+1. **先探测，再给命令**：新增 `lifecycle::Probe`（`mise` / `winget` / `scoop` / `brew` 在 PATH 的绝对路径）。计划里的 `available` 由探测结果决定；探测不到就降级为 `strategy = manual`，`display = ""`（**空就是不给命令**），`blocked_reason` 写明原因，`manual_note` 指向官方文档。界面只给「复制命令」与文档链接，**不给执行按钮**。
+2. **分派表严格按 ADR-0006**：`standalone` + `self_update_available` → `mise self-update`；`winget` → `winget upgrade --id jdx.mise -e`；`scoop` → `scoop update mise`；`homebrew` → `brew upgrade mise`；`unknown`（以及 `standalone` 但不可自更新）→ 手动说明，**没有命令**。参数一律数组，不拼 shell。
+3. **计划必须说清四件事**：会改什么（`effects`：只动 mise，不动用户工具，不写 `config.toml`）、命令（`args` + `display`）、是否需要提权（`elevation` = `none` / `maybe` / `unknown` + 说明）、怎么回滚（`rollback`，并写明包管理器不一定能装回旧版本）。另附 `risks`（失败原因）与 `doc_url`。
+4. **执行前重新探测、执行后重新检测**：`execute` 不信任计划里的路径，按程序名重新解析；解析不到直接 `InvalidArgument` 并声明「没有执行任何命令」。执行用 `stream::Runner` + `run_streaming`（复用 `taskkill /T /F` 进程树终止），可取消；取消不算失败（沿用 ADR-0019）。执行后重跑 `detect_mise()`，把 `version_before` / `version_after` / `detected` 交给界面：安装后仍检测不到就如实写「仍检测不到 mise，PATH 变更要重启应用或新开终端」。
+5. **命令层不接受前端传来的命令**：`execute_lifecycle(action, platform, confirmed)` 在命令层**重新出计划**再执行，界面拿到的命令与实际执行的命令不可能分叉；`confirmed = false` 由核心层拒绝（ADR-0018 的同一原则）。
+6. **安装入口只在「检测不到 mise」时出现**：首启「检测」步骤与缺失态卡片里才有；已装 mise 时诊断页只有更新卡片，没有安装按钮（ADR-0020 的同一原则）。
+7. **不执行远程脚本**：Linux 的 `curl https://mise.run | sh` 只作为可复制的手动说明；macOS 同理（本版本只在 Windows 提供一键安装，且未在 macOS 验证）。`winget install --id jdx.mise -e` 是唯一会真正执行的安装命令。
+8. **调试变量显式提示**：`debug_override = true` 时计划里多一条风险说明（`MISE_UI_MISE_BIN` 生效，检测不看 PATH），界面单独展示。
+9. **按需探测**：计划生成与探测都由用户点击触发，不在页面加载或启动时运行；现有 `mise outdated` 只读检查保持不动。
+
+**Consequences**
+- 用户不会拿到一条本机跑不通的更新命令；代价是 `unknown` 与「包管理器不在 PATH」两种情况下界面上没有可点的执行按钮，只有文档链接。
+- 安装成功后界面可能仍显示「未检测到 mise」，这是 PATH 的真实行为，文案已解释；用户需要重启应用或新开终端。
+- 执行路径需要起第二个进程（包管理器），本机验证只能做到「计划 + 探测失败分支」；真机不执行 `self-update` / `winget upgrade`，见 `docs/notes/m4-lifecycle2.md`。
+- `#[tauri::command(async)]` 让执行走线程池，`cancel_lifecycle` 才能在执行期间被处理（同步命令会占住主线程，取消永远排在后面）。
+- 更新只动 mise 自身：工具升级仍在安装清单里走预检 + 计划，两条路径不会互相覆盖。
+
+**Alternatives**
+- 只按 `kind` 给命令、不做探测：实现最短，但会在没有 `winget` 的机器上给出一条必然失败的命令；拒绝。
+- 探测失败时仍然展示命令、只把按钮置灰：用户会复制去跑，等于把「跑不通」外包给用户；拒绝（空字符串是更强的信号）。
+- 安装后强制刷新进程 PATH：Windows 上需要重新读注册表并重建环境，副作用不可控，且会掩盖「新终端才生效」这一事实；拒绝。
+- 用一条长命令 + 事件推送做流式日志：更新输出通常只有几行，收益不抵复杂度；沿用「结果 + 输出尾部」（M4-05 的操作历史会保留完整记录字段）。
+- 让前端把计划里的命令传回命令层执行：省一次探测，但界面可以构造任意命令；拒绝。
+
+**Evidence**
+2026-12-08：`cargo test -p mise-core` → 131 单测（新增 21 项 `lifecycle`：WinGet 安装的数组参数与 PATH/UAC 说明、Windows 无 winget 时不给命令、macOS/Linux/未知平台只给手动说明、`standalone` + 自更新 → `self-update`、不可自更新不提供、`winget`/`scoop`/`homebrew` 分派、包管理器缺失降级手动、`unknown` 不给命令、每个计划都有影响/回滚/风险、调试变量提示、未确认被拒、手动计划被拒、程序消失后拒绝且「没有执行任何命令」、不可执行桩回传 Io 错误、PATH 探测命中与落空、平台解析不猜、共享枚举映射）+ 10 夹具；`pnpm test:ui` → 83 项（新增 8 项生命周期文案：策略标题、可用性说明、权限与 PATH、无命令不给复制、安装后仍缺失、版本变化/未变化、取消不算失败、调试变量提示）；`cargo check`（src-tauri）与 `pnpm --filter @mise-ui/desktop build` 通过。
 
 ## ADR-0030 — 操作历史：SQLite 单库、损坏不重建、导出 Markdown
 
@@ -1053,6 +1089,35 @@ M5-03 要给 mise-ui 自己加更新能力。它和「用 mise 更新工具」�
 
 ---
 
+## ADR-0033 — v0.1 不做受信任签名，也不申请任何证书
+
+**Date:** 2026-12-09
+**Status:** Accepted
+**Supersedes:** ADR-0026 第 2 条中「同时申请 SignPath（开源项目免费）」的部分
+
+**Context**
+ADR-0026 定的是「先自签名跑通链路，同时申请 SignPath」，把受信任签名当作并行事务。M5-03 实现完成后已验到「下载并通过验签」，此时剩下的是一个取舍问题：为了消除 SmartScreen 的首次运行拦截，值不值得引入外部审批。产品负责人 2026-12-09 的判断是：拦截可以接受，用户点「更多信息 → 仍要运行」即可，不为此投入精力。
+
+**Decision**
+v0.1 只做自签名，**不申请 SignPath，也不购买商业证书**。分发的信任依据改为「哈希 + 指纹 + 可复现构建」，写进发布说明：
+
+- 公布安装包 SHA256 与签名证书指纹，并给出 `Get-FileHash` / `Get-AuthenticodeSignature` 命令。
+- SmartScreen 拦截作为已知问题保留，文案不得出现任何暗示「警告已消除」的表述。
+- 发布流程不引入任何需要外部审批的环节。
+
+**Consequences**
+- v0.1 的发布不被外部审核周期阻塞；CI 不需要托管签名密钥，也不需要为 SignPath 改工作流。
+- 用户首次运行必然看到拦截，需要手工选择「仍要运行」。这会降低一部分用户的安装完成率，是已接受且明确写出的代价。
+- 更新链路不受影响：updater 的信任根是 minisign 密钥对，与 Authenticode 无关，换不换签名都不改变验签逻辑。
+- 将来若要受信任分发，需要重开决策（SignPath 或购买证书）；届时只替换签名证书，流程不变。
+
+**Alternatives**
+- 等 SignPath 批准再发：审核以周计且不保证通过，会把 M5-03 的 install/回滚验证与 M5-05 无限期挂起；拒绝。
+- 购买 OV/EV 证书：每年数千元且有企业资质与硬件令牌门槛，对 v0.1 的收益不抵成本；拒绝。
+- 完全不签名：省事，但「签名 → 发布 → 验签 → 回滚」这条链路无法验证，M5-03 会退化成「写了代码没验证」；拒绝（沿用 ADR-0026 的理由）。
+
+---
+
 ## 待决（尚未接受）
 
 | 议题 | 选项 | 推荐 |
@@ -1061,39 +1126,3 @@ M5-03 要给 mise-ui 自己加更新能力。它和「用 mise 更新工具」�
 | 更新通道分级 | 只 stable / stable+beta 双通道 | v0.1.1 前定；双通道要两套 endpoint 与两套 latest.json |
 
 包格式、代码签名方案、操作历史存储、英文文档时机已在 **ADR-0026** 决定，不再挂在这里。
-=======
-M4-02（安装引导）与 M4-03（按方式更新）要解决的是「怎么把 mise 装上、怎么把它升上去」。ADR-0006 定了分派表，ADR-0022 给了 `kind` 证据链，但落地前有四件事没有答案：
-
-1. **命令可能根本跑不通**：分派表写着 `winget upgrade --id jdx.mise -e`，可 `winget` 未必在 PATH（精简系统、非交互环境、PATH 被裁剪）。给一条跑不通的命令比不给更糟：用户会以为是产品坏了。
-2. **`unknown` 怎么办**：ADR-0006 说「只给手动说明」，但没说界面长什么样，也没说会不会顺手给一条「猜的」命令。
-3. **安装完成 ≠ 装好了**：WinGet 装完会把 `Links` 目录写进**用户 PATH 注册表**，当前进程的环境变量不会刷新。`detect_mise()` 很可能仍然返回 `MiseNotFound`。把它显示成「安装失败」是撒谎，显示成「安装成功」同样是撒谎。
-4. **调试覆盖变量会误导**：`MISE_UI_MISE_BIN` 生效时检测根本不看 PATH，安装/更新完成后本进程依然可能显示「未检测到」。文案必须解释，否则会被当成 bug。
-
-**Decision**
-1. **先探测，再给命令**：新增 `lifecycle::Probe`（`mise` / `winget` / `scoop` / `brew` 在 PATH 的绝对路径）。计划里的 `available` 由探测结果决定；探测不到就降级为 `strategy = manual`，`display = ""`（**空就是不给命令**），`blocked_reason` 写明原因，`manual_note` 指向官方文档。界面只给「复制命令」与文档链接，**不给执行按钮**。
-2. **分派表严格按 ADR-0006**：`standalone` + `self_update_available` → `mise self-update`；`winget` → `winget upgrade --id jdx.mise -e`；`scoop` → `scoop update mise`；`homebrew` → `brew upgrade mise`；`unknown`（以及 `standalone` 但不可自更新）→ 手动说明，**没有命令**。参数一律数组，不拼 shell。
-3. **计划必须说清四件事**：会改什么（`effects`：只动 mise，不动用户工具，不写 `config.toml`）、命令（`args` + `display`）、是否需要提权（`elevation` = `none` / `maybe` / `unknown` + 说明）、怎么回滚（`rollback`，并写明包管理器不一定能装回旧版本）。另附 `risks`（失败原因）与 `doc_url`。
-4. **执行前重新探测、执行后重新检测**：`execute` 不信任计划里的路径，按程序名重新解析；解析不到直接 `InvalidArgument` 并声明「没有执行任何命令」。执行用 `stream::Runner` + `run_streaming`（复用 `taskkill /T /F` 进程树终止），可取消；取消不算失败（沿用 ADR-0019）。执行后重跑 `detect_mise()`，把 `version_before` / `version_after` / `detected` 交给界面：安装后仍检测不到就如实写「仍检测不到 mise，PATH 变更要重启应用或新开终端」。
-5. **命令层不接受前端传来的命令**：`execute_lifecycle(action, platform, confirmed)` 在命令层**重新出计划**再执行，界面拿到的命令与实际执行的命令不可能分叉；`confirmed = false` 由核心层拒绝（ADR-0018 的同一原则）。
-6. **安装入口只在「检测不到 mise」时出现**：首启「检测」步骤与缺失态卡片里才有；已装 mise 时诊断页只有更新卡片，没有安装按钮（ADR-0020 的同一原则）。
-7. **不执行远程脚本**：Linux 的 `curl https://mise.run | sh` 只作为可复制的手动说明；macOS 同理（本版本只在 Windows 提供一键安装，且未在 macOS 验证）。`winget install --id jdx.mise -e` 是唯一会真正执行的安装命令。
-8. **调试变量显式提示**：`debug_override = true` 时计划里多一条风险说明（`MISE_UI_MISE_BIN` 生效，检测不看 PATH），界面单独展示。
-9. **按需探测**：计划生成与探测都由用户点击触发，不在页面加载或启动时运行；现有 `mise outdated` 只读检查保持不动。
-
-**Consequences**
-- 用户不会拿到一条本机跑不通的更新命令；代价是 `unknown` 与「包管理器不在 PATH」两种情况下界面上没有可点的执行按钮，只有文档链接。
-- 安装成功后界面可能仍显示「未检测到 mise」，这是 PATH 的真实行为，文案已解释；用户需要重启应用或新开终端。
-- 执行路径需要起第二个进程（包管理器），本机验证只能做到「计划 + 探测失败分支」；真机不执行 `self-update` / `winget upgrade`，见 `docs/notes/m4-lifecycle2.md`。
-- `#[tauri::command(async)]` 让执行走线程池，`cancel_lifecycle` 才能在执行期间被处理（同步命令会占住主线程，取消永远排在后面）。
-- 更新只动 mise 自身：工具升级仍在安装清单里走预检 + 计划，两条路径不会互相覆盖。
-
-**Alternatives**
-- 只按 `kind` 给命令、不做探测：实现最短，但会在没有 `winget` 的机器上给出一条必然失败的命令；拒绝。
-- 探测失败时仍然展示命令、只把按钮置灰：用户会复制去跑，等于把「跑不通」外包给用户；拒绝（空字符串是更强的信号）。
-- 安装后强制刷新进程 PATH：Windows 上需要重新读注册表并重建环境，副作用不可控，且会掩盖「新终端才生效」这一事实；拒绝。
-- 用一条长命令 + 事件推送做流式日志：更新输出通常只有几行，收益不抵复杂度；沿用「结果 + 输出尾部」（M4-05 的操作历史会保留完整记录字段）。
-- 让前端把计划里的命令传回命令层执行：省一次探测，但界面可以构造任意命令；拒绝。
-
-**Evidence**
-2026-12-08：`cargo test -p mise-core` → 131 单测（新增 21 项 `lifecycle`：WinGet 安装的数组参数与 PATH/UAC 说明、Windows 无 winget 时不给命令、macOS/Linux/未知平台只给手动说明、`standalone` + 自更新 → `self-update`、不可自更新不提供、`winget`/`scoop`/`homebrew` 分派、包管理器缺失降级手动、`unknown` 不给命令、每个计划都有影响/回滚/风险、调试变量提示、未确认被拒、手动计划被拒、程序消失后拒绝且「没有执行任何命令」、不可执行桩回传 Io 错误、PATH 探测命中与落空、平台解析不猜、共享枚举映射）+ 10 夹具；`pnpm test:ui` → 83 项（新增 8 项生命周期文案：策略标题、可用性说明、权限与 PATH、无命令不给复制、安装后仍缺失、版本变化/未变化、取消不算失败、调试变量提示）；`cargo check`（src-tauri）与 `pnpm --filter @mise-ui/desktop build` 通过。
->>>>>>> feat/m4-lifecycle2
