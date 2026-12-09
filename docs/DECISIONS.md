@@ -1118,6 +1118,50 @@ v0.1 只做自签名，**不申请 SignPath，也不购买商业证书**。分�
 
 ---
 
+## ADR-0034 — 一键安装 mise 走 GitHub 官方 zip，WinGet 退出推荐位
+
+**Date:** 2026-12-09
+**Status:** Accepted
+**Supersedes:** ADR-0026 第 2 条之外、ADR-0029 中「Windows 默认推荐 WinGet 安装」的取向（分派表本身不变）
+
+**Context**
+2026-12-09 装包试用后，产品负责人指出：WinGet 被放在推荐位，但用 WinGet 装的 mise 只能靠 `winget upgrade` 更新，`mise self-update` 不可用（ADR-0022 的分派表）；这等于给新用户选了一条后续更难维护的路。要求改成引导 GitHub 原生下载，并提供加速地址。
+
+实现前核实的事实：
+
+- mise 官方 Windows 产物只有 `mise-v{ver}-windows-{x64,arm64}.exe` 与 `.zip`，**没有安装器**；`.exe` 270.9 MB，`.zip` 91.8 MB，zip 内为 `mise/bin/mise.exe` + `mise/bin/mise-shim.exe`。
+- GitHub Release API 的资产带 `digest: sha256:...`，可直接作为校验依据，无需自建哈希清单。
+- 本机 mise 恰好装在 `%LOCALAPPDATA%\mise\bin`，是 standalone，`self_update_available = true`——说明这个目录布局就是 mise 自己的约定，装到那里等于装出了「官方形态」。
+
+**Decision**
+1. **一键安装 = 下载官方 zip + 校验 + 解压 + 加 PATH**：取 `releases/latest` → 选 `windows-{arch}.zip` → 边下边算 SHA-256 并与 `digest` 比对 → 解压出 `mise/bin/mise.exe` 与 `mise/bin/mise-shim.exe` 到 `%LOCALAPPDATA%` → 把 `%LOCALAPPDATA%\mise\bin` 追加进**用户级** PATH。
+2. **绝不覆盖已有安装**：目标位置已存在 `mise.exe` 时计划直接给出拒绝原因，执行前再拦一次。
+3. **只写用户级 PATH**（`HKCU\Environment`），不写系统级、不改其它环境变量；PATH 已包含时不重复追加。
+4. **不执行下载物、不跑远程脚本**：只解压两个已知条目名，不按目录整体解压。
+5. **拿不到官方哈希就不装**：资产缺少 `digest` 时计划阶段即失败，不降级为「不校验也装」。
+6. **WinGet 退出推荐位**，但在「已装 mise 的更新」路径里保留——按安装方式分派（ADR-0022 / ADR-0029）不变，只是不再把它推给新用户。
+7. **网络**：reqwest + `native-tls`（Windows 落到 schannel，无需 C 工具链）+ `system-proxy`，同时尊重 `HTTP(S)_PROXY`；失败时回传原文，不静默重试。
+
+**Consequences**
+- 新用户装完即 standalone，之后可用 `mise self-update` 自己升级；这条正是换掉 WinGet 的收益。
+- 下载量 91.8 MB（zip）而非 270.9 MB（exe），但仍远大于 WinGet 的增量，计划里必须显示体积与进度。
+- 新增依赖 `reqwest` / `sha2` / `hex` / `zip` / `winreg`，已写入 CONTRIBUTING 的构建前置说明。
+- 无网或被墙时一键安装会失败；首启仍保留「复制命令」与「稍后」两条路，不因下载失败而卡死。
+- 该能力**仅 Windows**：Linux/macOS 只编译纯逻辑，IO 入口返回「暂不支持」。
+- PATH 改动需要新终端才生效；应用内必须说明，不能显示成「装好了就能用」。
+
+**Alternatives**
+- 继续推荐 WinGet：由包管理器负责升级，但用户无法 `mise self-update`，且 WinGet 包版本可能落后；被本次反馈否决。
+- 下载 270.9 MB 的 `.exe` 而非 zip：少一个 `zip` 依赖，但下载量三倍；拒绝。
+- 让用户自己下载后拖进应用：多一步且无法校验；拒绝。
+- 用 mise 官方安装脚本：Windows 没有官方脚本（`mise.run` 是 Unix），且「下载并执行远程脚本」违反硬约束；拒绝。
+- 装到 `Program Files`：需要提权，与「不默认提权」冲突；拒绝。
+
+**Evidence**
+2026-12-09 本机实测（经 `127.0.0.1:7897` 代理）：下载 `mise-v2026.12.5-windows-x64.zip` 91.8 MB 用时 22.5 s，SHA-256 与 GitHub `digest` 一致（`57e7f70b…b63d6e`）；解压得到 `mise/bin/mise.exe` 270.9 MB，与 `%LOCALAPPDATA%\mise\bin\mise.exe` 现有安装的体积一致。
+
+---
+
 ## 待决（尚未接受）
 
 | 议题 | 选项 | 推荐 |

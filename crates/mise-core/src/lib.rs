@@ -19,6 +19,7 @@ pub mod history;
 pub mod install;
 pub mod install_method;
 pub mod lifecycle;
+pub mod mise_install;
 pub mod preflight;
 pub mod presets;
 pub mod project;
@@ -97,6 +98,12 @@ pub enum Error {
         context: String,
         message: String,
     },
+    /// 一键安装 mise（M6-03）：查询 release、下载、校验或解压失败。
+    /// 校验失败时下载文件已被删除，不会留下未校验的产物。
+    Download {
+        context: String,
+        message: String,
+    },
 }
 
 impl fmt::Display for Error {
@@ -133,6 +140,7 @@ impl fmt::Display for Error {
                 write!(formatter, "timed out after {timeout_ms}ms: {command}")
             }
             Error::History { context, message } => write!(formatter, "{context}: {message}"),
+            Error::Download { context, message } => write!(formatter, "{context}: {message}"),
         }
     }
 }

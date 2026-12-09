@@ -89,13 +89,27 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-M5 只剩发布一条线。签名路线已于 2026-12-09 定案（ADR-0033）：**自签名发布，不申请 SignPath，也不购买证书**；SmartScreen 拦截作为已知问题接受，信任依据改为 SHA256 + 证书指纹。以下按依赖顺序——前一步不做，后一步的证据不成立：
+M6（首次使用体验）在 2026-12-09 试用反馈后插到发布之前：先把「新用户不知道该先做什么」和「每步都有解释」解决掉，再发 v0.1.0。签名路线已定案（ADR-0033：自签名发布，不申请任何证书）。
 
-1. **干净 Windows（只装 mise）做 smoke test**：按 [notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md) 走一遍（首启 → 只挑 node → 加入清单 → 统一安装 → `node -v`）。这是 M2 的退出条件，也是 M5-05 的发布前置；核心判断点是 `version: null`（最新版）被判为 `new` 而非 `verify`，以及下载是否需要代理。
-2. **发布 draft → prerelease，用真实端点验证 M5-03**：拿到真实 `latest.json` 后再验「验签 → 安装 → 回滚」。这是 M5-03 唯一还没有证据的环节（本地只验到「下载并通过验签」）。
-3. **更新 README 状态表与截图，把 draft 转为正式发布**（M5-05）。
+1. **M6-03 命令层与界面接入**：把 `mise_install` 的下载/校验/解压/加 PATH 暴露成命令，首启「一键安装」真正可用（引擎与单测已完成，见 Verification）。
+2. **M6-01 提示组件 → M6-02 首启重构**：`?` 悬浮/聚焦提示；未装 mise 只给三个选择（一键安装 / 复制命令 / 稍后），删掉免责段与原始报错。
+3. **M6-04 全站文案瘦身**：概览/工具/清单/诊断只留「做什么」，解释移入提示。
+4. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → README 与正式发布。
 
 ## Verification
+
+2026-12-09 一键安装引擎（M6-03）：
+
+```text
+cargo fmt --all -- --check → 通过
+cargo test -p mise-core → 168 passed（158 + mise_install 10）+ 10 夹具
+cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
+  → ok，15.7s：下载 mise-v2026.12.5-windows-x64.zip 91.8 MB
+    → SHA-256 与 GitHub digest 一致（57e7f70b…b63d6e）
+    → 解压出 mise.exe 270.9 MB（临时目录，未写 %LOCALAPPDATA%，未改 PATH）
+注意：该测试需要能访问 github.com；本机需 `HTTPS_PROXY=http://127.0.0.1:7897`，
+沙箱默认注入的 62300 代理不放行 github（表现为 tunnel error / 502）。
+```
 
 2026-12-08 六条分支合并后的**最终集成态**（`integration/m3-m4-m5` = 6992126）：
 
@@ -620,6 +634,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-09（M6-03 一键安装引擎）** — 新增 `crates/mise-core/src/mise_install.rs`：查 GitHub 最新 release → 选 `windows-{arch}.zip` → 边下边算 SHA-256 并与 `digest` 比对 → 只解压 `mise/bin/mise.exe` 与 `mise-shim.exe` 到 `%LOCALAPPDATA%` → 追加**用户级** PATH；目标已存在 `mise.exe` 时拒绝执行，不覆盖。传输优先 reqwest，失败回退系统 `curl.exe`（实测经代理时 reqwest 会在拿到响应头前被断连）。新增 10 项单测 + 1 项 `#[ignore]` 真实链路测试（下载 → 校验 → 解压到临时目录）。写 ADR-0034，把 WinGet 移出推荐位；ROADMAP 新增 M6 里程碑。**未做**：命令层与界面接入（下一步）。
 - **2026-12-09（签名路线定案）** — 产品负责人确认：**自签名发布，不申请 SignPath，也不购买证书**（新增 ADR-0033，取代 ADR-0026 第 2 条的 SignPath 部分）。SmartScreen 拦截作为已接受的代价保留，信任依据改为「SHA256 + 证书指纹 + 可复现构建」。发布说明据此补齐可校验信息：安装包 SHA256 `43d1d36b…bfcca`、证书指纹 `C8377B34…8E13D`、`Get-FileHash` 校验命令，并把已知问题 1 写清「签名保证的是更新可验签，不是用户不被警告」。顺带修正安装包体积：原文写 2.89 MiB，草稿产物实际为 4,148,296 字节（约 3.96 MiB）。
 - **2026-12-09（修复 DECISIONS 冲突残留）** — `docs/DECISIONS.md` 从 #16 起就带着两处未解决的冲突标记：ADR-0028 的 Evidence 段被吞掉，ADR-0029 整段被挪到文件末尾、且与 ADR-0028 共用一个 `**Date:**` 头。按归档分支 `archive/shell-hardening` 与 `archive/m4-lifecycle2` 的原文重建，ADR 顺序恢复为 0027 → 0028 → 0029 → 0030 → 0031 → 0032 → 0033，六段齐全。`check-docs` 不检查冲突标记，这是它漏掉此类问题的原因，已记入 Known gaps。
 - **2026-12-09（工作区收尾 + 状态刷新）** — 并行开发留下的工作树与分支已清理：8 个工作树、11 个本地分支、10 个远程分支全部删除，`mise-ui` 从 38 GB 降到 4.1 GB（回收 33.9 GB，几乎全是各自的 `target/`）。**删除前先证明不丢代码**：`integration/m3-m4-m5` 的树与 `main @ a43d7b0` 逐字节一致（`git diff` 为空），各特性分支的产物（`presets.rs` / `lifecycle.rs` / `project.rs` / `history.rs` / `shell_integration.rs` / `pages/` / `focus.ts` / `ErrorBoundary.tsx`）在 main 中逐项核到；并为 11 个分支头打了本地 `archive/*` 标签，squash 前的原始提交仍可追溯。清理时 1344 个 pnpm junction 已核验目标全在各自工作树内部（无共享存储），按「只删链接、不穿透目标」处理，未使用递归删除。顺带修掉草稿发布 `v0.1.0` 指向已删除的 `integration/m3-m4-m5`（改指 `main`，标签名被 GitHub 重置后已改回，产物 `setup.exe` + `.sig` 完好）。文档同步：Next actions 从已完成的 M3/M4 条目换成发布线 4 项；修正 6 处与代码不符的陈述（`bundle.active=false`、项目页「仍为原型」、CSP 为 null、抽屉无焦点陷阱、窄窗口未适配、发行版 UI「仍待接入」）；`## Task snapshot` 那张已漂移到 19 行不符的重复表改为指向 ROADMAP（AGENTS.md 明确禁止把计划抄进 STATUS）。`node tools/check-docs.mjs` ok。
