@@ -543,6 +543,93 @@ fn scan_project(
     mise_core::project::scan(Path::new(&path), &tools).map_err(|error| error.to_string())
 }
 
+/// 一键安装 mise（M6-03 / ADR-0034）：生成计划。
+///
+/// 会访问 GitHub 取最新版本，因此在阻塞线程上跑，不占 IPC 线程。
+#[tauri::command]
+async fn plan_mise_download() -> Result<mise_core::mise_install::DownloadPlan, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let local_appdata = std::env::var("LOCALAPPDATA")
+            .map_err(|_| "读不到 LOCALAPPDATA：一键安装目前只支持 Windows".to_string())?;
+        let current_path = mise_core::mise_install::read_user_path().map_err(|e| e.to_string())?;
+        mise_core::mise_install::plan(std::path::Path::new(&local_appdata), &current_path)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("计划任务失败：{e}"))?
+}
+
+/// 一键安装 mise（M6-03 / ADR-0034）：下载 → 校验 → 解压 → 追加用户级 PATH。
+///
+/// 进度事件 `mise-install://progress`：
+/// `{ "phase": "download" | "extract" | "path" | "done" | "failed", ... }`。
+/// 必须显式 `confirmed`：这是会写用户环境变量的操作，与其它写入类操作同一套规矩。
+#[tauri::command]
+fn install_mise_from_github(app: AppHandle, confirmed: bool) -> Result<(), String> {
+    if !confirmed {
+        return Err("需要显式确认后才能安装".to_string());
+    }
+
+    std::thread::spawn(move || {
+        let emit = {
+            let app = app.clone();
+            move |payload: serde_json::Value| {
+                let _ = app.emit("mise-install://progress", payload);
+            }
+        };
+
+        let result = (|| -> Result<serde_json::Value, String> {
+            let local_appdata = std::env::var("LOCALAPPDATA")
+                .map_err(|_| "读不到 LOCALAPPDATA：一键安装目前只支持 Windows".to_string())?;
+            let current_path =
+                mise_core::mise_install::read_user_path().map_err(|e| e.to_string())?;
+            let plan =
+                mise_core::mise_install::plan(std::path::Path::new(&local_appdata), &current_path)
+                    .map_err(|e| e.to_string())?;
+
+            if let Some(reason) = plan.blocked_reason() {
+                return Err(reason);
+            }
+
+            let zip_path = std::env::temp_dir().join("mise-ui-mise.zip");
+            mise_core::mise_install::download_and_verify(
+                &plan.asset,
+                &zip_path,
+                &mut |done, total| {
+                    emit(serde_json::json!({
+                        "phase": "download",
+                        "received": done,
+                        "total": total,
+                    }));
+                },
+            )
+            .map_err(|e| e.to_string())?;
+
+            emit(serde_json::json!({ "phase": "extract" }));
+            mise_core::mise_install::extract_bin(&zip_path, &plan).map_err(|e| e.to_string())?;
+            let _ = std::fs::remove_file(&zip_path);
+
+            emit(serde_json::json!({ "phase": "path" }));
+            let path_changed = mise_core::mise_install::append_user_path(&plan.bin_dir)
+                .map_err(|e| e.to_string())?;
+
+            Ok(serde_json::json!({
+                "version": plan.version,
+                "exePath": plan.exe_path.to_string_lossy(),
+                "binDir": plan.bin_dir.to_string_lossy(),
+                "pathChanged": path_changed,
+            }))
+        })();
+
+        match result {
+            Ok(done) => emit(serde_json::json!({ "phase": "done", "result": done })),
+            Err(message) => emit(serde_json::json!({ "phase": "failed", "message": message })),
+        }
+    });
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -576,7 +663,9 @@ pub fn run() {
             plan_mise_install,
             plan_mise_update,
             execute_lifecycle,
-            cancel_lifecycle
+            cancel_lifecycle,
+            plan_mise_download,
+            install_mise_from_github
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

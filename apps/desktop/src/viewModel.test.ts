@@ -19,6 +19,8 @@ import type {
   ToolInstall
 } from "./api.ts";
 import {
+  formatBytes,
+  onboardingReadyLead,
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
   EVIDENCE_KIND_LABEL,
@@ -1557,4 +1559,20 @@ test("每个更新阶段都有独立标签，新增状态不会静默退化成�
   assert.equal(appUpdateTone("downloaded"), "amber");
   assert.equal(appUpdateTone("error"), "red");
   assert.equal(appUpdateTone("current"), "");
+});
+
+test("formatBytes 用 MB 表达下载体积，异常值不装作知道", () => {
+  assert.equal(formatBytes(96267123), "92 MB");
+  assert.equal(formatBytes(270 * 1024 * 1024), "270 MB");
+  assert.equal(formatBytes(2048), "2 KB");
+  assert.equal(formatBytes(0), "未知大小");
+  assert.equal(formatBytes(Number.NaN), "未知大小");
+});
+
+test("首启已装状态的引导句只讲状态与下一步", () => {
+  const lead = onboardingReadyLead("2026.12.4");
+  assert.match(lead, /2026\.12\.4/);
+  assert.match(lead, /挑工具/);
+  // 不再复述「本应用不代理 mise」这类解释——它属于 `?` 提示（ADR-0035）
+  assert.doesNotMatch(lead, /不代理|CLI|调用/);
 });

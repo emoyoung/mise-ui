@@ -724,3 +724,35 @@ export function historyFailure(error: unknown): HistoryFailure | null {
 export function isMiseMissing(error: unknown): boolean {
   return /not found|not installed|找不到|未安装|未检测/i.test(errorText(error));
 }
+
+/** 一键安装 mise 的计划（M6-03 / ADR-0034）。 */
+export interface MiseDownloadPlan {
+  version: string;
+  asset: { name: string; url: string; sha256: string; bytes: number };
+  installRoot: string;
+  binDir: string;
+  exePath: string;
+  /** 目标位置已有 mise.exe：此时执行会被拒绝，界面必须显示原因。 */
+  alreadyInstalled: boolean;
+  pathContainsBin: boolean;
+  currentPath: string;
+}
+
+/** 一键安装的推送事件（Tauri 事件 `mise-install://progress`）。 */
+export type MiseInstallEvent =
+  | { phase: "download"; received: number; total: number }
+  | { phase: "extract" }
+  | { phase: "path" }
+  | {
+      phase: "done";
+      result: { version: string; exePath: string; binDir: string; pathChanged: boolean };
+    }
+  | { phase: "failed"; message: string };
+
+export function planMiseDownload(): Promise<MiseDownloadPlan> {
+  return invoke<MiseDownloadPlan>("plan_mise_download");
+}
+
+export function installMiseFromGithub(confirmed: boolean): Promise<void> {
+  return invoke<void>("install_mise_from_github", { confirmed });
+}
