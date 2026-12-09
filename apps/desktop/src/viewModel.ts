@@ -1292,6 +1292,9 @@ export function filterRemoteVersions(
  *
  * `editionGroups` 的字母序对「找常用的那个实现」没有帮助——java 有 53 个发行版，
  * 用户最可能选的是版本最全的那几个。这里只排序，不改分组本身。
+ *
+ * 界面不再用一段话罗列「共有几个、分别是什么」（M7-21）：53 个发行版铺成文字是
+ * 一堵墙。数量写在选择器旁，全部发行版在下拉里，选中后才列版本。
  */
 export function editionOptions(groups: EditionGroup[]): EditionGroup[] {
   return [...groups].sort((a, b) => {
@@ -1299,20 +1302,6 @@ export function editionOptions(groups: EditionGroup[]): EditionGroup[] {
     if (b.edition === null) return -1;
     return b.versions.length - a.versions.length || a.edition.localeCompare(b.edition);
   });
-}
-
-/**
- * 把发行版差异讲清楚：这是产品要传达的信息，不是要隐藏的技术细节（ADR-0016）。
- *
- * 发行版可能很多（实测 java 有 53 个），全部铺开会变成一堵墙，所以只列前几个并给出总数。
- */
-export function editionSummary(groups: EditionGroup[], limit = 6): string {
-  if (groups.length === 0) return "尚未加载可安装版本";
-  if (groups.length === 1) return `该工具只有 1 个发行版：${groups[0].label}`;
-
-  const names = groups.slice(0, limit).map((group) => group.label).join("、");
-  const more = groups.length > limit ? ` 等（共 ${groups.length} 个）` : "";
-  return `该工具有 ${groups.length} 个发行版：${names}${more}；选一个后才会列出对应版本。`;
 }
 
 // ---------------------------------------------------------------------------

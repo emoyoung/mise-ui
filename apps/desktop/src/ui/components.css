@@ -797,6 +797,149 @@ td.path,
   width: 260px;
 }
 
+/* ============ 下拉选择（M7-21） ============ */
+/*
+ * 自绘 listbox：原生 select 的展开列表由系统绘制，行高、灰底、滚动条都不受控，
+ * 和整页不是一套。这里保留原生控件的语义与键盘习惯（↑↓ / Enter / Esc / 输入筛选），
+ * 外观全部走令牌。弹层通过 portal 挂到 body（见 SelectMenu），不能用 absolute——
+ * 抽屉的 overflow-y 会把它裁掉。
+ */
+.select-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  text-align: left;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.select-trigger:hover {
+  border-color: var(--border-strong);
+}
+
+.select-trigger[aria-expanded="true"],
+.select-trigger:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+  outline: none;
+}
+
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-value.is-placeholder {
+  color: var(--faint);
+}
+
+.select-value-hint {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.select-trigger > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.select-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.select-search {
+  flex: none;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.select-search::placeholder {
+  color: var(--faint);
+}
+
+.select-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.select-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+/* 悬停与键盘移动共用同一个高亮，避免出现两套「当前项」。 */
+.select-option.is-active {
+  background: var(--accent);
+}
+
+.select-option[aria-selected="true"] .select-option-label {
+  font-weight: var(--weight-medium);
+}
+
+.select-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-option-hint {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.select-option-check {
+  flex: none;
+  color: var(--primary);
+}
+
+.select-empty {
+  padding: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
 .search::placeholder,
 .input::placeholder {
   color: var(--faint);
@@ -1350,6 +1493,17 @@ td.path,
   align-self: flex-start;
 }
 
+/* 还没选发行版时的占位：说明「下一步做什么」，不用警告色——这是正常前置条件。 */
+.version-empty {
+  margin-top: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
 .version-list {
   margin: 0;
   padding: 0;
@@ -1686,6 +1840,19 @@ td.path,
 }
 
 .field-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/* 标签行：左边是字段名，右边是数量一类的事实（如「53 个可选」）。 */
+.field-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.field-hint {
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }

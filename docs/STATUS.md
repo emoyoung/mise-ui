@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-09
 Current milestone: 发布前置 + M7 交互改版并行 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 9/10 代码落地，等真机反馈
-Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 19/20 代码落地（M7-01~M7-09、M7-11~M7-20 In progress，M7-10 Not started）
+Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，M7-10 Not started）
 
 ## Current state
 
@@ -126,6 +126,20 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **补 M6 真机断言**：首启「未装 mise」分支需要一台干净机器或新本地账户；`check-desktop` 目前未覆盖一键安装与 M6 新文案。
 
 ## Verification
+
+2026-12-09 发行版选择器（M7-21）：
+
+```text
+pnpm test:ui                → 134 passed（移除 editionSummary 的两条断言）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+node docs/design/build.mjs   → styleguide.html 重建
+node tools/check-design.mjs  → ok（37 对令牌；颜色字面量 0；字号下限 12px；!important 0）
+真机 java 详情（CDP 量测 + 键盘）→ 触发按钮 32px / 419px 宽；弹层 280px 上限、53 个选项、
+                          搜索框 32px；输入 "tem" 后剩 2 项；↓ + Enter 选中 temurin-jre
+                          并列出 40 行；Esc 只关列表（抽屉仍在，焦点回触发按钮）；
+                          点抽屉其他位置关闭；选中后重开，选中项带勾且列表滚动到它
+浅色 / 深色截图 → .mise-ui/select-light-final.png、select-dark-open.png、select-check.png
+```
 
 2026-12-09 概览页重做（工具格主视觉 + 统计条 + 告警翻译）：
 
@@ -317,6 +331,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-09（M7-21 发行版选择器）** — 反馈两轮：先是「文字描述跟下拉选择框还是老样式」，换成 styled `<select>` 后是「下拉框里面很丑」。第二个问题无法用 CSS 解决——原生 `select` 的展开列表由系统绘制。最终新增 `components/SelectMenu.tsx`：portal + `position: fixed` 的自绘 listbox，`↑↓` / `Enter` / `Esc` / 输入筛选齐全，选中项带勾，选项右侧标版本数。三个坑：① 弹层初始 `visibility: hidden` 时 `focus()` 无效，改为下一帧聚焦；② `scrollIntoView` 会连带滚动 `overflow: hidden` 的弹层本身，把搜索框顶出去，改为只调列表的 `scrollTop`；③ 抽屉的 Escape 监听在 `document` 捕获阶段，必须抢在 `window` 捕获阶段拦，否则按 Esc 会把整个抽屉关掉。文案侧删掉 `editionSummary()`（53 个发行版名铺成一堵墙）与它的两条测试，未选择时用虚线占位。`pnpm test:ui` 134 项、tsc、`check-design`、`check-docs` 全过；浅色/深色真机已核。
 - **2026-12-09（概览页重做）** — 按反馈「脱离概览该有的吸引力、内容空泛、统计一般、布局一般」重排整页。先盘点真实数据：`MiseInfo` 有版本/平台/安装方式/shell/配置路径，`ToolInstall` 有每工具每版本的激活与来源，doctor 两条告警——原页只用了其中一半，且四张等宽卡把「安装方式」当成大数字展示。改成三段：①工具格（图标 + 名称 + 生效版本 + 状态点，末格固定为「＋ 安装工具」）成为主视觉，统计条只描述这批工具（工具 / 版本 / 未生效 / 配置声明）；②需要处理把清单与告警合并，`warningSummary()` 把 doctor 英文原文翻成「结论 + 后果」（PATH 那条数出 39 个前置目录），整行可点进诊断；③mise 运行时独立成卡（版本、平台、安装方式、shell/shims/配置文件、配置文件名与数据目录）。中途否掉了自己的第一版：四张统计卡换成「一张环境大卡 + 右侧指标」后，指标块仍与版本号抢注意力，且工具格被挤到下方。工具格名称与版本分两行，`java` 的 `temurin-25.0.4+101.0.LTS` 不再把名称挤成「j…」。`pnpm test:ui` 136 项、tsc、`check-design`、`check-docs` 全过；浅色/深色/860px 真机已核。
 - **2026-12-09（已安装页分类）** — 按反馈「分类标准没意义，用户不关心」把筛选从 mise 内部状态（多版本 / 无配置引用 / 未安装）换成工具用途分类，复用安装页的 `ToolCategory`。先核了真实数据：本机 7 个工具里多版本 1、无配置引用 1、未安装 0——三个档位里两个等于空页。新分档 `全部 7 / 语言 4 / 工具链 2 / 其他 1`，0 项的分类不渲染（不做「数据 0」按钮）；`toolCategory()` 只查精选目录，`github:owner/repo` 这类来源名不猜用途，归「其他」。`ToolCategory` 与顺序/标签上移到已安装页之前，避免 `INSTALLED_FILTER_ORDER` 在模块初始化时引用未初始化的 const（tsc 报 TS2448）。`pnpm test:ui` 134 项、tsc、`check-design`、`check-docs` 全过；浅色/深色真机已核。
 - **2026-12-09（侧栏重做）** — 按反馈「左侧样式奇怪 / 上面那个英文单词干嘛用的 / 菜单没层次」重做侧栏，参考 Magpie、WorkBuddy、JetBrains 侧栏的共同点：每行「图标 + 文字」、图标列对齐、行高 32px、分组标签只分区、选中用浅底不用色块。落地：品牌「名称 + 版本」两行（删掉 `UNOFFICIAL` 徽章，免责改成页脚中文句）；导航分「工具」「环境」两组、「概览」不挂标签；已安装计数改右侧徽标；选中态浅底 + 1px 内描边 + 强调色图标；面包屑改为分组路径「工具 / 安装」。分组只在 `appTypes.ts` 的 `NAV_GROUPS` 定义，侧栏与面包屑同源。`pnpm test:ui` 134 项、tsc、`check-design` 全过；浅色/深色 + 176px 窄窗真机已核。

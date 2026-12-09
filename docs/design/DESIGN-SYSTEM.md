@@ -234,6 +234,12 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 `.drawer` 内的「可安装版本」区块：发行版下拉 → `.version-filters`（`.seg` 通道 + `.search` 过滤）→ `.version-list`。
 
+- **发行版选择**：`.field` 内是 `.field-row`（`.field-label` 左 + `.field-hint` 右，右侧写 `53 个可选`）+ `SelectMenu`（`components/SelectMenu.tsx`）。
+  - **不用原生 `select`**：它的展开列表由系统绘制，行高、灰底、滚动条都不受控，和整页不是一套。`SelectMenu` 是自绘 listbox：`.select-trigger`（32px、令牌底色、自绘 14px chevron、展开时显示焦点环）+ `.select-pop`（portal 到 `body`、`position: fixed`、`--popover`、`--shadow-md`、最高 280px）。
+  - 交互：`↑↓` 移动、`Enter` 选中、`Esc` 只关列表（在 `window` 捕获阶段拦截，早于抽屉在 `document` 捕获的关闭）、点外部或滚动画布关闭；选项超过 8 个才出现 `.select-search`，输入即筛选。定位与 `Hint` 同一套：不能用 `absolute`，会被抽屉的 `overflow-y` 裁掉。
+  - 选项行 `.select-option`：名称左、版本数右（`.select-option-hint`），选中项加勾并加粗；悬停与键盘移动共用 `.is-active`，不出现两套「当前项」。
+  - **不要用一段话罗列发行版**（「该工具有 53 个发行版：corretto、corretto-jre、… 等」）：53 个名字铺成文字是一堵墙，读完也记不住。数量写在标签行，全部发行版在下拉里，每项带版本数（`temurin · 130 个版本`），选中后才列版本。
+  - 未选择时用 `.version-empty`（虚线框 + 居中 12px muted）说明「选择发行版后列出可安装版本」，不用警告色——这是正常前置条件，不是错误。
 - **通道**：`全部 / 稳定版 / LTS`。LTS 只对规则明确的工具出现（node / java / dotnet）；没有 LTS 约定的工具不硬造这一档，只留「稳定版」。
 - **LTS 按主版本折叠**：每条 LTS 线只列最新补丁，按钮计数也是线数（不是版本数），否则会出现「按钮写 470、列表只有 12 条」。
 - 行内标记：LTS 用默认 `.pill`，预发布用 `.pill.amber`「预发布」；**不要**给 LTS 用绿色——绿色在这个抽屉里已经表示「默认」。

@@ -10,7 +10,6 @@ import {
 import {
   editionGroups,
   editionOptions,
-  editionSummary,
   compareInstalledVersions,
   filterRemoteVersions,
   findItem,
@@ -22,6 +21,7 @@ import {
   type VersionFilter
 } from "../../viewModel";
 import { useDialogFocus } from "../../focus";
+import { SelectMenu } from "../../components/SelectMenu";
 
 /** 一次渲染多少条可安装版本；「再加载」每次追加这么多（M7-05）。 */
 const REMOTE_ROW_LIMIT = 40;
@@ -226,42 +226,34 @@ export function ToolDetailDrawer({
 
             {remote.status === "ready" && (
               <>
-                <p className="muted note-line" data-edition-summary>
-                  {editionSummary(groups)}
-                </p>
-
                 {choiceNeeded && (
-                  <label className="field">
-                    <span className="field-label">发行版</span>
-                    <select
-                      className="input"
-                      data-edition-select
-                      value={edition === undefined ? "" : (edition ?? DEFAULT_EDITION_KEY)}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setEdition(value === "" ? undefined : value === DEFAULT_EDITION_KEY ? null : value);
+                  <div className="field" data-edition-select>
+                    <div className="field-row">
+                      <span className="field-label">发行版</span>
+                      <span className="field-hint">{groups.length} 个可选</span>
+                    </div>
+                    <SelectMenu
+                      ariaLabel="发行版"
+                      value={edition === undefined ? null : (edition ?? DEFAULT_EDITION_KEY)}
+                      placeholder="选择发行版"
+                      options={editionOptions(groups).map((group) => ({
+                        value: group.edition ?? DEFAULT_EDITION_KEY,
+                        label: group.label,
+                        hint: `${group.versions.length} 个版本`
+                      }))}
+                      onChange={(next) => {
+                        setEdition(next === DEFAULT_EDITION_KEY ? null : next);
                         setFilter("");
                         setChannel("all");
                         setLimit(REMOTE_ROW_LIMIT);
                       }}
-                    >
-                      <option value="">请选择发行版</option>
-                      {editionOptions(groups).map((group) => (
-                        <option key={group.label} value={group.edition ?? DEFAULT_EDITION_KEY}>
-                          {group.label}（{group.versions.length} 个版本）
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    />
+                  </div>
                 )}
 
                 {blocked ? (
-                  <p className="warning note-line">
-                    同名工具下有多个发行版；先选择发行版，才能确定安装目标。
-                  </p>
-                ) : null}
-
-                {!blocked && (
+                  <p className="version-empty">选择发行版后列出可安装版本。</p>
+                ) : (
                   <>
                     <div className="version-filters">
                       <div className="seg" role="group" aria-label="按版本通道筛选">

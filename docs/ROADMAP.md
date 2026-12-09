@@ -1,7 +1,7 @@
 # 路线图
 
 Last updated: 2026-12-09
-Status: M0/M1/M2/M3/M4 完成；M5 进行中（3/5 Done：M5-01/02/04；M5-03 In progress——自签名、时间戳与下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 完成（5/5）；M7 交互改版 19/20 代码落地（M7-01~M7-09、M7-11~M7-20 In progress，待真机反馈；M7-10 未开始）
+Status: M0/M1/M2/M3/M4 完成；M5 进行中（3/5 Done：M5-01/02/04；M5-03 In progress——自签名、时间戳与下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 完成（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，待真机反馈；M7-10 未开始）
 
 ## 原则
 
@@ -159,6 +159,7 @@ Status: M0/M1/M2/M3/M4 完成；M5 进行中（3/5 Done：M5-01/02/04；M5-03 In
 | M7-18 | 安装页分类入口（精选目录 + 全量搜索） | In progress（2026-12-09 代码落地：`TOOL_CATALOG` 80 个、`.catalog-card`、`catalogGroups`/`catalogCounts`；真机已核浅色/深色） | 首屏五类可辨；点分类进入该类清单并可返回；搜索跨全量（含不在精选目录的工具）；「浏览全部」可分页 |
 | M7-19 | 版本通道筛选（全部 / 稳定版 / LTS） | In progress（2026-12-09 代码落地：`versionChannel`/`filterRemoteVersions`、`.version-filters`；node 12 条、java 5 条、python 无 LTS 档已核） | LTS 按工具约定推断并折叠到每条线最新补丁；无约定工具不出现 LTS；预发布可排除且有标记 |
 | M7-20 | 概览页重做：工具格主视觉 + 统计条 + 告警翻译 | In progress（2026-12-09 代码落地：`.stat-strip`、`.tool-tile`、`.todo-*`、`.env-*`、`warningSummary`/`toolBriefs`/`fileName`；浅色/深色/860px 真机已核） | 一屏内先看到「装了什么」（图标 + 生效版本），再看到「要处理什么」；告警不出现英文原文；四张等宽统计卡与「下一步」横幅已删除 |
+| M7-21 | 发行版选择器：自绘 listbox + 文案收敛 | In progress（2026-12-09 代码落地：`components/SelectMenu.tsx`、`.select-*`、`.version-empty`；浅色/深色与键盘真机已核） | 展开列表与整页同一套视觉；键盘可选可搜；Esc 只关列表不关抽屉；不再用一段话罗列几十个发行版 |
 
 **M7 退出条件**：在**不重新打开首启引导**的前提下，用户能在工具页装好一个本机没有的工具（含选发行版与版本），并且安装清单抽屉里只有一个主操作。
 

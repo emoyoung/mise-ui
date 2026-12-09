@@ -54,7 +54,6 @@ import {
   clearBasket,
   editionGroups,
   editionOptions,
-  editionSummary,
   evidenceSummary,
   historyActionText,
   historyClearLabel,
@@ -725,23 +724,6 @@ test("versionChannelCounts 与 filterRemoteVersions 让筛选和计数一致", (
   assert.equal(filterRemoteVersions(versions, "python", "stable").length, 2);
 });
 
-test("editionSummary states how many editions exist instead of hiding it", () => {
-  assert.equal(editionSummary([]), "尚未加载可安装版本");
-  assert.equal(
-    editionSummary(editionGroups([{ version: "24.21.0", edition: null, createdAt: null }])),
-    "该工具只有 1 个发行版：默认发行版"
-  );
-  assert.equal(
-    editionSummary(
-      editionGroups([
-        { version: "3.12.0", edition: "cpython", createdAt: null },
-        { version: "3.10.14", edition: "pypy3.10", createdAt: null }
-      ])
-    ),
-    "该工具有 2 个发行版：cpython、pypy3.10；选一个后才会列出对应版本。"
-  );
-});
-
 test("editionOptions ranks editions by version count and keeps the default last", () => {
   const groups = editionGroups([
     { version: "3.12.0", edition: "cpython", createdAt: null },
@@ -755,21 +737,6 @@ test("editionOptions ranks editions by version count and keeps the default last"
     editionOptions(groups).map((group) => group.edition),
     ["cpython", "graalpy", null]
   );
-});
-
-test("editionSummary truncates long edition lists and reports the total", () => {
-  // java 实测有 53 个发行版：全部铺开会变成一堵墙，只列前 6 个并给出总数。
-  const versions = Array.from({ length: 8 }, (_, index) => ({
-    version: `ed${index}-21.0.${index}`,
-    edition: `ed${index}`,
-    createdAt: null
-  }));
-  const summary = editionSummary(editionGroups(versions));
-
-  assert.match(summary, /该工具有 8 个发行版：/);
-  assert.match(summary, /ed0、ed1、ed2、ed3、ed4、ed5/);
-  assert.match(summary, /等（共 8 个）/);
-  assert.doesNotMatch(summary, /ed7/);
 });
 
 // ---------------------------------------------------------------------------
