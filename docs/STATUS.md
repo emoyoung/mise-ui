@@ -89,12 +89,11 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-M5 只剩发布一条线。按依赖顺序排列——前一步不做，后一步的证据不成立：
+M5 只剩发布一条线。签名路线已于 2026-12-09 定案（ADR-0033）：**自签名发布，不申请 SignPath，也不购买证书**；SmartScreen 拦截作为已知问题接受，信任依据改为 SHA256 + 证书指纹。以下按依赖顺序——前一步不做，后一步的证据不成立：
 
-1. **决定是否等 SignPath**（ADR-0026）：等，则发布说明「已知问题 1（自签名）」可移除；不等，则 v0.1.0 以自签名发布并把 SmartScreen 拦截写进已知问题。这是当前唯一需要人拍板的事项。
-2. **干净 Windows（只装 mise）做 smoke test**：首启 → 只挑 node → 加入清单 → 统一安装 → `node -v`。这是 M2 的退出条件，也是 M5-05 的发布前置；同时确认 `version: null`（最新版）被判为 `new` 而非 `verify`，以及下载是否需要代理。
-3. **发布 draft → prerelease，用真实端点验证 M5-03**：拿到真实 `latest.json` 后再验「验签 → 安装 → 回滚」。这是 M5-03 唯一还没有证据的环节（本地只验到「下载并通过验签」）。
-4. **更新 README 状态表与截图，把 draft 转为正式发布**（M5-05）。
+1. **干净 Windows（只装 mise）做 smoke test**：首启 → 只挑 node → 加入清单 → 统一安装 → `node -v`。这是 M2 的退出条件，也是 M5-05 的发布前置；同时确认 `version: null`（最新版）被判为 `new` 而非 `verify`，以及下载是否需要代理。
+2. **发布 draft → prerelease，用真实端点验证 M5-03**：拿到真实 `latest.json` 后再验「验签 → 安装 → 回滚」。这是 M5-03 唯一还没有证据的环节（本地只验到「下载并通过验签」）。
+3. **更新 README 状态表与截图，把 draft 转为正式发布**（M5-05）。
 
 ## Verification
 
@@ -563,6 +562,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 - **新增依赖的构建成本（2026-12-08）**：`rusqlite` 的 `bundled` 会在本机编译 SQLite C 代码，空 target 冷跑 `cargo check -p mise-core` 约 3 分钟；CI 冷缓存同样多一次。要求本机有 C 编译器（Windows = MSVC），已写进 README/CONTRIBUTING。
 - **CSP 只在 Windows WebView2 实测（2026-12-08）**：macOS/Linux 的 `ipc://localhost` 是按 Tauri 源码 scheme 写的，未在真机验证；dev 模式不注入 CSP，只能在打包产物上验证。
 - **真机 CDP 验收的固定坑（2026-12-08 已在本次闭环）**：`additionalBrowserArgs` 只写 `--remote-debugging-port` 时，WebView2 起不来 renderer——窗口在、dev server 200，但 `/json/list` 只有 `url: ""` 的 page 目标，`Runtime.evaluate` 超时，`check-desktop` 报「没有可用的页面目标」。必须加 `--no-sandbox --disable-gpu`。这条此前被误判为「覆盖 identifier/devUrl 导致」，实际两者都能覆盖。配方与端口分配见 `docs/notes/PARALLEL-WORK.md`。
+- **`check-docs` 不检查合并冲突标记（2026-12-09）**：`docs/DECISIONS.md` 自 #16 起带着两处未解决的 `<<<<<<<` / `=======` / `>>>>>>>`，ADR-0028 的 Evidence 段被吞、ADR-0029 被挪到文件末尾，而 `check-docs` 一直报 ok。原因是它只校验标题与相对链接，不做内容完整性检查。已手工修复（见 Session log）；若要防回归，应在 `tools/check-docs.mjs` 里加一条「全文不得出现冲突标记」的断言。
 - `ToolVersion` 曾同时承担反序列化与序列化职责，已按 ADR-0010 拆分；新增 mise 命令时必须沿用 raw/model 分层。
 - 清单项的版本/发行版只能在工具详情里挑选后加入；清单抽屉内不能改已有项的版本/发行版（需移除重加）。
 - 工具详情的可安装版本只显示每个发行版最新 40 条，且只能按发行版切换、不能二次搜索；大工具（java 4142 条）需要 M2-03 之后补搜索或分页。
@@ -620,6 +620,8 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 
 ## Session log
 
+- **2026-12-09（签名路线定案）** — 产品负责人确认：**自签名发布，不申请 SignPath，也不购买证书**（新增 ADR-0033，取代 ADR-0026 第 2 条的 SignPath 部分）。SmartScreen 拦截作为已接受的代价保留，信任依据改为「SHA256 + 证书指纹 + 可复现构建」。发布说明据此补齐可校验信息：安装包 SHA256 `43d1d36b…bfcca`、证书指纹 `C8377B34…8E13D`、`Get-FileHash` 校验命令，并把已知问题 1 写清「签名保证的是更新可验签，不是用户不被警告」。顺带修正安装包体积：原文写 2.89 MiB，草稿产物实际为 4,148,296 字节（约 3.96 MiB）。
+- **2026-12-09（修复 DECISIONS 冲突残留）** — `docs/DECISIONS.md` 从 #16 起就带着两处未解决的冲突标记：ADR-0028 的 Evidence 段被吞掉，ADR-0029 整段被挪到文件末尾、且与 ADR-0028 共用一个 `**Date:**` 头。按归档分支 `archive/shell-hardening` 与 `archive/m4-lifecycle2` 的原文重建，ADR 顺序恢复为 0027 → 0028 → 0029 → 0030 → 0031 → 0032 → 0033，六段齐全。`check-docs` 不检查冲突标记，这是它漏掉此类问题的原因，已记入 Known gaps。
 - **2026-12-09（工作区收尾 + 状态刷新）** — 并行开发留下的工作树与分支已清理：8 个工作树、11 个本地分支、10 个远程分支全部删除，`mise-ui` 从 38 GB 降到 4.1 GB（回收 33.9 GB，几乎全是各自的 `target/`）。**删除前先证明不丢代码**：`integration/m3-m4-m5` 的树与 `main @ a43d7b0` 逐字节一致（`git diff` 为空），各特性分支的产物（`presets.rs` / `lifecycle.rs` / `project.rs` / `history.rs` / `shell_integration.rs` / `pages/` / `focus.ts` / `ErrorBoundary.tsx`）在 main 中逐项核到；并为 11 个分支头打了本地 `archive/*` 标签，squash 前的原始提交仍可追溯。清理时 1344 个 pnpm junction 已核验目标全在各自工作树内部（无共享存储），按「只删链接、不穿透目标」处理，未使用递归删除。顺带修掉草稿发布 `v0.1.0` 指向已删除的 `integration/m3-m4-m5`（改指 `main`，标签名被 GitHub 重置后已改回，产物 `setup.exe` + `.sig` 完好）。文档同步：Next actions 从已完成的 M3/M4 条目换成发布线 4 项；修正 6 处与代码不符的陈述（`bundle.active=false`、项目页「仍为原型」、CSP 为 null、抽屉无焦点陷阱、窄窗口未适配、发行版 UI「仍待接入」）；`## Task snapshot` 那张已漂移到 19 行不符的重复表改为指向 ROADMAP（AGENTS.md 明确禁止把计划抄进 STATUS）。`node tools/check-docs.mjs` ok。
 - **2026-12-08（与 main 对账）** — `main` 上的 #10（M2-06 首启）与 #11（文档）与本分支是**同一功能的另一份实现**：本分支已包含 `mark_onboarding_done` / `load_ui_state` / `OnboardingOverlay` / `onboardingDone` 全部要点，且在其上加了 LifecycleGuide、组合带入与焦点陷阱。合并 `origin/main` 时 11 处冲突按「本分支是超集」处理：代码文件取本分支；文档取本分支后补本条记录。合并后 tsc / 158 单测 / 106 前端用例全绿。
 - **2026-12-08（第二波收口）** — 六条分支合并完成：M3-03/04/05、M4-02/03/04/05、M5-02（双平台 CI）、M5-03（自签名链路）、M5-04（NSIS 安装包 + 英文文档）。最终集成态 158 单测 + 105 前端用例 + 真机 11 图全绿。**仍未做**：M5-04 的已知问题与发布说明、M5-03 的时间戳与更新验签/回滚（需先有一次真实发布）、M5-05 发布本身；M4-02/03 的执行路径只验证了拒绝与降级分支，没有真跑安装或更新（按约束）。
@@ -685,7 +687,7 @@ desktop shell (windows) ✓ 2m18s （前端构建 + cargo check）
 ```text
 Last verified: 2026-12-08 — 集成态（main @ a43d7b0）cargo test 158 单测 + 10 夹具；pnpm test:ui 105 pass；build、check-design、check-docs ok；check-desktop --port 9337 ok（11 图）
 Next: 决定是否等 SignPath → 干净 Windows smoke test → draft 转 prerelease 验真实端点 → 更新 README 后正式发布（M5-05）
-Blocked by: 人的决策（SignPath 等不等）；一台只装 mise 的 Windows（smoke test）；受信任签名证书
+Blocked by: 一台只装 mise 的 Windows（smoke test）；无其它外部审批依赖（签名已定：自签名发布，见 ADR-0033）
 Read first: docs/STATUS.md（本节 + Verification + Known gaps）, docs/RELEASE-NOTES-0.1.0.md（发布清单）, docs/DECISIONS.md（ADR-0026 签名 / ADR-0028 CSP / ADR-0029 生命周期）, docs/RELEASING.md
 ```
 
