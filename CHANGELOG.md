@@ -6,6 +6,10 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Added
 
+- 一键安装 mise：从 GitHub 官方发布下载 zip，校验 SHA-256 后解压到 `%LOCALAPPDATA%\mise\bin` 并加入用户 PATH。装完是独立安装，之后可用 `mise self-update` 升级；已有 mise 时不会覆盖。**推荐方式不再是 WinGet**——WinGet 装的 mise 只能 `winget upgrade`，无法自更新（ADR-0034）。
+- 「?」提示（M6-01）：解释性文案收进悬停/聚焦气泡，页面正文只留「做什么」（ADR-0035）。
+- 首启重构（M6-02）：未装 mise 时只给三个选择——一键安装 / 复制命令自己装 / 稍后再说；已装时只显示一行状态与「挑选工具」。删除了「本应用不代理 mise」这类关系说明、原始检测报错与整块生命周期面板。
+
 - 组合详情逐项挑选（M3-03）：从推荐组合打开详情，默认全选但可以取消任意项；取消到只剩一项也能加入，全取消时按钮禁用并说明原因；已在清单里的项默认不选并标注。
 - 组合批量加入与来源可读（M3-04）：一次加入多项只写一次草稿；清单里的来源显示为「工具页 / 首启引导 / 推荐组合 · java-backend」，不再出现 `preset:` 这类内部值。
 - shell 集成诊断（M4-04）：诊断页说清 shell 是「activate 已生效」「只靠 shims 在 PATH」还是「两者都没有」，并列出发结论所依据的字段；只解释、不修改任何 profile，修复说明只给命令文本不可点击。

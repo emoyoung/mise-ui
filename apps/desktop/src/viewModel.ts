@@ -1315,3 +1315,39 @@ export function appUpdateTone(phase: AppUpdatePhase): "" | "amber" | "red" {
   if (phase === "available" || phase === "downloaded") return "amber";
   return "";
 }
+
+/* ---------------------------------------------------------------------------
+ * 首次使用（M6-02 / ADR-0035）：页面只留「做什么」，解释进 `?` 提示。
+ * ------------------------------------------------------------------------- */
+
+/** 字节数的短写法，用于「下载 92 MB」这类唯一需要用户理解的量。 */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "未知大小";
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return `${Math.round(mb)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** 一键安装的 `?` 说明：为什么是 GitHub、为什么校验、会不会覆盖。 */
+export const MISE_INSTALL_HINT =
+  "从 GitHub 官方发布下载 zip，校验 SHA-256 后解压到 %LOCALAPPDATA%\\mise\\bin，并把该目录加入你的用户 PATH。装完是独立安装，之后可以用 mise self-update 升级。已有 mise 时不会覆盖。";
+
+/** 「自己装」的 `?` 说明：与一键安装同源，只是手动执行。 */
+export const MISE_MANUAL_HINT =
+  "这段命令只做三件事：查官方最新版本、下载对应的 windows-x64 zip、解压到 %LOCALAPPDATA%。它不会执行任何远程脚本；解压后仍需把 %LOCALAPPDATA%\\mise\\bin 加入 PATH。";
+
+/** 手动安装命令（PowerShell）。与一键安装取同一个官方产物。 */
+export const MISE_MANUAL_COMMAND = [
+  "$r = irm https://api.github.com/repos/jdx/mise/releases/latest",
+  '$a = $r.assets | ? { $_.name -like "*windows-x64.zip" } | select -First 1',
+  'irm $a.browser_download_url -OutFile "$env:TEMP\\mise.zip"',
+  'Expand-Archive "$env:TEMP\\mise.zip" "$env:LOCALAPPDATA" -Force'
+].join("\n");
+
+/** 首启「未装 mise」的一句话：不再解释应用与 mise 的关系。 */
+export const ONBOARDING_MISSING_LEAD = "本机还没有 mise。选一种方式装好它，再回来挑工具。";
+
+/** 首启「已装 mise」的一句话：状态 + 下一步。 */
+export function onboardingReadyLead(version: string): string {
+  return `mise ${version} 已就绪。下一步挑工具，加入清单不会直接安装。`;
+}

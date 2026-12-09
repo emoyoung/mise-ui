@@ -620,6 +620,27 @@ const handlers: Record<string, MockHandler> = {
   list_presets: () => delay(PRESET_SAMPLE, 140),
   detect_install_method: () => delay(installMethodReport, 120),
   detect_shell_integration: () => delay(shellIntegrationReport, 120),
+  // 一键安装（M6-03）：预览里只给一个计划，不真的下载；执行返回成功占位。
+  plan_mise_download: () =>
+    delay(
+      {
+        version: "2026.12.5",
+        asset: {
+          name: "mise-v2026.12.5-windows-x64.zip",
+          url: "https://example.invalid/mise.zip",
+          sha256: "0".repeat(64),
+          bytes: 96267123
+        },
+        installRoot: "C:////Users////you////AppData////Local",
+        binDir: "C:////Users////you////AppData////Local////mise////bin",
+        exePath: "C:////Users////you////AppData////Local////mise////bin////mise.exe",
+        alreadyInstalled: false,
+        pathContainsBin: false,
+        currentPath: ""
+      },
+      300
+    ),
+  install_mise_from_github: () => delay(undefined, 200),
   load_basket: () => delay({ path: BASKET_PATH, basket }),
   save_basket: (args) => {
     basket = normalize(args.basket as Basket);

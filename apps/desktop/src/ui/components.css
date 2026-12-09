@@ -1207,3 +1207,63 @@ td.path,
 .onboarding-reopen {
   margin-top: var(--space-2);
 }
+
+/*
+ * 提示（M6-01）：把「解释」从页面正文收进按需可见的气泡。
+ *
+ * 只在悬停与键盘聚焦时出现（`:focus-within`），不用 JS 管理开关；
+ * 内容用 `aria-describedby` 关联，读屏在聚焦时能读到同一段文字。
+ */
+.hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.hint-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: help;
+}
+
+.hint-btn:hover,
+.hint-btn:focus-visible {
+  border-color: var(--border-strong);
+  color: var(--foreground);
+}
+
+.hint-pop {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + var(--space-2));
+  left: 50%;
+  width: max-content;
+  max-width: 320px;
+  transform: translateX(-50%);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+  text-align: left;
+  display: none;
+}
+
+.hint:hover .hint-pop,
+.hint:focus-within .hint-pop {
+  display: block;
+}

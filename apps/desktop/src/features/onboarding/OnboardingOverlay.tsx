@@ -3,13 +3,17 @@ import type { Basket, BasketItem, Preset } from "../../api";
 import type { LoadState, OnboardingStep } from "../../appTypes";
 import {
   METHOD_LABEL,
+  MISE_MANUAL_COMMAND,
+  MISE_MANUAL_HINT,
+  ONBOARDING_MISSING_LEAD,
   findItem,
   onboardingBasketNote,
   onboardingPresetNote,
-  platformFamily
+  onboardingReadyLead
 } from "../../viewModel";
-import { LifecycleGuide } from "../lifecycle/LifecycleGuide";
+import { Hint } from "../../components/Hint";
 import { useDialogFocus } from "../../focus";
+import { MiseOneClick } from "../lifecycle/MiseOneClick";
 import { OnboardingPick } from "./OnboardingPick";
 
 const ONBOARDING_STEPS: { key: OnboardingStep; label: string }[] = [
@@ -19,14 +23,14 @@ const ONBOARDING_STEPS: { key: OnboardingStep; label: string }[] = [
 ];
 
 /**
- * 首次启动引导（M2-06）：检测 → 挑选 → 完成。
+ * 首次启动引导（M2-06，M6-02 重构）。
  *
- * 四条产品约束写在这里，改动前先读：
- * 1. **未装 mise 也能走完引导**：检测步骤给出当前平台的命令（只展示与复制，不执行）；
- * 2. **已装 mise 不重复安装**：检测到就直接进入挑选，绝不跑 `winget`/`brew`；
- * 3. **不强制预设**：挑选列表来自 `mise registry`，可以跳过，也可以只挑一个工具；
- * 4. **组合是次要并行入口**（M3-05 / ADR-0031）：挑选步可一键带入内置组合，只写清单、
- *    不安装、不跳确认；不用组合也能走完首启。
+ * 产品约束（改动前先读）：
+ * 1. **未装 mise 也能走完**：只给三个选择——一键安装 / 复制命令自己装 / 稍后，
+ *    不再解释「这个应用与 mise 的关系」，那类说明收进 `?` 提示（ADR-0035）。
+ * 2. **已装 mise 不重复安装**：只显示一行状态 + 主按钮，检测细节进提示。
+ * 3. **不强制预设**：挑选列表来自 `mise registry`，可以跳过，也可以只挑一个工具。
+ * 4. **组合是次要并行入口**（M3-05 / ADR-0031）：只写清单、不安装、不跳确认。
  */
 export function OnboardingOverlay({
   step,
@@ -55,7 +59,6 @@ export function OnboardingOverlay({
   onOpenBasket: () => void;
   onClose: () => void;
 }) {
-  const family = useMemo(() => platformFamily(navigator.userAgent), []);
   // 焦点陷阱 + 背景 inert；换步骤时把焦点放回面板顶部，读屏会重播新标题。
   const panelRef = useRef<HTMLDivElement | null>(null);
   useDialogFocus(panelRef, { onEscape: onClose, resetKey: step });
@@ -63,7 +66,19 @@ export function OnboardingOverlay({
   const [broughtIn, setBroughtIn] = useState<{ name: string; added: number; skipped: number } | null>(
     null
   );
+  /** 「复制命令」展开后才显示命令块；默认收起，避免首屏出现一大段代码。 */
+  const [showCommand, setShowCommand] = useState(false);
+  const [copied, setCopied] = useState(false);
 
+  const copyCommand = useCallback(() => {
+    navigator.clipboard
+      ?.writeText(MISE_MANUAL_COMMAND)
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => setCopied(false));
+  }, []);
 
   /**
    * 从组合一次性带入清单（M3-05）：复用 M3-04 的批量路径，只归并一次、写盘一次。
@@ -93,6 +108,12 @@ export function OnboardingOverlay({
     },
     [basket, onAddMany, onStep]
   );
+
+  const stepTitle = useMemo(() => {
+    if (state.status === "missing") return "先装 mise";
+    if (state.status === "ready") return "mise 已就绪";
+    return "正在检查 mise";
+  }, [state.status]);
 
   return (
     <div className="overlay onboarding" data-onboarding={step}>
@@ -130,64 +151,85 @@ export function OnboardingOverlay({
         <div className="onb-body">
           {step === "detect" && (
             <>
-              <h2 id="onbTitle">先确认 mise 的状态</h2>
-              <p className="onb-lead" id="onbLead">
-                这个应用不代理 mise：检测、安装工具都调用你本机的 mise CLI。所以第一步只看它有没有、是什么版本。
-              </p>
+              <h2 id="onbTitle">{stepTitle}</h2>
+
               {recovered && (
                 <p className="warning note-line">
-                  首启记录读不出来（文件可能已损坏），已按首次启动处理；原文件未被修改。
+                  首启记录读不出来，已按首次启动处理；原文件未被修改。
                 </p>
               )}
 
-              {state.status === "loading" && <p className="muted">正在检测 mise…</p>}
+              {state.status === "loading" && <p className="muted">正在检测…</p>}
+
               {state.status === "browser" && (
-                <p className="muted">首启引导需要桌面壳才能检测本机 mise；浏览器预览里不提供假数据。</p>
+                <p className="muted">首启引导需要桌面壳才能检测本机 mise。</p>
               )}
+
               {state.status === "error" && (
                 <>
                   <p className="error-text">{state.message}</p>
                   <div className="onb-actions">
-                    <button className="btn" onClick={onRetryDetect}>重试检测</button>
+                    <button className="btn" onClick={onRetryDetect}>
+                      重试
+                    </button>
                   </div>
                 </>
               )}
 
               {state.status === "missing" && (
                 <>
-                  <p>
-                    本机没有找到 mise。可以先看安装计划（命令、PATH、权限、失败原因），确认后由本应用执行；
-                    也可以按官方文档手动安装，装好回来点「重新检测」即可，不必重启应用。
+                  <p className="onb-lead" id="onbLead">
+                    {ONBOARDING_MISSING_LEAD}
                   </p>
-                  <p className="muted note-line">
-                    内置组合不依赖 mise：可以先看、先加入清单，真正安装仍需要本机有 mise。
-                  </p>
-                  <p className="muted note-line">
-                    检测结果：<span className="mono">{state.message}</span>
-                  </p>
-                  <LifecycleGuide action="install" platform={family} onRedetect={onRetryDetect} />
+
+                  <MiseOneClick onInstalled={onRetryDetect} />
+
                   <div className="onb-actions">
+                    <button
+                      className="btn"
+                      data-onb-manual
+                      onClick={() => setShowCommand((prev) => !prev)}
+                    >
+                      复制命令自己装
+                      <Hint label="这条命令做什么">{MISE_MANUAL_HINT}</Hint>
+                    </button>
                     <button className="btn ghost" data-onb-later onClick={onClose}>
-                      稍后处理
+                      稍后再说
                     </button>
                   </div>
+
+                  {showCommand && (
+                    <>
+                      <pre className="command" data-onb-command>
+                        {MISE_MANUAL_COMMAND}
+                      </pre>
+                      <div className="onb-actions">
+                        <button className="btn" data-onb-copy onClick={copyCommand}>
+                          {copied ? "已复制" : "复制"}
+                        </button>
+                        <button className="btn ghost" onClick={onRetryDetect}>
+                          装好了，重新检测
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </>
               )}
 
               {state.status === "ready" && (
                 <>
-                  <dl className="kv">
-                    <div><dt>版本</dt><dd className="mono">{state.info.version}</dd></div>
-                    <div><dt>安装方式</dt><dd>{METHOD_LABEL[state.info.installMethod]}</dd></div>
-                    <div><dt>可执行文件</dt><dd className="mono path" title={state.info.binaryPath}>{state.info.binaryPath}</dd></div>
-                  </dl>
-                  <p>已经装好 mise，不需要重复安装。下一步挑工具：选择只写进本机清单，安装前还会再确认一次计划。</p>
+                  <p className="onb-lead" id="onbLead">
+                    {onboardingReadyLead(state.info.version)}
+                    <Hint label="检测详情">
+                      {`安装方式：${METHOD_LABEL[state.info.installMethod]}；可执行文件：${state.info.binaryPath}`}
+                    </Hint>
+                  </p>
                   <div className="onb-actions">
                     <button className="btn primary" data-onb-next onClick={() => onStep("pick")}>
                       挑选工具
                     </button>
                     <button className="btn ghost" data-onb-skip onClick={onClose}>
-                      跳过，直接进工作台
+                      跳过
                     </button>
                   </div>
                 </>
@@ -209,26 +251,14 @@ export function OnboardingOverlay({
           {step === "done" && (
             <>
               <h2 id="onbTitle">引导完成</h2>
-              <p className="onb-lead" id="onbLead">{onboardingBasketNote(basket.items.length)}</p>
+              <p className="onb-lead" id="onbLead">
+                {onboardingBasketNote(basket.items.length)}
+              </p>
               {broughtIn && (
                 <p className="muted note-line" data-onb-preset-added={broughtIn.added}>
                   {onboardingPresetNote(broughtIn.name, broughtIn.added, broughtIn.skipped)}
                 </p>
               )}
-              <ul className="notes">
-                <li>
-                  <span className="mono strong">预检</span>
-                  <span className="muted">清单里每项都会标出复用 / 新装 / 升级 / 需确认，并说明原因。</span>
-                </li>
-                <li>
-                  <span className="mono strong">执行</span>
-                  <span className="muted">统一安装串行执行，日志来自真实 mise 输出，随时可以取消。</span>
-                </li>
-                <li>
-                  <span className="mono strong">范围</span>
-                  <span className="muted">默认「安装并设为全局默认」会写全局配置；只想下载就切到「仅安装」。</span>
-                </li>
-              </ul>
               <div className="onb-actions">
                 {basket.items.length > 0 && (
                   <button className="btn primary" data-onb-open-basket onClick={onOpenBasket}>
@@ -249,4 +279,3 @@ export function OnboardingOverlay({
     </div>
   );
 }
-
