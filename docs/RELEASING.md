@@ -1,7 +1,7 @@
 # 发布与更新流程
 
-Last updated: 2026-12-07
-Status: 流程已定义，尚未配置
+Last updated: 2026-12-09
+Status: 打包、自签名（含时间戳）与本机端到端更新验签已跑通；发布工作流未创建，v0.1.0 尚未正式发布
 
 ## 发布说明
 
@@ -51,15 +51,15 @@ v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-
 
 ### Smoke test（Windows 必做）
 
-1. 干净系统（未装 mise）启动 → 检测失败 → WinGet 安装引导。
-2. 已装 mise（WinGet/Scoop 各一台）启动 → 识别版本/安装方式。
-3. 只安装一个工具（例如 Node）→ `node -v` 成功。
-
 完整步骤、必须记录的判断点与偏差归因见 [notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)。
+
+1. 干净系统（未装 mise）启动 → 检测失败 → 三选一（一键安装 / 复制命令 / 稍后）；一键安装后 `mise --version` 可用。
+2. 已装 mise（独立安装 / WinGet / Scoop）启动 → 识别版本与安装方式。
+3. 只安装一个工具（例如 Node）→ `node -v` 成功。
 4. 安装清单批量 → 日志、取消、失败重试。
 5. 推荐组合只选一项 → 加入清单 → 安装。
 6. mise 更新 → 调用正确渠道 → 复检版本。
-7. 主题切换、窗口缩放、托盘菜单、退出重启。
+7. 主题切换、窗口缩放、退出重启（托盘未实现，不测）。
 8. 卸载后重装 → 不残留破坏性状态。
 
 ## 发布步骤
@@ -68,7 +68,7 @@ v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-
 2. 更新版本号与 CHANGELOG；跑完整检查；提交 `chore: release x.y.z`。
 3. 合并回 `main`（squash 或 merge commit，按仓库规则）。
 4. 打 annotated tag `vX.Y.Z` 并推送。
-5. GitHub Actions 构建；检查产物、签名、`latest.json`。
+5. 本机构建并签名（发布工作流尚未创建，见「当前缺口」）；检查产物、签名、`latest.json`。
 6. 创建 GitHub Release（草稿）：写用户可读说明、已知问题、校验值、升级说明。
 7. 下载发布产物，在干净 VM 上再验一次；确认无误后发布。
 8. 若启用自动更新，确认 `latest.json` 指向新版本且签名匹配。
@@ -115,21 +115,21 @@ pnpm tauri build                             # 产出 NSIS 安装包
                   SignerSubject: CN=mise-ui self-signed, O=mise-ui, C=CN
                   SignerThumbprint: <脚本生成，不入库>
                   TimeStamperCertificate: DigiCert TSA（已配 timestampUrl）
-产物            → target/release/bundle/nsis/mise-ui_0.0.0_x64-setup.exe（2.14 MiB）
+产物            → target/release/bundle/nsis/mise-ui_0.1.0_x64-setup.exe（4,148,296 B）
 ```
 
 **版本号与文件名**：安装包名取自 `tauri.conf.json` 的 `version`，发布前必须与 release tag 一致（曾因残留 `0.0.0` 产出过 `mise-ui_0.0.0_x64-setup.exe`）。
 
 ### 四步复现（M5-03 验收）
 
-| 步骤 | 命令 / 判据 |
-| --- | --- |
-| 1 签名 | `tauri build` 产物带 `SignerCertificate` |
-| 2 发布 | 上传安装包与 `latest.json` 到 Release（先 draft，验收后发布） |
-| 3 更新验签 | 旧版本应用检查更新 → 下载 → 验签通过 → 安装；验签失败必须**拒绝安装**并给出原因 |
-| 4 回滚 | 重新发布上一版本并让客户端再次检查更新，确认能回到旧版本 |
+| 步骤 | 命令 / 判据 | 现状（2026-12-09） |
+| --- | --- | --- |
+| 1 签名 | `tauri build` 产物带 `SignerCertificate` | 已验（自签名 + 时间戳） |
+| 2 发布 | 上传安装包与 `latest.json` 到 Release（先 draft，验收后发布） | v0.1.0 draft 已挂安装包与 `.sig`，指向 `main` |
+| 3 更新验签 | 旧版本应用检查更新 → 下载 → 验签通过 → 安装；验签失败必须**拒绝安装**并给出原因 | 检查、下载、验签已验（含版本不匹配被拒）；**安装未验** |
+| 4 回滚 | 重新发布上一版本并让客户端再次检查更新，确认能回到旧版本 | **未验**，需要一次 prerelease |
 
-未完成前不要在任何文案里写"已消除 SmartScreen 警告"。
+未完成前不要在任何文案里写「已消除 SmartScreen 警告」。
 
 ## 自动更新（Tauri 2）
 
@@ -224,8 +224,9 @@ pnpm tauri build                             # 产出 NSIS 安装包
 
 ## 当前缺口
 
-- GitHub Actions 发布工作流未创建；
-- 代码签名证书未购买/配置；
-- Tauri updater 公私钥未生成；
-- 安装包格式（MSI/NSIS）未最终决定；
-- 尚无干净 Windows VM 测试环境。
+- GitHub Actions 发布工作流未创建（`.github/workflows` 只有 `ci.yml`），构建与签名目前在本机跑；
+- 更新链路只验到「下载 + 验签」，`install()` 实际替换与回滚需要一次 prerelease 才能验；
+- 尚无干净 Windows VM 测试环境（可用新本地账户替代，见 smoke test 笔记）；
+- 托盘未实现，smoke test 不覆盖托盘菜单。
+
+已关闭：代码签名证书（不申请，ADR-0033）；更新公私钥（已生成，公钥入库于 `tauri.conf.json`）；安装包格式（NSIS 按用户安装）。

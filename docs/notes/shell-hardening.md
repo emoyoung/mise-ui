@@ -1,5 +1,7 @@
 # 桌面壳硬化（CSP / 焦点与 aria / 窄窗口）
 
+> 历史笔记（2026-12-08）：对应分支已合并，仅作决策留痕。当前行为以 [STATUS](../STATUS.md) 与 [ARCHITECTURE](../ARCHITECTURE.md) 为准。
+
 分支：`feat/shell-hardening`（基线 `integration/m3-m4-m5`）
 日期：2026-12-08
 对应：`docs/STATUS.md` 的「跨切面缺口」，决策记录 ADR-0028。

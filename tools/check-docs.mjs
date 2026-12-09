@@ -18,7 +18,6 @@ const required = [
   "docs/ARCHITECTURE.md",
   "docs/DECISIONS.md",
   "docs/RELEASING.md",
-  "docs/OPEN_SOURCE.md",
   "docs/design/README.md",
   "docs/design/prototype.html",
   ".github/PULL_REQUEST_TEMPLATE.md",

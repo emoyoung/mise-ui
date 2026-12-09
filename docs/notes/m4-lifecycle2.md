@@ -1,5 +1,7 @@
 # m4-lifecycle2 — M4-02 安装引导 / M4-03 按方式更新
 
+> 历史笔记（2026-12-08）：对应分支已合并，仅作决策留痕。首启的一键安装实现于 M6（ADR-0034），当前行为以 [STATUS](../STATUS.md) 与 [ARCHITECTURE](../ARCHITECTURE.md) 为准。
+
 分支 `feat/m4-lifecycle2`，基线 `integration/m3-m4-m5`。工作树 `../mise-ui-lifecycle`。
 本文件是特性树的交接事实；**STATUS / CHANGELOG / ROADMAP / PRODUCT 由集成树统一改写**，
 本树不改（ADR-0029 已追加到 `docs/DECISIONS.md` 末尾）。

@@ -1,7 +1,7 @@
 # 架构说明
 
-Last updated: 2026-12-08
-Status: M1 只读切片已落地；M2-01~M2-06 已接入命令层与界面（清单、预检、单项/批量安装、首启）
+Last updated: 2026-12-09
+Status: M1–M4 与 M6 已接入命令层与界面；M5 的打包、自签名与更新链路已实现，发布未执行
 
 ## 目标
 
@@ -20,8 +20,8 @@ Status: M1 只读切片已落地；M2-01~M2-06 已接入命令层与界面（清
 | 核心 | **Rust**（`crates/mise-core`） | 进程管理、取消、路径/包管理器检测、配置写入、签名校验都在可信侧 |
 | 界面 | **React + TypeScript + Vite** | 生态成熟、类型安全、贡献者熟悉；不引入重型组件库 |
 | 样式 | CSS 变量 + 手写布局 | 保持 Magpie 式紧凑面板，避免主题系统与组件库冲突 |
-| 测试 | Rust `cargo test` + 前端 Vitest/Playwright | 契约固定夹具；UI 流程可回归 |
-| 打包 | Tauri bundler（Windows MSI/NSIS） | 先 Windows，后 macOS/Linux |
+| 测试 | Rust `cargo test` + 前端 `node:test` + CDP 脚本 | 契约固定夹具；UI 流程用 `check-desktop.mjs` 回归（无 Vitest/Playwright） |
+| 打包 | Tauri bundler（NSIS，按用户安装） | 先 Windows，后 macOS/Linux；MSI 不在 v0.1 范围 |
 
 ### 为什么不选 Electron
 
@@ -43,7 +43,7 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
                 │ Tauri IPC（命令 + 事件）
 ┌───────────────▼──────────────────────────────┐
 │ src-tauri（薄命令层）                         │
-│ 参数校验、窗口/托盘、更新检查、权限           │
+│ 参数校验、窗口、更新检查、权限                 │
 └───────────────┬──────────────────────────────┘
                 │
 ┌───────────────▼──────────────────────────────┐
@@ -54,6 +54,7 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 │ - 预检分类（复用/新装/升级）                  │
 │ - 进程执行、流式日志、取消                    │
 │ - 安装方式检测与更新命令                      │
+│ - mise 一键安装（下载/哈希/解压/PATH）        │
 │ - 配置范围与路径校验                          │
 └───────────────┬──────────────────────────────┘
                 │ 进程调用（参数数组，不经过 shell）
@@ -139,7 +140,7 @@ struct MiseCapabilities {
 
 1. 开发/测试环境变量 `MISE_UI_MISE_BIN`（仅调试用，不写入用户配置）。指向不存在的文件时**报错而不回退**，避免掩盖配置错误；
 2. 当前进程 `PATH` 线性扫描：Windows 按 `PATHEXT` 依次尝试（缺省 `.EXE/.CMD/.BAT/.COM`），再尝试无扩展名；
-3. 未实现：包管理器链接目录兜底（`M4-01` 一并补齐）；
+3. 未实现：包管理器链接目录兜底（如 `%LOCALAPPDATA%\Microsoft\WinGet\Links`）；这类 shim 不在 PATH 时找不到 mise，需要后续补探测；
 4. 未找到 → `Error::MiseNotFound`，UI 进入「安装 mise」引导。
 
 安装方式判定（目标优先级）：
@@ -331,7 +332,30 @@ execute_lifecycle(action, platform, confirmed)   cancel_lifecycle()
   当前进程不刷新），界面写「重启应用或新开终端」，不写「安装成功」。
 - **安装入口只在缺失态出现**：首启检测步骤与缺失态卡片；已装 mise 时诊断页只有更新卡片（ADR-0020）。
 - **按需探测**：计划与探测都由用户点击触发，不在启动或页面加载时运行。
-- **不执行远程脚本**：Linux 的 `curl … | sh` 只作可复制文本；Windows 的 WinGet 是唯一会执行的安装命令。
+- **不执行远程脚本**：Linux 的 `curl … | sh` 只作可复制文本；Windows 上会真实执行的只有 WinGet 命令与一键安装（见下节）。
+
+## mise 一键安装（M6-03）
+
+没有 mise 时的推荐路径不再依赖包管理器：从 GitHub 官方 release 取 zip，自己校验、自己解压、自己写用户级 PATH（ADR-0034）。
+
+```text
+plan_mise_download()                    install_mise_from_github(confirmed)
+  GET api.github.com/releases/latest      plan_mise_download()
+  → 选 windows-{arch}.zip                 → 目标已存在 mise.exe → 拒绝（不覆盖）
+  → MiseDownloadPlan                      → 下载（reqwest；失败回退 curl.exe）
+     version / url / bytes / sha256         → 边下边算 SHA-256，比对 GitHub digest
+     target_dir / path_entry / available    → 只解压 mise.exe 与 mise-shim.exe
+                                            → 追加用户级 PATH（HKCU\Environment）
+                                            → 事件 mise-install://progress
+```
+
+约束：
+
+- **写入范围固定**：只写 `%LOCALAPPDATA%\mise\bin` 与当前用户的 PATH；不写系统 PATH、不请求提权、不碰 `config.toml`。
+- **不覆盖已有安装**：目标目录已有 `mise.exe` 时直接拒绝并说明原因，避免与包管理器托管的 mise 冲突。
+- **校验是硬门槛**：SHA-256 与 release `digest` 不一致即失败，不落盘解压。
+- **两条传输通道**：reqwest 优先；实测经代理时它在拿到响应头前会被断连，故回退系统 `curl.exe`，但校验逻辑与写盘逻辑复用同一份。
+- **唯一新增的外网出站**：除 mise 子命令与 updater 端点外，这是应用自己发起网络请求的第二个位置；目标域名固定为 `api.github.com` 与 release 下载域名，不支持自定义源。
 
 ## 安装执行（M2-04 阶段 A）
 
@@ -379,7 +403,7 @@ plan_batch(items)            start_batch(items, confirmed)          cancel_batch
 - **需确认整批确认**：批内含 `verify` 项时，整批必须显式确认。
 - **远端查询超时**：`ls-remote` 30s 上限，超时终止并报 `Error::Timeout`；界面取消入口尚未提供。
 
-当前阶段边界：M2-01~M2-05 已接入（清单、版本/发行版、预检、单项安装、批量安装与取消）；首启真实流程（M2-06）与 CSP 收紧仍未开始。
+当前阶段边界：M2-01~M2-06、M3、M4、M5-01 与 M6 均已接入；托盘、并行安装、远端查询取消不在 v0.1 范围。
 
 ## 安全模型
 
@@ -389,7 +413,7 @@ plan_batch(items)            start_batch(items, confirmed)          cancel_batch
 | 任意文件写入 | 固定范围；路径 canonicalize；禁止 `..` 逃逸 |
 | 提权 | 不主动 `sudo`/管理员；包管理器需要时由系统弹窗 |
 | 远程内容 | CSP；不加载远程脚本；registry 数据只展示 |
-| 网络请求 | 仅经由 mise 子命令发起（`outdated`/`ls-remote`/`registry`）；由用户显式触发；不引入遥测与自建上报（ADR-0011） |
+| 网络请求 | mise 子命令（`outdated`/`ls-remote`/`registry`）、一键安装（`api.github.com` + release 下载）、updater 端点；均由用户显式触发；域名固定、不可配置；不引入遥测与自建上报（ADR-0011 / ADR-0034） |
 | 更新劫持 | Tauri updater 公钥验签；HTTPS；发布工件签名 |
 | 日志泄露 | 默认本地；导出前提示；不自动上传 |
 | 恶意 mise 配置 | 只读解析；不自动执行 task；安装前展示来源 |
@@ -405,7 +429,7 @@ canonical(path) starts_with(canonical(allowed_root))
 
 ## 平台策略
 
-- **Windows 10/11 x64 优先**：WebView2、NSIS/MSI、路径大小写不敏感、UAC。
+- **Windows 10/11 x64 优先**：WebView2、NSIS（按用户安装，不提权）、路径大小写不敏感、UAC。
 - Windows 路径可能含空格/中文；所有路径用 `PathBuf`，不拼字符串。
 - **macOS**：后续支持 arm64/x64；签名与 notarization 是发布门槛。
 - **Linux**：后续支持 AppImage/deb；依赖 WebKitGTK；shell 检测更复杂。
@@ -436,13 +460,27 @@ apps/
     src/styles.css         应用外壳：导入 ui/ 并定义侧栏、顶栏、内容区
     src-tauri/             Tauri 壳、命令层、图标、配置
 crates/
-  mise-core/               CLI 契约、进程、预检、安装方式
+  mise-core/               CLI 契约、进程、预检、安装、生命周期
     src/lib.rs             public API + Error
     src/binary.rs          定位、执行、退出码判定
     src/raw.rs             mise JSON 反序列化（snake_case）
     src/model.rs           输出模型（camelCase）
     src/parse.rs           JSON → 模型 + 诊断字段组装
+    src/edition.rs         发行版前缀解析（ADR-0016）
     src/basket.rs          清单模型、判重、归一、草稿原子读写
+    src/preflight.rs       预检分类（纯函数）
+    src/install.rs         单项计划与执行
+    src/stream.rs          流式执行、取消、超时
+    src/batch.rs           串行队列与事件
+    src/ui_state.rs        首启标记
+    src/presets.rs         推荐组合校验
+    src/presets.json       内置组合数据
+    src/project.rs         项目配置解析与四态
+    src/install_method.rs  安装方式证据链
+    src/shell_integration.rs  shell 四态
+    src/lifecycle.rs       mise 自身安装/更新
+    src/mise_install.rs    一键安装（GitHub zip + SHA-256 + PATH）
+    src/history.rs         操作历史（SQLite）
     tests/fixtures.rs      夹具契约测试
     tests/fixtures/        脱敏后的真实输出
     tests/live.rs          真实 mise 验证（默认 #[ignore]）
@@ -482,12 +520,13 @@ styles.css         外壳：侧栏 / 顶栏 / 内容区 / 页面标题，仅导�
 - **前端逻辑**：`apps/desktop/src/viewModel.test.ts` 用 Node 内置 `node:test` + `--experimental-strip-types` 直接跑 TS，覆盖安装方式文案、shell 摘要、告警截断、工具扁平化与过滤，以及清单判重/范围/排序/摘要（`pnpm test:ui`）。
 - **设计约束**：`node tools/check-design.mjs` 校验令牌唯一源、明暗令牌成对、颜色字面量、字号下限、`!important` 与样式指南同步。
 - **前端集成**：`tools/check-desktop.mjs` 通过 CDP 断言真实页面的文案、表格列、更新检查与清单流程（加入 → 切范围 → 刷新后仍在 → 移除）；`--keep-basket` 与 `--expect-item <spec>` 用于重启应用后验证草稿恢复。需要 DOM 级组件测试时再引入 Vitest + Testing Library。
-- **桌面壳验证**：以 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port` 启动 `pnpm tauri dev`，用 CDP 断言真实页面文案、表格列与控制台错误数（M1 已按此验证概览/工具/诊断三页）。
+- **桌面壳验证**：必须用 `pnpm tauri dev --config .mise-ui/tauri.cdp.conf.json` 传 `additionalBrowserArgs`（`--remote-debugging-port` + `--no-sandbox --disable-gpu`）；只用 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 会导致 WebView2 创建失败（0x80004005）。随后用 `tools/check-desktop.mjs` 断言真实页面文案、表格列与控制台错误数。
 - **发布前**：Windows 真机安装、检测已有 mise、安装一个工具、升级 mise（按安装方式）。
 
 ## 未决问题
 
 - Rust core 是否拆成可发布的 crate；当前先内部 crate。
 - Tauri updater 的发布通道（stable/beta）与签名密钥托管。
-- 是否需要操作历史 SQLite；v0.1 可先用 JSON 文件。
 - 包管理器检测的优先级在 Windows 上是否要覆盖 Volta/asdf 等“非 mise”工具链。
+
+已决定：操作历史用本机 SQLite（ADR-0030，已实现）；清单草稿用本地 JSON（ADR-0012）。
