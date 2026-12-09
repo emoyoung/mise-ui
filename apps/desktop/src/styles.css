@@ -18,13 +18,18 @@
 }
 
 /* ---------- 侧栏 ---------- */
+/*
+ * 结构：品牌（名称 + 版本）→ 无标签首页 → 分组导航 → 页脚（引导 + 免责说明）。
+ * 每行都是「图标 + 文字 + 可选计数」：图标承担扫读，文字承担命名，
+ * 分组标签只做分区，不与条目抢字重。参考 Magpie / WorkBuddy / JetBrains 的侧栏，
+ * 共同点是图标列对齐、行高 32px、选中态用浅底而不是强调色块（§3.1 单一强调色）。
+ */
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-2);
   border-right: 1px solid var(--sidebar-border);
   background: var(--sidebar);
   color: var(--sidebar-foreground);
@@ -33,21 +38,17 @@
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-4);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-tight);
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-5);
 }
 
 .brand-mark {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   flex: none;
-  border: 1px solid color-mix(in oklch, var(--primary) 35%, transparent);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--primary-surface);
   color: var(--primary);
   font-family: var(--font-mono);
@@ -56,33 +57,54 @@
   letter-spacing: 0;
 }
 
-.unofficial {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
+/* 名称与版本两行：版本是元数据，不能和产品名同一行抢注意力。 */
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.nav-label {
-  padding: var(--space-4) var(--space-2) var(--space-1);
+.brand-name {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.15;
+}
+
+.brand-meta {
   color: var(--muted-foreground);
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .nav {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
+}
+
+.nav-label {
+  padding: var(--space-1) var(--space-2) var(--space-1);
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-wide);
 }
 
 .nav-item {
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   width: 100%;
-  height: 34px;
+  height: 32px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-md);
   color: var(--sidebar-foreground);
@@ -93,14 +115,39 @@
     color var(--duration-fast) var(--ease-out);
 }
 
-.nav-item:hover {
-  background: var(--sidebar-accent);
+.nav-icon {
+  flex: none;
+  color: var(--muted-foreground);
+  transition: color var(--duration-fast) var(--ease-out);
 }
 
-.nav-item.active {
+.nav-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-item:hover {
   background: var(--sidebar-accent);
   color: var(--foreground);
+}
+
+.nav-item:hover .nav-icon {
+  color: var(--sidebar-foreground);
+}
+
+/* 选中 = 浅底 + 1px 内描边 + 强调色图标：不加彩色块，靠三处细节区分层级。 */
+.nav-item.active {
+  background: var(--sidebar-accent);
+  box-shadow: inset 0 0 0 1px var(--sidebar-border);
+  color: var(--foreground);
   font-weight: var(--weight-medium);
+}
+
+.nav-item.active .nav-icon {
+  color: var(--primary);
 }
 
 .nav-item:disabled {
@@ -112,28 +159,37 @@
   background: transparent;
 }
 
+/* 计数贴右：数字比「· 7」更容易扫读，也不会被误读成名称的一部分。 */
+.nav-count {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--sidebar-accent);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+
+.nav-item.active .nav-count {
+  background: var(--card);
+  color: var(--foreground);
+}
+
 .sidebar-foot {
   margin-top: auto;
-  padding: var(--space-3) var(--space-2) 0;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--sidebar-border);
 }
 
-.readonly-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--primary-surface);
-  color: var(--primary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-}
-
-.sidebar-foot p {
-  margin-top: var(--space-2);
-  color: var(--muted-foreground);
+/* 免责说明放在页脚当元数据读，不再做成品牌旁的英文徽章（读不懂、也不解释）。 */
+.sidebar-note {
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--faint);
   font-size: var(--text-xs);
   line-height: var(--leading-relaxed);
 }
@@ -174,19 +230,6 @@
   gap: var(--space-2);
 }
 
-.phase {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
-}
-
 /* ---------- 内容区 ---------- */
 .content {
   flex: 1;
@@ -224,14 +267,14 @@ h1 {
 }
 
 /* ---------- 窄窗口 ---------- */
-/* 1100px：侧栏收窄、统计卡与键值表降列。 */
+/* 1100px：侧栏收窄、概览双栏改单栏、键值表降列。 */
 @media (max-width: 1100px) {
   .app {
     grid-template-columns: 200px minmax(0, 1fr);
   }
 
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .overview-body {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .kv {
@@ -246,19 +289,18 @@ h1 {
     grid-template-columns: 176px minmax(0, 1fr);
   }
 
+  /* 统计条降成两列：四列时每列不到 150px，标签会先换行。 */
+  .stat-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-3);
+  }
+
   .sidebar {
     padding: var(--space-2);
   }
 
   .brand {
-    flex-wrap: wrap;
-    padding-bottom: var(--space-3);
-  }
-
-  /* 176px 放不下「标记 + 名称 + UNOFFICIAL」一行：让免责标签换到第二行，
-     而不是把产品名拆成「mise / ui」。 */
-  .brand .unofficial {
-    margin-left: 0;
+    padding-bottom: var(--space-4);
   }
 
   .topbar {

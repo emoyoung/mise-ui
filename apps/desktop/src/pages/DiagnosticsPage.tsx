@@ -189,6 +189,7 @@ export function DiagnosticsPage({
 
   return (
     <>
+      <h2 className="section-title">mise 自身</h2>
       <section className="card method-card">
         <div className="card-head">
           <div>
@@ -237,6 +238,7 @@ export function DiagnosticsPage({
       {/* 按方式更新（M4-03）：入口在这里，但探测与执行都只在你点击后发生。 */}
       <LifecycleGuide action="update" platform={platform} onRedetect={onRedetect} />
 
+      <h2 className="section-title">环境与配置</h2>
       <section className="card" data-shell-mode={shell.status === "ready" ? shellMode : "loading"}>
         <div className="card-head">
           <div>
@@ -304,7 +306,7 @@ export function DiagnosticsPage({
           </button>
         </div>
         <p className="muted note-line">
-          结论来自 mise doctor 对本应用进程环境的观察，你自己的终端可能不同。只解释状态，不写入 shell profile，
+          结论来自 mise doctor 对本应用进程环境的观察，你的终端可能不同。只解释状态，不写入 shell profile，
           也不调用 mise activate。
         </p>
       </section>
@@ -339,18 +341,19 @@ export function DiagnosticsPage({
         )}
       </section>
 
+      <h2 className="section-title">工具与记录</h2>
       <section className="card">
         <div className="card-head">
           <div>
             <span className="card-kicker">mise outdated --json</span>
-            <h2>更新检查</h2>
+            <h2>工具版本更新检查</h2>
           </div>
           <button className="btn" onClick={() => void runCheck()} disabled={outdated.status === "loading"}>
             {outdated.status === "loading" ? "检查中…" : "检查更新"}
           </button>
         </div>
         <p className="muted">
-          只读检查，不执行升级。该命令会访问 mise registry 网络端点，因此仅在你点击时运行。
+          只读检查，仅在你点击时访问网络。升级请在「安装」页选择新版本。
         </p>
 
         {outdated.status === "idle" && <p className="muted note-line">尚未检查。</p>}
@@ -377,7 +380,7 @@ export function DiagnosticsPage({
           </div>
         )}
         {outdated.status === "done" && outdated.list.length > 0 && (
-          <p className="muted note-line">升级入口属于 M4；这里只报告现状。</p>
+          <p className="muted note-line">只报告现状。升级请在「安装」页选择新版本。</p>
         )}
       </section>
 

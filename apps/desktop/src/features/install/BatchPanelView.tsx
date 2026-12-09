@@ -1,13 +1,27 @@
-import type { BatchPlan } from "../../api";
+import { useEffect, useState } from "react";
+import type { BatchPlan, InstallPlan } from "../../api";
 import {
   PREFLIGHT_LABEL,
   PREFLIGHT_TONE,
   batchConfirmNote,
   batchPlanNote,
   batchResultNote,
+  batchScopeConflicts,
+  scopeConflictNotes,
   type BatchDone,
   type BatchState
 } from "../../viewModel";
+
+function planRow(plan: InstallPlan) {
+  return (
+    <li className="batch-plan-row" key={`${plan.spec}-${plan.scope}`}>
+      <span className={`pill ${PREFLIGHT_TONE[plan.preflight.kind]}`}>
+        {PREFLIGHT_LABEL[plan.preflight.kind]}
+      </span>
+      <code className="batch-plan-spec">{plan.display}</code>
+    </li>
+  );
+}
 
 export function BatchPanelView({
   batch,
@@ -22,6 +36,17 @@ export function BatchPanelView({
   onRetryFailed: (result: BatchDone) => void;
   onClose: () => void;
 }) {
+  /**
+   * 需确认项的显式确认（M7-07 / ADR-0038 的第二道）。
+   *
+   * 核心层仍会拒绝未确认的「需确认」调用（ADR-0018）；这里只是不把风险项
+   * 混进「确认执行」的一次点击里。换计划或换阶段时重置。
+   */
+  const [acknowledged, setAcknowledged] = useState(false);
+  useEffect(() => {
+    setAcknowledged(false);
+  }, [batch.status]);
+
   if (batch.status === "planning") {
     return (
       <div className="batch-panel" data-batch-panel="planning">
@@ -31,25 +56,54 @@ export function BatchPanelView({
   }
 
   if (batch.status === "confirm") {
+    const risky = batch.plan.plans.filter((plan) => plan.preflight.kind === "verify");
+    const rest = batch.plan.plans.filter((plan) => plan.preflight.kind !== "verify");
+    const needsAck = risky.length > 0;
+    // 同工具多版本争默认：确认前再说一次，因为执行顺序就是生效顺序。
+    const conflicts = scopeConflictNotes(batchScopeConflicts(batch.plan));
     return (
       <div className="batch-panel" data-batch-panel="confirm">
         <p className="install-note">{batchPlanNote(batch.plan)}</p>
         <p className="basket-preflight-note">{batchConfirmNote(batch.plan)}</p>
-        <ul className="batch-plan-list">
-          {batch.plan.plans.map((plan) => (
-            <li className="batch-plan-row" key={`${plan.spec}-${plan.scope}`}>
-              <span className={`pill ${PREFLIGHT_TONE[plan.preflight.kind]}`}>
-                {PREFLIGHT_LABEL[plan.preflight.kind]}
-              </span>
-              <code className="batch-plan-spec">{plan.display}</code>
-            </li>
-          ))}
-        </ul>
+
+        {conflicts.length > 0 && (
+          <div className="risk-group" data-batch-conflict>
+            {conflicts.map((line) => (
+              <div className="risk-group-title" key={line}>{line}</div>
+            ))}
+          </div>
+        )}
+
+        {needsAck && (
+          <div className="risk-group" data-batch-risk>
+            <div className="risk-group-title">
+              需确认（{risky.length} 项）— 确认后会立即写入，不会自动回退
+            </div>
+            <ul className="batch-plan-group">{risky.map(planRow)}</ul>
+            <label className="batch-ack">
+              <input
+                type="checkbox"
+                data-batch-ack
+                checked={acknowledged}
+                onChange={(event) => setAcknowledged(event.target.checked)}
+              />
+              我已确认这 {risky.length} 项
+            </label>
+          </div>
+        )}
+
+        {rest.length > 0 && (
+          <ul className="batch-plan-group" data-batch-normal>
+            {rest.map(planRow)}
+          </ul>
+        )}
+
         <div className="install-actions">
           <button className="btn" onClick={onClose}>取消</button>
           <button
             className="btn primary"
             data-batch-confirm
+            disabled={needsAck && !acknowledged}
             onClick={() => onConfirm(batch.plan)}
           >
             确认执行 {batch.plan.plans.length} 项
@@ -120,4 +174,3 @@ export function BatchPanelView({
 
   return null;
 }
-

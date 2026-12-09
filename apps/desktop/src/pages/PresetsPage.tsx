@@ -11,6 +11,7 @@ import {
   type PresetItem
 } from "../api";
 import { BrowserCard } from "../components/StateCards";
+import { ToolIcon } from "../components/ToolIcon";
 import { PresetDetailDrawer } from "../features/presets/PresetDetailDrawer";
 import {
   PRESETS_UNVERIFIED_NOTE,
@@ -32,7 +33,7 @@ type PresetsState =
   | { status: "ready"; draft: PresetCatalogDraft };
 
 /**
- * 推荐组合列表（M3-02）。
+ * 组合模板列表（M3-02）。
  *
  * 三条约束：组合是**可编辑模板**而不是套餐——所以每个组合都能逐项加入，
  * 没有「全部安装」；加入清单**不等于安装**；数据校验只覆盖结构，
@@ -103,7 +104,7 @@ export function PresetsPage({
       {state.status === "loading" && (
         <section className="card centered">
           <span className="spinner" />
-          <b>正在读取推荐组合…</b>
+          <b>正在读取组合模板…</b>
           <p>内置数据，不联网。</p>
         </section>
       )}
@@ -114,7 +115,7 @@ export function PresetsPage({
         <section className="card">
           <div className="card-head">
             <div>
-              <span className="card-kicker">推荐组合</span>
+              <span className="card-kicker">组合模板</span>
               <h2>读取组合失败</h2>
             </div>
             <span className="pill red">错误</span>
@@ -134,12 +135,12 @@ export function PresetsPage({
             <div className="card-head">
               <div>
                 <span className="card-kicker">可编辑模板</span>
-                <h2>按需挑，不要求装完</h2>
+                <h2>按需选择，不要求装完</h2>
               </div>
               <span className="pill">{presets.length} 个组合</span>
             </div>
             <p className="muted">{PRESETS_UNVERIFIED_NOTE}</p>
-            <div className="seg" role="group" aria-label="按分类过滤推荐组合">
+            <div className="seg" role="group" aria-label="按分类过滤组合模板">
               {PRESET_CATEGORY_ORDER.map((key) => (
                 <button
                   key={key}
@@ -177,7 +178,7 @@ export function PresetsPage({
             <section className="card centered" data-presets-empty>
               <span className="card-kicker">{PRESET_CATEGORY_LABEL[category]}</span>
               <h2>这个分类下还没有组合</h2>
-              <p>切回「全部」看看；新增组合属于数据改动，不需要改页面。</p>
+              <p>切换到「全部」查看其他组合。</p>
             </section>
           )}
 
@@ -232,68 +233,57 @@ function PresetCard({
         </div>
         <div className="actions">
           <button className="btn sm" data-preset-open={preset.id} onClick={() => onOpen(preset)}>
-            详情 · 逐项挑选
+            查看详情
           </button>
         </div>
       </div>
       {preset.summary && <p className="muted">{preset.summary}</p>}
 
-      <div className="table-wrap">
-        <table className="tools-table">
-          <thead>
-            <tr>
-              <th>工具</th>
-              <th>版本</th>
-              <th>发行版</th>
-              <th>清单</th>
-            </tr>
-          </thead>
-          <tbody>
-            {preset.items.map((item, index) => {
-              const existing = findItem(basket, {
-                tool: item.tool,
-                version: item.version,
-                edition: item.edition
-              });
-              const spec = presetItemNote(item);
-              return (
-                <tr key={`${preset.id}-${index}`} data-preset-item={spec}>
-                  <td className="mono strong">{item.tool}</td>
-                  <td className="mono">{item.version ?? "latest"}</td>
-                  <td className="mono muted">{item.edition ?? "—"}</td>
-                  <td className="basket-cell">
-                    {existing ? (
-                      <button className="btn sm ghost" onClick={onOpenBasket}>
-                        已在清单
-                      </button>
-                    ) : (
-                      <button
-                        className="btn sm"
-                        data-preset-add={spec}
-                        disabled={!basketWritable}
-                        onClick={() =>
-                          onAdd({
-                            tool: item.tool,
-                            version: item.version,
-                            edition: item.edition,
-                            scope: "global",
-                            sources: [`preset:${preset.id}`]
-                          })
-                        }
-                      >
-                        加入清单
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ul className="preset-tools">
+        {preset.items.map((item, index) => {
+          const existing = findItem(basket, {
+            tool: item.tool,
+            version: item.version,
+            edition: item.edition
+          });
+          const spec = presetItemNote(item);
+          return (
+            <li className="preset-tool" key={`${preset.id}-${index}`} data-preset-item={spec}>
+              <ToolIcon tool={item.tool} size={22} />
+              <span className="preset-tool-name mono">{item.tool}</span>
+              <span className="preset-tool-version">{item.version ?? "最新版"}</span>
+              {item.edition && <span className="pill">{item.edition}</span>}
+              <span className="preset-tool-action">
+                {existing ? (
+                  <button className="btn sm ghost" onClick={onOpenBasket}>
+                    已在清单
+                  </button>
+                ) : (
+                  <button
+                    className="btn sm"
+                    data-preset-add={spec}
+                    disabled={!basketWritable}
+                    onClick={() =>
+                      onAdd({
+                        tool: item.tool,
+                        version: item.version,
+                        edition: item.edition,
+                        scope: "global",
+                        sources: [`preset:${preset.id}`]
+                      })
+                    }
+                  >
+                    加入清单
+                  </button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
 
       <p className="muted note-line">
-        只挑需要的项即可；加入清单后还能在清单里改范围。组合不会自己安装。
+        只选择需要的项；加入清单后可继续调整范围。组合不会自动安装。
       </p>
     </section>
   );

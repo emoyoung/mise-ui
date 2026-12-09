@@ -29,7 +29,8 @@ const PORT = argValue("--port", process.env.CDP_PORT ?? "9223");
 const OUT_DIR = resolve(argValue("--out", "docs/design"));
 const KEEP_BASKET = args.includes("--keep-basket");
 const EXPECT_ITEM = argValue("--expect-item", null);
-const EXPECTED_HEADERS = ["工具", "版本", "配置请求", "安装路径", "来源", "状态", "清单"];
+// 「配置请求」列头带 `?` 提示（M7-08），innerText 因此是「配置请求 ?」。
+const EXPECTED_HEADERS = ["工具", "版本", "配置请求 ?", "安装路径", "来源", "状态", "清单"];
 
 const failures = [];
 function check(condition, message) {

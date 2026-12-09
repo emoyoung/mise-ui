@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-09
-Current milestone: 发布前置 — M0–M4 与 M6 全部完成；只剩 M5-03 的 install/回滚验证与 M5-05 发布
-Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）
+Current milestone: 发布前置 + M7 交互改版并行 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 9/10 代码落地，等真机反馈
+Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，M7-10 Not started）
 
 ## Current state
 
@@ -39,6 +39,20 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 
 界面与工程
 
+- 交互改版（M7，前端 + 文档，命令层仍 28 条、`crates/mise-core` 零改动）：
+  - 安装与已安装拆成两页（ADR-0039）：「安装」只做 registry（每行标「最新版」，动作为「装这一个」「加入清单」「选版本」）；「已安装」按工具名分组、组内激活优先，每行一个动作（当前全局默认 / 设为全局默认 / 安装此版本）。`RegistryPicker` 由首启与安装页共用（ADR-0036）。
+  - 已安装版本不再进清单；激活走「已安装」页的「设为全局默认」，与「装这一个」共用 `PlanDialog`（先出计划、确认后执行）。
+  - 未安装工具可打开工具详情，选发行版与版本；版本列表支持本地过滤与「再加载 40 个」，发行版按版本数排序（M7-05）。
+  - 安装清单只剩一个主操作「统一安装」；项内为「只装这一项」「改版本」「移除」（ADR-0038）；「改版本」是原子替换并保留范围与来源（ADR-0037）；移除后 8 秒可撤销。
+  - 需确认项前置到顶部风险条；批量确认把需确认项单独分组，勾选「我已确认这 N 项」后才能执行。
+  - 概览重做成三段（2026-12-09）：工具格（图标 + 名称 + 生效版本）成为主视觉，统计条改为工具 / 版本 / 未激活 / 配置管理，doctor 告警由 `warningSummary()` 翻成「结论 + 后果」并可整行点进诊断页；四张等宽统计卡与「下一步」横幅已删除。
+  - 诊断页按 mise 自身 / 环境与配置 / 工具与记录三组重排；「更新检查」改名「工具版本更新检查」。
+  - 界面移除里程碑编号，版本号从侧栏脚注移到品牌区第二行（2026-12-09 侧栏重做后为「名称 + 版本」两行）；五个页面 lead 压到 ≤20 字，被删解释进 `?` 提示；术语表落在 `viewModel.ts` 的 `TERMS`。
+  - 组合详情抽屉接入 `useDialogFocus`；`Hint` 移出按钮（修非法嵌套）；新增 6 个组件类并重建 styleguide；提示气泡改为 portal + `position: fixed`（不再被 `overflow` 裁剪）。
+- 主题切换（2026-12-09）：顶栏图标按钮按「跟随系统 → 浅色 → 深色」循环，选择存 `localStorage`（纯界面偏好，不写 mise 配置）；首帧在 `index.html` 解析，避免闪白/闪黑；`theme.ts` 的纯函数有单测。
+- 侧栏导航（2026-12-09 重做）：品牌区改成「名称 + 版本」两行，导航项补 16px 线稿图标并按任务分「工具」（安装 / 已安装 / 组合模板）与「环境」（项目 / 诊断）两组，「概览」作为首页不挂标签；分组与顺序只在 `appTypes.ts` 的 `NAV_GROUPS` 定义，侧栏与面包屑同源。已安装数量从「· 7」后缀改为右侧 `.nav-count` 徽标；选中态为浅底 + 1px 内描边 + `--primary` 图标。免责说明从品牌旁的 `UNOFFICIAL` 英文徽章改为页脚中文陈述句；页脚删掉常驻的「写配置前一定先展示计划」说明（计划弹层已讲）。图标在 `components/NavIcon.tsx`（24 网格 / stroke 1.8 / currentColor）。
+- 已安装页分类（2026-12-09 改）：筛选从 mise 内部状态（多版本 / 无配置引用 / 未安装）改为**工具用途分类**，与安装页同一套 `ToolCategory`；`toolCategory()` 查精选目录，未收录归「其他」，`installedFilterOptions()` 只输出有工具的分类（本机 `全部 7 / 语言 4 / 工具链 2 / 其他 1`）。原分档在本机分别只有 1 / 1 / 0 项，等于空筛选。
+- 提示气泡（2026-12-09 重做定位）：`Hint` 改为 portal + `position: fixed`，坐标按锚点计算并夹进最近的可滚动容器，上方放不下自动翻下；滚动/改变窗口尺寸时收起。原先的 `absolute + left:50%` 会被 `.content` / `.stat small` / `.table-wrap` 的 `overflow` 裁掉，靠边时还会越出视口。
 - 设计系统（D-01~D-03，ADR-0015）：`ui/` 三层样式（tokens / base / components），明暗令牌成对，跟随系统主题；`check-design` 拦颜色字面量、<12px 字号、`!important` 与样式指南不同步。
 - 文案策略（M6-01 / M6-04，ADR-0035）：解释性内容进 `?` 提示（`.hint`，`Hint.tsx`，悬停与键盘聚焦都出气泡、`aria-describedby` 关联），页面正文只留「做什么」。
 - 契约与测试：`cargo test -p mise-core` 168 项通过 + 10 项夹具；`pnpm test:ui` 108 项通过；另有 5 项真实环境测试默认 `#[ignore]`（`live.rs` 4 项 + 一键下载 1 项），用 `-- --ignored` 按需运行。
@@ -68,6 +82,9 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 界面与平台
 
 - 托盘未实现（`src-tauri` 无 TrayIcon）；页面结构已冻结，新增需先写 ADR。
+- M7 改版只做了构建与纯逻辑校验：`check-desktop` 未跑、浅色主题未逐页复核、未做 axe 对比度实测（M7-10）。
+- `check-desktop.mjs` 仍按旧结构写：M7-11 拆页后「安装」页已无表格、已安装行不再有「加入清单」；M7-15 后清单项也没有 `[data-basket-scope].on`、`.basket-note`、`[data-basket-install]`（改成 `.switch[aria-checked]` 与 `data-basket-remove`）。脚本不在 CI，`pnpm check` 不受影响，但 M7-10 必须重写这些段落。
+- 「跟随系统」在 `.mise-ui/tauri.cdp.conf.json` 启动的窗口里恒为深色：该调试配置把窗口 `theme` 固定成 `Dark`，`prefers-color-scheme` 因此始终报深色。要验证跟随系统，用不带 `--config` 的 `pnpm tauri dev`。
 - 图标仍是 `>_` 占位资产。
 - macOS/Linux 只过了 CI `cargo check`，无真机运行时验证；CSP 只在 Windows 打包产物上验证（dev 模式不注入）。
 - 无组件级前端测试；无屏幕阅读器实测；浅色主题未逐页重跑 CDP 断言。
@@ -102,12 +119,115 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
-2. **M5-03 收尾**：在 prerelease 上验 `install()` 实际替换与回滚（含真实 GitHub 端点）；把四步复现结果写回 [RELEASING.md](RELEASING.md)。
-3. **补 M6 真机断言**：首启「未装 mise」分支需要一台干净机器或新本地账户；`check-desktop` 目前未覆盖一键安装与 M6 新文案。
-4. **（可选）组件级测试评估**：需要 DOM 断言时再决定是否引入 Vitest + Testing Library，见 Open decisions。
+1. **过一遍 M7 新界面并按反馈修**：`pnpm preview:ui`（1421）或真机打开，重点看工具页双区块、未安装工具的版本选择、清单抽屉的单一主操作与撤销。
+2. **M7-10 收口**：补 `check-desktop` 断言（工具页搜索未安装工具、组合抽屉 Tab 不逃逸、清单主操作唯一、撤销可用），浅色逐页截图与 axe 复核；未跑不得标 Done。
+3. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
+4. **M5-03 收尾**：在 prerelease 上验 `install()` 实际替换与回滚（含真实 GitHub 端点）；把四步复现结果写回 [RELEASING.md](RELEASING.md)。
+5. **补 M6 真机断言**：首启「未装 mise」分支需要一台干净机器或新本地账户；`check-desktop` 目前未覆盖一键安装与 M6 新文案。
 
 ## Verification
+
+2026-12-09 发行版选择器（M7-21）：
+
+```text
+pnpm test:ui                → 134 passed（移除 editionSummary 的两条断言）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+node docs/design/build.mjs   → styleguide.html 重建
+node tools/check-design.mjs  → ok（37 对令牌；颜色字面量 0；字号下限 12px；!important 0）
+真机 java 详情（CDP 量测 + 键盘）→ 触发按钮 32px / 419px 宽；弹层 280px 上限、53 个选项、
+                          搜索框 32px；输入 "tem" 后剩 2 项；↓ + Enter 选中 temurin-jre
+                          并列出 40 行；Esc 只关列表（抽屉仍在，焦点回触发按钮）；
+                          点抽屉其他位置关闭；选中后重开，选中项带勾且列表滚动到它
+浅色 / 深色截图 → .mise-ui/select-light-final.png、select-dark-open.png、select-check.png
+```
+
+2026-12-09 概览页重做（工具格主视觉 + 统计条 + 告警翻译）：
+
+```text
+pnpm test:ui                → 136 passed（新增 warningSummary 三类告警 + toolBriefs 两条）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+node docs/design/build.mjs   → styleguide.html 88.0 KB
+node tools/check-design.mjs  → ok（37 对令牌；颜色字面量 0；字号下限 12px；!important 0）
+真机概览（CDP 整页 reload + 点击）→ 统计条 工具 7 / 版本 8 / 未生效 1 / 配置声明 7；8 个工具格（末格
+                              「＋ 安装工具」）；告警「mise 有新版本 2026.12.5」「PATH 顺序有冲突 ·
+                              有 39 个目录排在 mise 的 shims 之前」；点工具格 → 已安装、点告警 → 诊断、
+                              点「打开清单」→ 抽屉、点末格 → 安装页
+窄窗 860px（Emulation 覆盖）→ 统计条降两列、工具格两列（296px），content 无横向溢出
+浅色 / 深色截图 → .mise-ui/overview-light.png、overview-dark.png、overview-narrow.png
+```
+
+2026-12-09 已安装页分类筛选（按工具用途分类）：
+
+```text
+pnpm test:ui                → 134 passed（新增「按用途分类 / 其他 / 0 项不出现」与「分类与搜索叠加」两条，
+                              替换原四档断言）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+真机已安装页（CDP 量测 + 点击）→ 全部 7 / 语言 4 / 工具链 2 / 其他 1；数据 / 基础设施 0 项未渲染；
+                              语言视图 4 张卡且 java 仍显示 2 个版本；其他视图只有 github:can1357/oh-my-pi
+浅色 / 深色截图 → .mise-ui/installed-cat-light.png、installed-cat-dark.png
+```
+
+2026-12-09 侧栏重做（导航图标 + 分组 + 品牌两行）：
+
+```text
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+node docs/design/build.mjs   → styleguide.html 83.9 KB（移除已无引用的 .onboarding-reopen）
+node tools/check-design.mjs  → ok（37 对令牌；颜色字面量 0；字号下限 12px；!important 0）
+真机侧栏（CDP 整页 reload + 量测）→ 6 个导航行 + 1 个页脚动作，行高 32px、图标 16px、图标左轴 16px；
+                              分组标签「工具」「环境」；面包屑「工具 / 安装」；aria-current 只落在当前页
+窄窗 860px（Emulation 覆盖）→ 侧栏 176px，品牌两行与 7 个导航文字均无截断
+浅色 / 深色截图 → .mise-ui/nav-light.png、nav-dark.png（人工核对选中态、计数徽标、页脚）
+```
+
+2026-12-09 M7 交互改版（M7-01~M7-09、M7-11~M7-13 代码落地）：
+
+```text
+pnpm test:ui                 → 116 passed / 0 failed（新增 replaceItem 2 条、preflightRiskNote、
+                               editionOptions、registryMatchReason/Note、VIEW_META lead、主题 2 条）
+pnpm --filter @mise-ui/desktop build → tsc --noEmit + vite build 通过
+                               dist/assets/index-*.js 339.98 kB / gzip 102.51 kB
+node docs/design/build.mjs   → styleguide.html 64.3 KB（新增 6 类示例）
+node tools/check-design.mjs  → ok（36 对令牌；颜色字面量 0；字号下限 12px；!important 0）
+真机主题按钮（CDP 只读探针 + 一次往返）→ light → dark，data-theme 与图标同步，已恢复原模式
+真机新导航（CDP 只读探针）→ 概览 / 安装 / 已安装 · 7 / 推荐组合 / 项目 / 诊断；
+                               已安装页 7 组 8 行、1 个「设为全局默认」、0 个「加入清单」；
+                               安装页 24 行均有「最新版」，22 行有「装这一个 / 加入清单」
+真机计划弹层（只读，点开即取消）→ 「将 java 设为默认」java@temurin-17.0.20+101 → mise use --global；
+                                「安装 7z」7z@latest → mise use --global；两次均未执行写入
+真机文案复核（CDP 逐页抓 6 个页面的可见文字）→ 安装页 24 行均为「最新版 + 安装 / 加入清单 / 选择版本」；
+                                已安装页「N 个版本 · M 个默认」「默认 / 设为默认」；
+                                计划弹层「安装 X」「将 X 设为默认」+「确认安装 / 确认切换」；
+                                未再出现「装这一个」「挑一个」「工具页」「latest」等口语或内部写法
+已安装页行设计（M7-14，CDP 量测 + 浅色/深色截图）→ 7 组 8 行，行高 37px；
+                                版本号与组标题同一左轴（x=246）；默认行仅 java 组有 `--accent` 表面；
+                                多版本组 2 行、其余 1 行；行内无发行版徽标、无路径行
+工具详情抽屉（CDP 量测）→ 已安装 2 行按「默认在前」排序；路径单行省略（327/457），
+                                `.version-body` 可收缩，无横向滚动
+安装清单（M7-15，CDP 真机交互）→ 3 项均渲染为「标题 + 后果 + 开关」；关闭第 3 项开关后
+                                头部变「3 项 · 2 项设为默认」、冲突提示同步变「2 个版本」；
+                                再打开恢复「全部设为默认」，草稿已写回
+已安装页工具管理（M7-16，CDP）→ 7 张卡片、两列 473px；卡高 162/200/141（同行等高，卡脚贴底）；
+工具图标与描述（M7-17，CDP）→ 7 张卡：6 个 simple-icons 图标 + 1 个首字母（github:can1357/oh-my-pi → OH）；
+                                描述 6 条来自 `mise registry`，未收录的工具不占位；安装页 registry 行同样带图标；
+                                `pnpm test:ui` 126 项（新增图标/首字母 3 条）；包体 419.28 kB / gzip 137.89 kB；
+                                筛选计数 全部 7 / 多版本 1 / 无配置引用 1 / 未安装 0；
+                                「多版本」「无配置引用」均只留 java 且保留 2 行；「未安装」给空态与清空入口；
+                                工具名 15px semibold 与版本号等宽 13px 形成层级；
+                                深色下 `.seg` 选中项 `--raised` 0.30 > 轨道 0.245（此前 0.206 比轨道更暗）
+提示气泡（CDP 真实鼠标 hover）→ 概览统计卡 / 工具页标题 / 表格列头三处：parent=BODY、
+                               position=fixed，rect 均在视口内且夹在内容区（左 240 / 462 起）
+安装页分类入口（M7-18，CDP）→ 首屏 5 张卡：语言 21 / 工具链 14 / 实用工具 23 / 数据 7 / 基础设施 15；
+                               点「数据」进入 7 条清单（postgres…cockroach）并可返回；
+                               搜索 pulumi（不在精选目录）命中 1 条；「浏览全部」40/1084 可加载更多；
+                               浅色 / 深色均核对；`pnpm test:ui` 130 项
+版本通道筛选（M7-19，CDP）→ node 886 个版本：全部 886 / 稳定版 882 / LTS 12；
+                               LTS 列表 26.14.0 → 4.9.1 共 12 条，每条线一个最新补丁；
+                               java temurin 130 个版本：LTS 5（25 / 21 / 17 / 11 / 8）；
+                               python 无 LTS 约定：只有「全部 144 / 稳定版 114」，稳定版无预发布；
+                               `pnpm test:ui` 134 项（新增通道 / 主版本 / 预发布 / 折叠 4 条）
+未跑：node tools/check-desktop.mjs —— 按用户要求先看功能雏形，真机断言留 M7-10
+未跑：浅色主题逐页复核、axe 对比度实测 —— 留 M7-10
+```
 
 2026-12-09 文档一致性审计（对照代码与文档）与合并：
 
@@ -171,6 +291,10 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Known gaps
 
+界面
+
+- 组合模板页仍是表格形态，与安装页 / 已安装页的卡片语言不一致；改名后语义清楚了，但视觉未统一（ADR-0040 明确不在该决策范围内）。
+
 安装与执行
 
 - 单项安装无流式日志；取消/失败可能留半个版本目录，无自动清理。
@@ -207,6 +331,19 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-09（M7-21 发行版选择器）** — 反馈两轮：先是「文字描述跟下拉选择框还是老样式」，换成 styled `<select>` 后是「下拉框里面很丑」。第二个问题无法用 CSS 解决——原生 `select` 的展开列表由系统绘制。最终新增 `components/SelectMenu.tsx`：portal + `position: fixed` 的自绘 listbox，`↑↓` / `Enter` / `Esc` / 输入筛选齐全，选中项带勾，选项右侧标版本数。三个坑：① 弹层初始 `visibility: hidden` 时 `focus()` 无效，改为下一帧聚焦；② `scrollIntoView` 会连带滚动 `overflow: hidden` 的弹层本身，把搜索框顶出去，改为只调列表的 `scrollTop`；③ 抽屉的 Escape 监听在 `document` 捕获阶段，必须抢在 `window` 捕获阶段拦，否则按 Esc 会把整个抽屉关掉。文案侧删掉 `editionSummary()`（53 个发行版名铺成一堵墙）与它的两条测试，未选择时用虚线占位。`pnpm test:ui` 134 项、tsc、`check-design`、`check-docs` 全过；浅色/深色真机已核。
+- **2026-12-09（概览页重做）** — 按反馈「脱离概览该有的吸引力、内容空泛、统计一般、布局一般」重排整页。先盘点真实数据：`MiseInfo` 有版本/平台/安装方式/shell/配置路径，`ToolInstall` 有每工具每版本的激活与来源，doctor 两条告警——原页只用了其中一半，且四张等宽卡把「安装方式」当成大数字展示。改成三段：①工具格（图标 + 名称 + 生效版本 + 状态点，末格固定为「＋ 安装工具」）成为主视觉，统计条只描述这批工具（工具 / 版本 / 未生效 / 配置声明）；②需要处理把清单与告警合并，`warningSummary()` 把 doctor 英文原文翻成「结论 + 后果」（PATH 那条数出 39 个前置目录），整行可点进诊断；③mise 运行时独立成卡（版本、平台、安装方式、shell/shims/配置文件、配置文件名与数据目录）。中途否掉了自己的第一版：四张统计卡换成「一张环境大卡 + 右侧指标」后，指标块仍与版本号抢注意力，且工具格被挤到下方。工具格名称与版本分两行，`java` 的 `temurin-25.0.4+101.0.LTS` 不再把名称挤成「j…」。`pnpm test:ui` 136 项、tsc、`check-design`、`check-docs` 全过；浅色/深色/860px 真机已核。
+- **2026-12-09（已安装页分类）** — 按反馈「分类标准没意义，用户不关心」把筛选从 mise 内部状态（多版本 / 无配置引用 / 未安装）换成工具用途分类，复用安装页的 `ToolCategory`。先核了真实数据：本机 7 个工具里多版本 1、无配置引用 1、未安装 0——三个档位里两个等于空页。新分档 `全部 7 / 语言 4 / 工具链 2 / 其他 1`，0 项的分类不渲染（不做「数据 0」按钮）；`toolCategory()` 只查精选目录，`github:owner/repo` 这类来源名不猜用途，归「其他」。`ToolCategory` 与顺序/标签上移到已安装页之前，避免 `INSTALLED_FILTER_ORDER` 在模块初始化时引用未初始化的 const（tsc 报 TS2448）。`pnpm test:ui` 134 项、tsc、`check-design`、`check-docs` 全过；浅色/深色真机已核。
+- **2026-12-09（侧栏重做）** — 按反馈「左侧样式奇怪 / 上面那个英文单词干嘛用的 / 菜单没层次」重做侧栏，参考 Magpie、WorkBuddy、JetBrains 侧栏的共同点：每行「图标 + 文字」、图标列对齐、行高 32px、分组标签只分区、选中用浅底不用色块。落地：品牌「名称 + 版本」两行（删掉 `UNOFFICIAL` 徽章，免责改成页脚中文句）；导航分「工具」「环境」两组、「概览」不挂标签；已安装计数改右侧徽标；选中态浅底 + 1px 内描边 + 强调色图标；面包屑改为分组路径「工具 / 安装」。分组只在 `appTypes.ts` 的 `NAV_GROUPS` 定义，侧栏与面包屑同源。`pnpm test:ui` 134 项、tsc、`check-design` 全过；浅色/深色 + 176px 窄窗真机已核。
+- **2026-12-09（M7-19 版本通道筛选）** — 工具详情支持「全部 / 稳定版 / LTS」筛选。`mise ls-remote` 没有 LTS 字段，按各工具公开约定推断：node 偶数主版本、java 8/11/17/21/25…、dotnet 偶数主版本；没有约定的工具（python / go / rust）不硬造一档。**LTS 按主版本折叠**，每条线只列最新补丁（node 470 个补丁 → 12 条），按钮计数同步为线数。预发布（alpha / beta / rc / nightly / Python `a1` / Go `rc1`）可排除并带「预发布」标记。判定依据写在筛选条下方，明确「不是 mise 返回的字段」。`pnpm test:ui` 134 项、build、`check-design`、`check-docs` 全过；node / java / python 三种情形真机已核。
+- **2026-12-09（M7-18 安装页分类入口）** — 安装页此前按字母序平铺前 24 条，首屏全是冷门项。新增 `TOOL_CATALOG`（80 个常用工具，分语言 / 工具链 / 实用工具 / 数据 / 基础设施，按决策顺序）与 `.catalog-card` 入口：首屏五张卡，点进去看该类清单；搜索始终跨全量 registry，「浏览全部」分页列出 1084 个。中途两种形态被否——等宽标签栏（照搬 Toolbox）与吸顶分组标题（滚动时像卡住），最终改为分类入口卡片。**「推荐组合」改名「组合模板」**，职责收窄为「一次配置多个工具」。新增 ADR-0040。`pnpm test:ui` 130 项、build、`check-design`、`check-docs` 全过；浅色/深色真机截图已核。
+- **2026-12-09（M7-17 工具图标与描述）** — 卡片补上图标与描述。图标从 simple-icons v15 抽出 58 条路径内联（CC0，商标归各自所有者），**单色渲染**：品牌色会让整页变成调色盘，也破坏单一强调色；未收录的工具用首字母标记，两者共用 28px 方底，左轴不错位。描述取 `mise registry --json`，`useToolDescriptions` 会话内缓存一次，失败时退化为「没有描述」而不是报错。安装页 registry 行复用同一组件。包体 344 → 419 kB（gzip 103 → 138 kB）。`pnpm test:ui` 126 项、build、`check-design`、`check-docs` 全过；浅色/深色真机截图已核。README 补 simple-icons 来源声明。
+- **2026-12-09（M7-16 已安装页工具管理）** — 按反馈把 JetBrains Toolbox 的信息设计用到「工具管理」而不是照搬卡片容器：工具名改为 15px semibold（此前与版本号同为等宽，扫不出主体）；按反馈改成工具卡片网格（卡头 / 卡身版本面板 / 卡脚「管理版本 ›」，两列自适应）；新增 `全部 / 多版本 / 无配置引用 / 未安装` 四档筛选（带工具数，筛选作用在工具上、命中后保留全部版本）。顺带修了深色下 `.seg` 选中项比轨道更暗的问题：新增成对令牌 `--raised`（浅色 = 白，深色 = 0.30），推荐组合的分类筛选一并生效。`pnpm test:ui` 123 项、build、`check-design`（37 对令牌）、`check-docs` 全过；浅色/深色真机截图已核。
+- **2026-12-09（M7-15 安装清单收敛）** — 按反馈重做清单项：反馈是「2–3 个工具时，配置说明比要装什么还多」，本质只有「装完要不要设为默认」一个决策。改成一项三行（`工具@版本` + 预检徽标 / 一句后果 / 开关 + 更改版本），删掉逐项的配置目录说明、命令预览、来源与「安装此项」；范围从两段式选择器改成 `.switch`；新增同工具多版本争默认的提示（串行执行、最后一项生效，不自动取舍）。App 侧随之删除单项安装状态与 `startInstall`/`confirmInstall`（约 40 行），安装入口只剩底部一个。`pnpm test:ui` 121 项、build、`check-design`、`check-docs` 全过；真机验证开关与冲突提示联动。
+- **2026-12-09（M7-14 已安装页行设计）** — 按试用反馈重做「已安装」页的行设计。先做数据盘点：这一页只有 `mise ls --json` 的七个字段，用户真正要看的是「装了什么 / 哪个在生效 / 还有哪些版本」，其余是解释性数据。据此把行压成「版本号 + 状态或动作」，去掉与版本号重复的发行版徽标、与页面语义重复的「已安装」标签、与「工具/版本」重复的安装路径；默认行按设计系统 §3.2 用 `--accent` 表面 + 字重 + 6px 状态点表达，且只在多版本组出现（单版本组每行都是默认，铺色等于没有重点）。分组去掉内层边框盒子，组间只留一条分隔线。**过程失误**：第一版用了绿色整行底色 + 左侧色条，等于引入第二个强调色并做成色块，违背 Magpie 的单一强调色与 shadcn 的克制表面——已回退。`pnpm test:ui` 120 项、build、`check-design`、`check-docs` 全过。
+- **2026-12-09（M7-11~13 安装与已安装拆页）** — 按试用反馈把「装新工具」与「管已装版本」拆开：导航 6 项，新增「已安装」页（按工具分组、激活优先、切换全局默认）；已安装版本不再进清单；「装这一个」「设为全局默认」共用 `PlanDialog`（计划 → 确认 → 执行）。新增 ADR-0039，`installedGroups` 替换 `flattenTools`/`filterTools` 并补单测；`pnpm test:ui` 116 项、build、`check-design` 全过；真机 CDP 只读验证导航、分组、计划弹层（未执行写入）。`check-desktop` 因拆页失效，记入 Known gaps。
+- **2026-12-09（M7 交互改版代码落地）** — 按 [notes/ui-ux-revamp-plan.md](notes/ui-ux-revamp-plan.md) 一次做完 M7-01~M7-09：新增 `RegistryPicker`（首启与工具页共用）、工具详情放宽到未安装工具并支持版本过滤/加载更多、清单抽屉收敛为单一主操作 + 风险条 + 撤销 + 改版本（`replaceItem`）、批量确认需确认分组、概览「下一步」、诊断三组、术语与徽章收敛、组合抽屉焦点陷阱。新增 ADR-0036/0037/0038；`pnpm test:ui` 114 项、build、`check-design` 全过。**按用户要求未跑 `check-desktop` 与浅色复核**，留 M7-10。
+- **2026-12-09（M7 交互改版立项）** — 完成 UI/UX 认知负荷评审并立项 M7。评审基于代码通读 + 真实截图 + `ui-ux-pro-max` 85 条指南比对，结论是视觉层无问题、问题在信息架构与任务流：三项 P0（首启关闭后无「安装新工具」入口、清单项版本/发行版改不了、清单抽屉同屏 N+1 个主操作）、八项 P1、六项 P2。产出两份文档：[notes/ui-ux-review-2026-12-09.md](notes/ui-ux-review-2026-12-09.md)（证据与违反条款）与 [notes/ui-ux-revamp-plan.md](notes/ui-ux-revamp-plan.md)（新版交互规格 + M7-01~M7-10 任务拆解 + 三条待写 ADR + 明确不做的事）。范围限定为前端与文档：不新增 Tauri 命令、不改 `crates/mise-core`、不新增页面、不引入新依赖。
 - **2026-12-09（文档对齐合并）** — PR #23 以 squash 合并，`main` 于 `f8fdc30`，六作业全绿；分支已删除。这次改动只动文档与 `check-docs` 的必需清单，没有业务代码变化。
 - **2026-12-09（文档一致性审计与清理）** — 以代码为准修正过期陈述：测试计数 71/52 → 168/108、命令 26 → 28、`--ignored` 3 → 5、签名与「自动更新只有文档」两处已被 ADR-0033 / M5-03 推翻的结论、`check-docs` 已支持冲突标记却被记为缺口、安装包体积三个版本统一为 4,148,296 B。补齐 M6 三条能力与 M3–M5 的界面行为；PRODUCT 删掉与「用户流程」重复的首启小节，并修正「完成清空清单」「串行或受限并发」「托盘入口」「WinGet 优先」「一键安装属 M4-02」；ARCHITECTURE 补 `mise_install.rs`、一键安装边界、28 条命令、`node:test`/CDP 与 CSP 验证方式，网络出站表加入 GitHub；RELEASING 的 smoke test、签名实测块与「当前缺口」同步；design/README 的「正式实现」扩到 M1–M6；README / README.en / CONTRIBUTING / RELEASE-NOTES 的里程碑与状态同步。删除与 CONTRIBUTING 重复且含过期签名建议的 `OPEN_SOURCE.md`（同时从 `check-docs` 必需清单移除）。STATUS 的 Verification 由约 500 行收敛为「最近三轮 + 归档表」，Known gaps 去重为分组条目。
 - **2026-12-09（M6-04 文案瘦身）** — 概览删掉「升级策略」卡片，收进「安装方式」的 `?` 提示；工具页与清单把解释收进提示，页尾免责段删除。诊断页刻意保留解释（它是解释页）。M6 四项全部 Done。
@@ -249,12 +386,13 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-09 — main @ f8fdc30（PR #23 合并后）；cargo test 168 + 10 夹具；pnpm test:ui 108 pass；
-              check-docs / check-design / check-prototype / build 全过；check-desktop 未跑（无新断言）
-Next: 干净 Windows smoke test → draft 转 prerelease 验 endpoint 与 install/回滚 → 正式发布（M5-05）
-Blocked by: 一台干净 Windows（smoke test 与 M6 未装分支）
-Read first: docs/STATUS.md（本节 + Known gaps）, docs/RELEASING.md, docs/RELEASE-NOTES-0.1.0.md,
-            docs/DECISIONS.md（ADR-0033 签名 / ADR-0034 一键安装 / ADR-0035 文案策略）
+Last verified: 2026-12-09 — 概览页重做（M7-20）；test:ui 136 项；tsc 通过；check-design ok；
+              真机浅色/深色 + 860px 窄窗已核（截图在 .mise-ui/）
+Next: 按反馈继续修 UI；M7-10 补断言与浅色复核；
+      发布线仍待干净 Windows smoke test → prerelease 验 endpoint 与 install/回滚 → 正式发布（M5-05）
+Blocked by: M7-10 需要真机运行（tauri dev + CDP）；M5-05 需要一台干净 Windows
+Read first: docs/STATUS.md（本节 + Known gaps）, docs/notes/ui-ux-revamp-plan.md,
+            docs/DECISIONS.md（ADR-0036 工具页入口 / ADR-0037 改版本 / ADR-0038 主操作收敛）
 ```
 
 ### 结构与边界速查
@@ -262,7 +400,7 @@ Read first: docs/STATUS.md（本节 + Known gaps）, docs/RELEASING.md, docs/REL
 - `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链；`shell_integration.rs` shell 四态；`lifecycle.rs` mise 自身安装/更新；`mise_install.rs` 一键安装（GitHub zip + SHA-256 + PATH）；`history.rs` 操作历史（SQLite）。
 - `apps/desktop/src-tauri/src/lib.rs` — 命令层（28 条）：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `list_presets` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `detect_install_method` / `detect_shell_integration` / `scan_project` / `list_history` / `clear_history` / `export_history` / `plan_mise_install` / `plan_mise_update` / `execute_lifecycle` / `cancel_lifecycle` / `plan_mise_download` / `install_mise_from_github`。
 - `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据，命令桩按名注册在 `handlers` 映射里；不进生产构建，不调用 mise、不写草稿。
-- `apps/desktop/src/` — `App.tsx`（外壳：取数、跨页状态、导航）、`appTypes.ts`、`pages/`（概览/工具/推荐组合/诊断/项目）、`features/`（onboarding / tools / basket / install / presets / lifecycle / updater）、`components/`（`Hint`、状态卡片）、`viewModel.ts`（纯逻辑，node:test 直接跑）、`api.ts`、`ErrorBoundary.tsx`。
+- `apps/desktop/src/` — `App.tsx`（外壳：取数、跨页状态、导航）、`appTypes.ts`、`pages/`（概览/安装/已安装/推荐组合/诊断/项目）、`features/`（onboarding / tools / basket / install / presets / lifecycle / updater）、`components/`（`Hint`、状态卡片）、`viewModel.ts`（纯逻辑，node:test 直接跑）、`api.ts`、`ErrorBoundary.tsx`。`features/tools/RegistryPicker.tsx` 是首启与工具页共用的 registry 挑选列表（ADR-0036）。
 - `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。
 - `tools/` — `check-docs` / `check-design` / `check-prototype` / `check-desktop`（CDP 真机验收）。
 - `docs/` — STATUS 放当前事实、ROADMAP 放计划、DECISIONS 放理由、CHANGELOG 放用户可见变化。**不要把同一句话抄三份。**

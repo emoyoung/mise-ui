@@ -159,6 +159,27 @@
   color: var(--muted-foreground);
 }
 
+/* 状态点：6px，只表达「有/无」或「正常/异常」，不承载文字。 */
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--muted-foreground);
+}
+
+.dot.green {
+  background: var(--success);
+}
+
+.dot.amber {
+  background: var(--warning);
+}
+
+.dot.red {
+  background: var(--destructive);
+}
+
 /* ============ 卡片 ============ */
 .card {
   margin-bottom: var(--space-4);
@@ -250,59 +271,342 @@
   margin-top: var(--space-3);
 }
 
-/* ============ 统计卡 ============ */
-.stats {
+/* ============ 概览：工具区与统计条（M7-20） ============ */
+/*
+ * 概览的主视觉是「装了什么」：图标 + 名称 + 生效版本。
+ * 统计条只描述这批工具本身，不做成四张独立卡片——四个等宽方块互相抢注意力，
+ * 读者得到的是四个数字，不是一个结论。
+ */
+.stat-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
+  grid-template-columns: repeat(4, minmax(0, 132px));
+  gap: var(--space-6);
+  margin: 0 0 var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
 }
 
-.stat {
+.stat-strip > div {
   min-width: 0;
-  padding: var(--space-4);
+}
+
+.stat-strip dt {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.stat-strip dd {
+  margin: var(--space-1) 0 0;
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.1;
+  letter-spacing: var(--tracking-tight);
+}
+
+.overview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) 0;
+}
+
+.overview-empty p {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+}
+
+/*
+ * 一个工具一格：图标负责识别，名称负责确认，版本负责回答「在用的是哪个」。
+ * 名称与版本分两行，长名字（java 的 temurin 版本串）不会把名称挤成省略号。
+ * 生效状态只用 6px 状态点，不给整格上色——十几个格子都染色等于没有重点。
+ */
+.tool-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: var(--space-2);
+}
+
+.tool-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.tool-tile:hover {
+  border-color: var(--border-strong);
+  background: var(--accent);
+}
+
+.tool-tile-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tool-tile-name {
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-tile-version {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-tile.is-more {
+  justify-content: center;
+  border-style: dashed;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/* ============ 概览：双栏与面板（M7-20） ============ */
+.overview-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--card);
   box-shadow: var(--shadow-card);
 }
 
-.stat span {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
 }
 
-.stat b {
-  display: block;
-  margin-top: var(--space-2);
-  overflow: hidden;
+.panel-head h2 {
   color: var(--foreground);
-  font-size: var(--text-xl);
+  font-size: var(--text-md);
   font-weight: var(--weight-semibold);
-  line-height: 1.15;
   letter-spacing: var(--tracking-tight);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.stat b em {
+.panel-head p {
+  margin-top: var(--space-1);
   color: var(--muted-foreground);
   font-size: var(--text-xs);
-  font-style: normal;
-  font-weight: var(--weight-normal);
-  letter-spacing: var(--tracking-normal);
 }
 
-.stat small {
-  display: block;
-  margin-top: var(--space-1);
+/* 面板页脚：贴底、右对齐，不画分隔线——它只是一个补充入口，不是新的区块。 */
+.panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+/* ============ 概览：环境卡（M7-20） ============ */.env-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.env-version {
+  color: var(--foreground);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  line-height: 1.1;
+  letter-spacing: var(--tracking-tight);
+}
+
+.env-platform {
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.env-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.env-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.env-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.env-checks li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/* 路径类事实：左标签右值，值只显示最后一段，整条路径在 title 里。 */
+.env-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.env-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.env-facts dt {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.env-facts dd {
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============ 概览：需要处理（M7-20） ============ */
+.todo-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--primary-surface);
+}
+
+.todo-action .btn {
+  flex: none;
+}
+
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  margin-inline: calc(var(--space-2) * -1);
+}
+
+.todo-action + .todo-list,
+.todo-list + .todo-item {
+  margin-top: var(--space-3);
+}
+
+.todo-item,
+.todo-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 告警行整行可点：跳到诊断页看原文。悬停给一层 `--accent`，不加下划线。 */
+.todo-item.is-link {
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.todo-item.is-link:hover {
+  background: var(--accent);
+}
+
+.todo-go {
+  flex: none;
+  align-self: center;
+  color: var(--faint);
+  font-size: var(--text-base);
+  line-height: 1;
+}
+
+.todo-item > .dot,
+.todo-empty > .dot {
+  margin-top: 6px;
+}
+
+.todo-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.todo-title {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.todo-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
 }
 
 /* ============ 键值表 ============ */
@@ -493,6 +797,149 @@ td.path,
   width: 260px;
 }
 
+/* ============ 下拉选择（M7-21） ============ */
+/*
+ * 自绘 listbox：原生 select 的展开列表由系统绘制，行高、灰底、滚动条都不受控，
+ * 和整页不是一套。这里保留原生控件的语义与键盘习惯（↑↓ / Enter / Esc / 输入筛选），
+ * 外观全部走令牌。弹层通过 portal 挂到 body（见 SelectMenu），不能用 absolute——
+ * 抽屉的 overflow-y 会把它裁掉。
+ */
+.select-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  text-align: left;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.select-trigger:hover {
+  border-color: var(--border-strong);
+}
+
+.select-trigger[aria-expanded="true"],
+.select-trigger:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--ring);
+  outline: none;
+}
+
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-value.is-placeholder {
+  color: var(--faint);
+}
+
+.select-value-hint {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.select-trigger > svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.select-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.select-search {
+  flex: none;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.select-search::placeholder {
+  color: var(--faint);
+}
+
+.select-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.select-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+/* 悬停与键盘移动共用同一个高亮，避免出现两套「当前项」。 */
+.select-option.is-active {
+  background: var(--accent);
+}
+
+.select-option[aria-selected="true"] .select-option-label {
+  font-weight: var(--weight-medium);
+}
+
+.select-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-option-hint {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.select-option-check {
+  flex: none;
+  color: var(--primary);
+}
+
+.select-empty {
+  padding: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
 .search::placeholder,
 .input::placeholder {
   color: var(--faint);
@@ -643,7 +1090,7 @@ td.path,
 }
 
 .seg button.on {
-  background: var(--card);
+  background: var(--raised);
   color: var(--foreground);
   box-shadow: var(--shadow-sm);
 }
@@ -714,10 +1161,15 @@ td.path,
   border-top: 1px solid var(--border);
 }
 
-/* ============ 安装清单 ============ */
+/* ============ 安装清单（M7-15） ============ */
+/*
+ * 一项 = 一行标题 + 一句后果 + 一个开关。
+ * 配置目录、命令预览、来源都收进标题旁的 `?` 与计划弹层——它们属于确认阶段，
+ * 摆在列表里会盖过「要装什么」。
+ */
 .basket-item {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3) 0;
   border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
@@ -728,39 +1180,107 @@ td.path,
   border-top: 0;
 }
 
-.basket-item-main {
-  flex: 1;
+.basket-item-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .basket-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   color: var(--foreground);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.basket-item-meta {
-  margin: 3px 0 var(--space-2);
+.basket-item-remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
 }
 
-.basket-scope {
-  width: 100%;
-}
-
-.basket-note {
-  margin-top: var(--space-2);
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: var(--leading-relaxed);
-}
-
-.basket-remove:hover {
+.basket-item-remove:hover {
   background: var(--destructive-surface);
   color: var(--destructive);
+}
+
+.basket-item-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.basket-item-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* 开关：清单里唯一的逐项决策（装完要不要设为默认）。 */
+.switch-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.switch-label {
+  color: var(--foreground);
+  font-size: var(--text-xs);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: var(--radius-full);
+  background: var(--muted-foreground);
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.switch[aria-checked="true"] {
+  border-color: transparent;
+  background: var(--primary);
+}
+
+.switch[aria-checked="true"]::after {
+  background: var(--primary-foreground);
+  transform: translateX(14px);
+}
+
+/* 预检结果一行说清：新装 2 · 下载 2 项。不用盒子，避免和清单项抢层级。 */
+.basket-facts {
+  margin-bottom: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
 }
 
 .basket-empty {
@@ -803,45 +1323,9 @@ td.path,
   line-height: var(--leading-relaxed);
 }
 
-.basket-path {
-  overflow-wrap: anywhere;
-}
-
 .basket-list {
   display: flex;
   flex-direction: column;
-}
-
-/* 预检：徽标 + 命令预览 + 说明。只读，命令文本不可点击（执行属于 M2-04）。 */
-.basket-preflight-summary {
-  margin-bottom: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--muted);
-  color: var(--foreground);
-  font-size: var(--text-xs);
-  line-height: var(--leading-relaxed);
-}
-
-.basket-preflight {
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px dashed var(--border);
-}
-
-.basket-preflight-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.basket-command {
-  color: var(--foreground);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
 }
 
 .basket-preflight-note {
@@ -851,14 +1335,7 @@ td.path,
   line-height: var(--leading-relaxed);
 }
 
-/* 单项安装：计划 → 确认 → 执行 → 结果。计划阶段不写入，确认按钮才触发一次命令。 */
-.basket-item-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
+/* 计划面板：计划 → 确认 → 执行 → 结果。计划阶段不写入，确认按钮才触发一次命令。 */
 .install-panel {
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);
@@ -1004,6 +1481,29 @@ td.path,
   font-weight: var(--weight-medium);
 }
 
+/* 版本筛选（M7-19）：通道一行、版本号过滤一行；抽屉 460px 里两行比挤一行好读。 */
+.version-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.version-filters .seg {
+  align-self: flex-start;
+}
+
+/* 还没选发行版时的占位：说明「下一步做什么」，不用警告色——这是正常前置条件。 */
+.version-empty {
+  margin-top: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
 .version-list {
   margin: 0;
   padding: 0;
@@ -1035,6 +1535,303 @@ td.path,
   min-width: 0;
 }
 
+/*
+ * 已安装页：一组工具一段列表，不限制高度、不再套边框盒子（抽屉里才需要滚动与描边）。
+ * 分组已经由 `.tool-group` 的组间分隔线表达，再给每组装一个边框就变成「七个盒子装七行」。
+ */
+.version-list.plain {
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.version-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 抽屉里的一行：左块可收缩，路径才能省略；否则 nowrap 会把整行撑出横向滚动。 */
+.version-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 抽屉里的安装路径：单行省略，悬停看全文；不参与主信息层级。 */
+.version-path {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * 已安装页：一个工具一张卡片（M7-16）。
+ *
+ * 卡片头 = 工具名 + 版本数；卡身 = 版本清单（内嵌一块 `--background` 面板）；
+ * 卡脚 = 「管理版本」。网格按 340px 自适应列宽，900px 内容区正好两列。
+ * 选中态沿用设计系统 §3.2：`--accent` 表面 + 字重 + 状态点，不用彩色填充。
+ */
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.tool-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/*
+ * 工具图标：单色、令牌底色。有收录就画 SVG，没有就退回首字母标记，
+ * 两者共用同一个方形底，所以卡片左轴不会因为有无图标而错位。
+ */
+.tool-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.tool-icon-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-normal);
+}
+
+.tool-card-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tool-desc {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-card-meta {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/*
+ * 工具名是这一页的主体，版本号是它的属性：名字用正文字体 + 15px semibold，
+ * 版本号保持等宽 13px。两者都用等宽时，扫视分不出哪个是「工具」。
+ */
+.tool-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 卡身：版本清单。内嵌面板把「这个工具的版本」与卡片其它内容分开，行间用发丝线。 */
+.card-versions {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  list-style: none;
+}
+
+.card-version {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.card-version:first-child {
+  border-top: none;
+}
+
+.card-version:hover,
+.card-version.is-default {
+  background: var(--accent);
+}
+
+.card-version-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.card-version-name {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-version.is-default .card-version-name {
+  font-weight: var(--weight-semibold);
+}
+
+.card-version-notes {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.installed-note {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.installed-note.warning {
+  color: var(--warning);
+}
+
+.card-version-action {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* 「默认」是状态，不是按钮：不加边框、不加底色，只用一个点标明在生效。 */
+.installed-default {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.installed-default::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--success);
+}
+
+.tool-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+/*
+ * 组合模板里的工具行（M7-18）：一行一个工具，比表格少一列「发行版」——
+ * 发行版通常是版本号前缀，空着时那一列只是一排「—」。
+ */
+.preset-tools {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.preset-tool {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.preset-tool-name {
+  font-weight: var(--weight-medium);
+}
+
+.preset-tool-version {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.preset-tool-action {
+  margin-left: auto;
+}
+
+/* 工具栏：筛选（沿用 .seg）+ 说明 + 搜索，一行放完。 */
+.installed-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.installed-toolbar .search {
+  margin-left: auto;
+}
+
+.seg-count {
+  margin-left: var(--space-1);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.seg button.on .seg-count {
+  color: var(--foreground);
+}
+
+/* ============ 计划确认弹层（M7-12） ============ */
+/* 安装/切换全局默认共用：先出计划，确认后才写入（ADR-0018）。 */
+.overlay.center {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.plan-dialog {
+  width: 520px;
+  max-width: 100%;
+  max-height: calc(100vh - var(--space-8));
+  margin: 0;
+  overflow-y: auto;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -1043,6 +1840,19 @@ td.path,
 }
 
 .field-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/* 标签行：左边是字段名，右边是数量一类的事实（如「53 个可选」）。 */
+.field-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.field-hint {
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }
@@ -1165,8 +1975,122 @@ td.path,
   width: 100%;
 }
 
-.onb-list {
-  max-height: 300px;
+/* ============ registry 挑选列表（首启与工具页共用） ============ */
+/* 列表类名不带 `onb`：首启与工具页的「安装新工具」是同一个组件（M7-04），
+   两处必须长得一样，不能各写一套。 */
+.picker-search {
+  width: 100%;
+}
+
+/*
+ * 安装页的工具栏（M7-18）：一句浏览说明 + 搜索。
+ * 分类不是筛选器，所以这里没有标签栏——分类由列表里的分段标题承担。
+ */
+.picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.picker-toolbar .search {
+  width: 220px;
+  margin-left: auto;
+}
+
+/*
+ * 分类入口（M7-18）：五张卡，一张一个分类。
+ *
+ * 刻意不做标签栏、也不用吸顶标题：标签栏容易变成「照搬别人的分类条」，
+ * 吸顶标题在滚动时会让用户以为列表卡住了。卡片是入口——点进去才展开该类清单，
+ * 总览始终只占一屏，不会把 80 个工具一次性铺开。
+ */
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.catalog-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.catalog-card:hover {
+  background: var(--accent);
+  border-color: var(--border-strong);
+}
+
+.catalog-card-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.catalog-card-name {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.catalog-card-count {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-card-tools {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 分类内的返回条：左侧返回、中间分类名、右侧数量。 */
+.picker-subhead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.picker-subhead-name {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* 列表下方的事实行：左边说明，右边「浏览全部 / 加载更多」。 */
+.picker-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.picker-foot .note-line {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 420px 约 7 行：分类切换后能立刻看出这一栏的规模，又不至于把页脚顶出视口。 */
+.picker-list {
+  max-height: 420px;
   margin: var(--space-2) 0 0;
   padding: 0;
   overflow-y: auto;
@@ -1174,7 +2098,7 @@ td.path,
   border-top: 1px solid var(--border);
 }
 
-.onb-row {
+.picker-row {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -1182,7 +2106,7 @@ td.path,
   border-bottom: 1px solid var(--border);
 }
 
-.onb-row-main {
+.picker-row-main {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -1192,27 +2116,46 @@ td.path,
 }
 
 /* 名称与描述各占一行：registry 的名称可以很长，混排会被后端字符串挤断。 */
-.onb-name,
-.onb-desc {
+.picker-name,
+.picker-desc {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.onb-desc {
+.picker-desc {
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }
 
-.onboarding-reopen {
-  margin-top: var(--space-2);
+.picker-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 名称 + 「最新版」徽标同一行；描述与命中说明各占一行。 */
+.picker-row-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* 搜索命中别名或可执行文件时的解释（M7-04）：不解释就像列表乱序。 */
+.match-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
 }
 
 /*
  * 提示（M6-01）：把「解释」从页面正文收进按需可见的气泡。
  *
- * 只在悬停与键盘聚焦时出现（`:focus-within`），不用 JS 管理开关；
- * 内容用 `aria-describedby` 关联，读屏在聚焦时能读到同一段文字。
+ * 气泡由 `Hint` 通过 portal 挂到 `body`，用 `position: fixed` 定位：
+ * 这样不会被 `.content` / `.stat small` / `.table-wrap` 的 `overflow` 裁掉，
+ * 坐标由组件按锚点算好并夹在视口内（上方放不下会自动翻到下方）。
+ * 这里只负责外观，不再用 `:hover` / `display:none` 控制显隐。
  */
 .hint {
   position: relative;
@@ -1245,25 +2188,100 @@ td.path,
 }
 
 .hint-pop {
-  position: absolute;
-  z-index: 30;
-  bottom: calc(100% + var(--space-2));
-  left: 50%;
+  position: fixed;
+  z-index: 60;
   width: max-content;
-  max-width: 320px;
-  transform: translateX(-50%);
+  max-width: min(320px, calc(100vw - var(--space-4)));
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--popover);
   color: var(--popover-foreground);
+  box-shadow: var(--shadow-md);
   font-size: var(--text-xs);
   line-height: var(--leading-relaxed);
   text-align: left;
-  display: none;
+  /* 气泡在光标下方时不抢事件，否则会自己触发 mouseleave 造成闪烁。 */
+  pointer-events: none;
 }
 
-.hint:hover .hint-pop,
-.hint:focus-within .hint-pop {
+/* ============ 页面分节标题（M7-02） ============ */
+/* 用于把长页面按对象分组（诊断页三组），只做分隔，不做视觉强调。 */
+.section-title {
   display: block;
+  margin: var(--space-6) 0 var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-wide);
+}
+
+.section-title:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ============ 风险分组（M7-02 / M7-06 / M7-07） ============ */
+/* 「需确认」不是错误，是必须由人判断的项：用 warning 底板 + 左侧色条，不用红色。 */
+.risk-group {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: var(--warning-surface);
+}
+
+.risk-group-title {
+  color: var(--warning);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.risk-group-note {
+  margin-top: var(--space-1);
+  color: var(--foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+/* 清单项里的需确认标记：只加一条左边，不整块染色（列表密度高）。 */
+.basket-item.risk {
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--warning);
+}
+
+/* ============ 撤销条（M7-02 / M7-06） ============ */
+.undo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+/* ============ 批量确认分组（M7-07） ============ */
+.batch-plan-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.batch-plan-group + .batch-plan-group {
+  margin-top: var(--space-3);
+}
+
+.batch-ack {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--foreground);
+  font-size: var(--text-xs);
 }

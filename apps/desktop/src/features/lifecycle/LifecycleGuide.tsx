@@ -105,15 +105,15 @@ export function LifecycleGuide({
           <span className="card-kicker">
             {action === "install" ? "mise install guide" : "mise lifecycle"}
           </span>
-          <h2>{action === "install" ? "装好 mise 再继续" : "更新 mise 本身"}</h2>
+          <h2>{action === "install" ? "安装 mise 后继续" : "更新 mise 本身"}</h2>
         </div>
         <span className="pill accent">计划先行</span>
       </div>
 
       <p className="muted">
         {action === "install"
-          ? "本应用不代替你决定安装方式：先看计划（命令、PATH、权限、失败原因），确认后才执行。"
-          : "只更新 mise 自身，不动你已安装的工具版本；先看计划，确认后才执行。"}
+          ? "本应用不替你决定安装方式。先查看计划（命令、PATH、权限、失败原因），确认后执行。"
+          : "只更新 mise 自身，不影响已安装的工具版本；先查看计划，确认后执行。"}
       </p>
 
       {state.status === "idle" && (
@@ -164,7 +164,7 @@ export function LifecycleGuide({
             {state.cancelRequested ? " · 正在取消…" : "…"}
           </p>
           <p className="muted note-line">
-            执行期间会终止整棵进程树（含包管理器的子进程）；取消后环境可能留下未完成的下载目录。
+            取消会终止该命令及其子进程，可能留下未完成的下载目录。
           </p>
           <div className="actions">
             <button
@@ -210,7 +210,7 @@ export function LifecycleGuide({
 
       {state.status !== "running" && state.status !== "done" && (
         <p className="muted note-line">
-          复制命令不等于执行；本应用只在你确认后运行上面这条命令，不执行远程安装脚本。
+          复制命令不会执行。仅在确认后运行该命令，不执行远程安装脚本。
         </p>
       )}
     </section>
@@ -296,7 +296,7 @@ function PlanDetails({
           <button className="btn sm" data-lifecycle-copy onClick={() => void onCopy(plan.display)}>
             {copied === "ok" ? "已复制" : "复制命令"}
           </button>
-          {copied === "fail" && <span className="muted">复制失败：请手动选中命令再复制。</span>}
+          {copied === "fail" && <span className="muted">复制失败，请手动选择命令。</span>}
         </div>
       )}
     </>

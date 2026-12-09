@@ -43,7 +43,7 @@ export function ProjectPage({
     const target = path.trim();
     if (!target) {
       setScan(null);
-      setError("请先输入一个目录路径（项目根或它下面的任意目录）。");
+      setError("请输入目录路径，例如项目根或其子目录。");
       setPhase("error");
       return;
     }
@@ -91,8 +91,8 @@ export function ProjectPage({
         </div>
 
         <p>
-          输入项目里的任意目录（含子目录），会向上查找第一个含配置文件的目录作为项目根；只读取配置，
-          不执行 <code>mise use</code>／<code>mise install</code>。
+          输入项目内任意目录（含子目录），会向上查找第一个含配置文件的目录作为项目根。只读取配置，
+          不执行 <code>mise use</code> 与 <code>mise install</code>。
         </p>
 
         <div className="actions">
@@ -113,8 +113,8 @@ export function ProjectPage({
         </div>
 
         <p className="note-line">
-          差异对照用的是本机最近一次检测的 <span className="mono">mise ls</span> 快照（当前 {state.tools.length} 个工具）；
-          刚装过工具的话，先点顶栏「重新检测」再扫描。
+          差异对照使用最近一次检测的 <span className="mono">mise ls</span> 快照（当前 {state.tools.length} 个工具）。
+          安装工具后，请先「重新检测」再扫描。
         </p>
         {state.toolsError && <p className="warning note-line">工具快照读取失败：{state.toolsError}</p>}
         {phase === "error" && <p className="error-text">{error}</p>}
@@ -125,8 +125,8 @@ export function ProjectPage({
           <div className="basket-empty">
             <b>没有找到项目配置</b>
             <p>
-              从「{path.trim()}」向上都没有 <span className="mono">mise.toml</span> 或{" "}
-              <span className="mono">.tool-versions</span>。这里不猜项目根：请确认路径，或先由项目自己创建配置文件。
+              从「{path.trim()}」向上未找到 <span className="mono">mise.toml</span> 或{" "}
+              <span className="mono">.tool-versions</span>。不会向上猜测项目根，请确认路径，或先在项目中创建配置文件。
             </p>
           </div>
         </section>
@@ -166,7 +166,7 @@ export function ProjectPage({
           <section className="card">
             <div className="card-head">
               <div>
-                <span className="card-kicker">项目请求 vs 当前激活</span>
+                <span className="card-kicker">项目请求 / 当前激活</span>
                 <h2>逐项差异</h2>
               </div>
             </div>
@@ -252,7 +252,7 @@ export function ProjectPage({
                       {copied?.tool === diff.tool && copied.ok ? "已复制" : "复制命令"}
                     </button>
                     {copied?.tool === diff.tool && !copied.ok && (
-                      <span className="warning">剪贴板不可用，请手动选择命令</span>
+                      <span className="warning">剪贴板不可用，请手动复制</span>
                     )}
                   </div>
                 </div>
