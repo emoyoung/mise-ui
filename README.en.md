@@ -29,11 +29,12 @@ mise-ui does not replace mise. It turns "find mise, review the tools it manages,
 | --- | --- |
 | Product direction and prototype | Signed off (M0); page structure frozen |
 | Desktop shell | Tauri 2 + React + TypeScript; read-only pages, basket, preflight, single and batch install |
-| Onboarding | Three-step first-run overlay backed by real `mise registry` data |
+| Onboarding | Three-step first-run overlay backed by real `mise registry` data; one-click mise install from the official GitHub release |
 | Recommended presets | Data-driven catalog, category browsing, per-item selection (M3-01/02/03) |
 | Project page | Read-only scan of `mise.toml` / `.tool-versions` with a four-state diff |
 | Install-method evidence | Diagnostics explains how mise was installed instead of only asserting it |
-| Packaging | NSIS target configured; signing uses a self-signed certificate until a trusted one is available |
+| Packaging | NSIS per-user installer; self-signed with a DigiCert timestamp. No trusted certificate is planned for v0.1 (ADR-0033) |
+| App updates | Check / download / install separated; download and signature verification verified locally, release not published yet |
 | CI | docs / web / rust core / Windows shell, plus macOS and Linux shell checks |
 
 See [STATUS](docs/STATUS.md) (Chinese) and [ROADMAP](docs/ROADMAP.md) for details.

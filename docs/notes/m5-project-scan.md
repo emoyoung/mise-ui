@@ -1,5 +1,7 @@
 # M5-01 — 项目扫描（只读）
 
+> 历史笔记（2026-12-08）：对应分支已合并，仅作决策留痕。当前行为以 [STATUS](../STATUS.md) 与 [ARCHITECTURE](../ARCHITECTURE.md) 为准。
+
 Last updated: 2026-12-08
 Branch: `feat/m5-project-scan`（基于 `7785f8c`，工作树 `../mise-ui-m5`）
 Rule: 本树只改独占文件 + 4 处共享注册点；STATUS / CHANGELOG / ROADMAP / PRODUCT 由集成树统一改写（见 [PARALLEL-WORK.md](PARALLEL-WORK.md)）。

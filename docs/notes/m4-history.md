@@ -1,5 +1,7 @@
 # M4-05 交接：操作历史与诊断导出
 
+> 历史笔记（2026-12-08）：对应分支已合并，仅作决策留痕。当前行为以 [STATUS](../STATUS.md) 与 [ARCHITECTURE](../ARCHITECTURE.md) 为准。
+
 Date: 2026-12-08
 Branch: `feat/m4-history`（基线 `integration/m3-m4-m5`，工作树 `../mise-ui-history`）
 

@@ -1,5 +1,7 @@
 # m4-lifecycle 工作笔记（M4-01）
 
+> 历史笔记（2026-12-08）：对应分支已合并，仅作决策留痕。当前行为以 [STATUS](../STATUS.md) 与 [ARCHITECTURE](../ARCHITECTURE.md) 为准。
+
 Last updated: 2026-12-08
 Branch: `feat/m4-lifecycle`（基于 `7785f8c`）
 Scope: M4-01 安装方式检测（含证据链）。**没有**改前端分层，**没有**改 STATUS / CHANGELOG / ROADMAP / PRODUCT / styleguide。

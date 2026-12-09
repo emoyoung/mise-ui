@@ -3,7 +3,7 @@
 [![CI](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml)
 
 > **Unofficial, Windows-first desktop GUI for [mise](https://mise.jdx.dev).**
-> Status: read-only pages, one install basket with preflight and batch install, first-run onboarding, recommended presets and a read-only project page. English summary: [README.en.md](README.en.md).
+> Status: pre-release (v0.1.0 not published yet). Read-only pages, one install basket with preflight and batch install, first-run onboarding with one-click mise install, recommended presets, a read-only project page, local operation history. English summary: [README.en.md](README.en.md).
 
 mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把「检测 mise、管理工具、挑选版本、统一安装」变成可审阅的图形流程。
 
@@ -12,7 +12,7 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 ## 它解决什么
 
 - 电脑上已有 mise：识别安装方式、版本、数据目录与更新渠道，不重复安装。
-- 没有 mise：给出当前平台的一键安装方案，先展示命令与影响范围。
+- 没有 mise：一键安装（下载官方 zip、校验 SHA-256、装到用户目录并追加用户级 PATH），或复制命令自行安装。
 - 安装开发工具：Node、Bun、pnpm、Java、Maven、Gradle、Python、uv、Rust 等，可按需只装一个。
 - 版本与发行版可调：JDK 可选 Temurin / OpenJDK / Zulu，Python 可选 CPython / PyPy。
 - 统一安装：从工具页或推荐组合里挑选，全部汇入一个安装清单，最后一次预检与执行。
@@ -33,14 +33,13 @@ mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把�
 | 项目 | 状态 |
 | --- | --- |
 | 产品方向与交互原型 | M0 已签收（2026-12-08），页面结构冻结 |
-| Tauri 应用 | M1 只读三页 + M2 清单/预检 + 单项与批量安装（M2-01~M2-05）已落地；CI 四作业全绿 |
-| 真实 mise 调用 | 检测、工具清单、诊断、更新检查均已用本机 mise 验证 |
+| Tauri 应用 | M1 只读三页、M2 清单/预检/单项与批量安装、M3 推荐组合、M4 mise 生命周期与诊断、M5-01 项目页、M6 首启与文案已落地；CI 四作业全绿 |
+| 真实 mise 调用 | 检测、工具清单、诊断、更新检查、预检、安装与批量均用本机 mise 验证 |
 | 设计系统 | Magpie 骨架 + shadcn 视觉已固定为规则与令牌，由 CI 校验（2026-12-08） |
-| 安装与预检 | 预检（复用/新装/升级/需确认）、单项安装、批量安装 + 流式日志 + 取消、首启真实流程均已接入 |
-| 推荐组合 | 数据驱动（M3-01/02/03）：分类浏览、详情逐项挑选、加入清单不自动安装 |
+| 一键安装 mise | 从 GitHub 官方 release 下载 zip、校验 SHA-256、解压到 `%LOCALAPPDATA%` 并追加用户级 PATH；不覆盖已有安装（ADR-0034） |
 | 项目页 | 只读扫描 `mise.toml` / `.tool-versions`，四态差异 + 可复制命令（M5-01） |
-| 开源流程与文档 | 已建立，后续每个 PR 维护 |
-| 打包与签名 | NSIS 目标已配置；签名先用自签名跑通链路（ADR-0026） |
+| 打包与更新 | NSIS 按用户安装、自签名 + 时间戳；应用自身更新为「检查 / 下载 / 安装」三分离，下载与验签已验证，发布未执行（ADR-0033） |
+| 当前版本 | v0.1.0 尚未正式发布；GitHub 上为 draft Release |
 
 详见 [项目状态](docs/STATUS.md) 与 [路线图](docs/ROADMAP.md)。
 
@@ -88,7 +87,6 @@ pnpm test:ui      # 前端纯逻辑测试
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 技术栈、模块边界、mise 契约、安全 |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 已接受的架构与产品决策 |
 | [docs/design/DESIGN-SYSTEM.md](docs/design/DESIGN-SYSTEM.md) | 设计令牌、排版、组件配方与新功能流程（强制） |
-| [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md) | 新手维护者的 GitHub 设置与社区流程 |
 | [docs/RELEASING.md](docs/RELEASING.md) | 版本、发布、签名、更新与回滚 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 开发、提交、PR、评审与文档要求 |
 | [SECURITY.md](SECURITY.md) | 漏洞报告与支持范围 |
@@ -97,12 +95,12 @@ pnpm test:ui      # 前端纯逻辑测试
 
 ## 参与贡献
 
-项目在 M2（安装清单与单工具安装），最有价值的贡献是：
+项目处于 v0.1.0 发布前（M6 已完成，只剩发布与发布后验证），最有价值的贡献是：
 
-- 评审清单抽屉的交互与文案；
-- 提交 Windows 上的 mise 版本/安装方式兼容性样本；
-- 认领路线图中的 M2 任务；
-- 补充英文文档。
+- 在干净 Windows 上跑 smoke test，提交真实环境样本（尤其 WinGet / Scoop / Homebrew 安装的 mise）；
+- 评审首启与清单的文案，指出「需要读解释才知道下一步」的地方；
+- 认领路线图中的待发布项与 STATUS 的 Open decisions；
+- 补充 macOS / Linux 的运行时验证。
 
 开始前请读 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
 

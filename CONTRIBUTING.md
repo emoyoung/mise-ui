@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你愿意参与 mise-ui。项目处于 **M2（安装清单与单工具安装）**：桌面壳已能读取本机 mise 并把选择保存到清单草稿，但还没有可安装的正式版本；现在最有价值的贡献是清单交互评审、Windows 兼容性样本和 M2 任务。
+感谢你愿意参与 mise-ui。项目处于 **v0.1.0 发布前**：M0–M4 与 M6 已实现并在真机验证过主链路，只剩发布与发布后才能做的验证（见 [docs/STATUS.md](docs/STATUS.md)）。现在最有价值的贡献是干净 Windows 上的 smoke test、首启与清单的文案评审，以及 macOS / Linux 的运行时验证。
 
 参与即表示同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)；安全问题请走 [SECURITY.md](SECURITY.md)，不要公开提 issue。
 

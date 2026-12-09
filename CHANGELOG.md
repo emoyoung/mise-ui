@@ -60,7 +60,7 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 - 未检测到 mise 时提供 WinGet 安装引导，先展示命令与影响范围。
 - 推荐组合支持逐项勾选、改版本/发行版，并加入统一清单；不要求全部安装。
 - 清单支持版本/发行版调整、复用/新装/升级预检、全局/仅安装范围、统一安装日志与完成清空。
-- 开源流程文档：README、AGENTS、STATUS、ROADMAP、PRODUCT、ARCHITECTURE、DECISIONS、CONTRIBUTING、SECURITY、RELEASING、OPEN_SOURCE。
+- 开源流程文档：README、AGENTS、STATUS、ROADMAP、PRODUCT、ARCHITECTURE、DECISIONS、CONTRIBUTING、SECURITY、RELEASING。
 - GitHub issue/PR 模板、CI 文档与原型校验。
 
 ### Fixed

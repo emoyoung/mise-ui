@@ -1,5 +1,7 @@
 # M4-04 shell 集成诊断（工作笔记）
 
+> 历史笔记（2026-12-08）：对应分支已合并，仅作决策留痕。当前行为以 [STATUS](../STATUS.md) 与 [ARCHITECTURE](../ARCHITECTURE.md) 为准。
+
 Last updated: 2026-12-08
 Branch: `feat/m4-shell`（工作树 `../mise-ui-m4`，基线 `integration/m3-m4-m5`）
 状态: Done（验证见下）

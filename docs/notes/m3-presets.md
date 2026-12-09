@@ -1,5 +1,7 @@
 # M3 推荐组合（分支 feat/m3-presets）
 
+> 历史笔记（2026-12-08）：对应分支已合并，仅作决策留痕。当前行为以 [STATUS](../STATUS.md) 与 [ARCHITECTURE](../ARCHITECTURE.md) 为准。
+
 Last updated: 2026-12-08
 
 交接片段。按 `docs/notes/PARALLEL-WORK.md`，本树**不直接改** STATUS / CHANGELOG / ROADMAP，
