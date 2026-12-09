@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { BatchPlan, InstallPlan } from "../../api";
+import type { BatchPlan, InstallPlan, SourceRow } from "../../api";
 import {
   PREFLIGHT_LABEL,
   PREFLIGHT_TONE,
@@ -8,29 +8,37 @@ import {
   batchResultNote,
   batchScopeConflicts,
   scopeConflictNotes,
+  toolSourceNote,
   type BatchDone,
   type BatchState
 } from "../../viewModel";
 
-function planRow(plan: InstallPlan) {
+function planRow(plan: InstallPlan, rows: SourceRow[]) {
+  // 「复用」不会下载，写下载源只会让人以为还要再下一遍。
+  const source = plan.preflight.kind === "reuse" ? null : toolSourceNote(rows, plan.tool);
   return (
     <li className="batch-plan-row" key={`${plan.spec}-${plan.scope}`}>
       <span className={`pill ${PREFLIGHT_TONE[plan.preflight.kind]}`}>
         {PREFLIGHT_LABEL[plan.preflight.kind]}
       </span>
-      <code className="batch-plan-spec">{plan.display}</code>
+      <div className="batch-plan-body">
+        <code className="batch-plan-spec">{plan.display}</code>
+        {source && <span className="batch-plan-source">{source}</span>}
+      </div>
     </li>
   );
 }
 
 export function BatchPanelView({
   batch,
+  rows,
   onConfirm,
   onCancel,
   onRetryFailed,
   onClose
 }: {
   batch: BatchState;
+  rows: SourceRow[];
   onConfirm: (plan: BatchPlan) => void;
   onCancel: () => void;
   onRetryFailed: (result: BatchDone) => void;
@@ -79,7 +87,7 @@ export function BatchPanelView({
             <div className="risk-group-title">
               需确认（{risky.length} 项）— 确认后会立即写入，不会自动回退
             </div>
-            <ul className="batch-plan-group">{risky.map(planRow)}</ul>
+            <ul className="batch-plan-group">{risky.map((plan) => planRow(plan, rows))}</ul>
             <label className="batch-ack">
               <input
                 type="checkbox"
@@ -94,7 +102,7 @@ export function BatchPanelView({
 
         {rest.length > 0 && (
           <ul className="batch-plan-group" data-batch-normal>
-            {rest.map(planRow)}
+            {rest.map((plan) => planRow(plan, rows))}
           </ul>
         )}
 
@@ -115,6 +123,7 @@ export function BatchPanelView({
 
   if (batch.status === "running") {
     const percent = batch.total === 0 ? 0 : Math.round((batch.index / batch.total) * 100);
+    const source = batch.spec ? toolSourceNote(rows, batch.spec.split("@")[0]) : null;
     return (
       <div className="batch-panel" data-batch-panel="running">
         <div className="batch-progress">
@@ -124,6 +133,11 @@ export function BatchPanelView({
               第 {Math.min(batch.index + 1, batch.total)} / {batch.total} 项
             </span>
           </div>
+          {source && (
+            <p className="install-source" data-batch-source>
+              下载源：{source}
+            </p>
+          )}
           <div className="batch-bar" aria-hidden="true">
             <span style={{ width: `${percent}%` }} />
           </div>

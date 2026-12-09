@@ -8,7 +8,7 @@ import type { View } from "../appTypes";
  * 保证同一列图标的光学重量一致。颜色一律 `currentColor`，
  * 由 `.nav-item` / `.nav-item.active` 决定，组件里不写颜色。
  *
- * 不用第三方图标库：整套只有 7 个图标，多一个依赖不值得；
+ * 不用第三方图标库：整套只有 8 个图标，多一个依赖不值得；
  * 品牌图标另在 `features/tools/toolIcons.ts`（simple-icons，实心路径），两者不要混用。
  */
 export type NavIconName = View | "guide";
@@ -53,6 +53,20 @@ const ICONS: Record<NavIconName, ReactNode> = {
   ),
   // 诊断：脉搏
   diagnostics: <path d="M22 12h-4l-3 9L9 3l-3 9H2" />,
+  // 设置：三条滑杆，比齿轮在小尺寸下更清楚
+  settings: (
+    <>
+      <path d="M4 6h8" />
+      <path d="M16 6h4" />
+      <circle cx="14" cy="6" r="2" />
+      <path d="M4 12h4" />
+      <path d="M12 12h8" />
+      <circle cx="10" cy="12" r="2" />
+      <path d="M4 18h8" />
+      <path d="M16 18h4" />
+      <circle cx="14" cy="18" r="2" />
+    </>
+  ),
   // 引导：指南针
   guide: (
     <>

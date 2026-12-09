@@ -5,12 +5,15 @@ import { PREFLIGHT_LABEL, installOutcomeNote, installPlanNote, preflightNote } f
 export function InstallPanelView({
   panel,
   confirmLabel = "确认安装",
+  sourceNote,
   onConfirm,
   onCancel
 }: {
   panel: InstallPanel;
   /** 确认按钮文案：安装用「确认安装」，切换默认版本用「确认切换」。 */
   confirmLabel?: string;
+  /** 本次下载使用的源（M8-03）；为空时不显示，不猜。 */
+  sourceNote?: string | null;
   onConfirm: (plan: InstallPlan, key: string) => void;
   onCancel: () => void;
 }) {
@@ -23,6 +26,7 @@ export function InstallPanelView({
       {plan && (
         <>
           <p className="install-note">{installPlanNote(plan)}</p>
+          {sourceNote && <p className="install-source">下载源：{sourceNote}</p>}
           <p className="basket-preflight-note">
             执行前预检：{PREFLIGHT_LABEL[plan.preflight.kind]} · {preflightNote(plan.preflight)}
           </p>

@@ -2641,6 +2641,315 @@ td.path,
   font-size: var(--text-xs);
 }
 
+/* ============ 设置：网络与下载源（M8-01） ============ */
+/*
+ * 设置页由若干 `.panel` 组成：代理 / 下载源 / 连通性。
+ * 「按工具覆盖」不做成单独区块，而是并进下载源列表——每个工具一行，
+ * 左边是它，右边是它的源。这样「不同工具支持不同镜像」是**看见**的，
+ * 不是读一段说明才知道。
+ */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.settings-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-label {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.settings-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.settings-fields .field .input {
+  width: 100%;
+}
+
+.settings-footnote {
+  margin-top: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+/* 下载源列表：一行一个工具，右侧是覆盖选择与实际生效结果。 */
+.source-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.source-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.source-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.source-name {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.source-mech {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.source-effective {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-custom {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.source-note {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+/* 连通性：两段（当前配置 / 国内镜像），每行一个地址。 */
+.probe-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.probe-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.probe-title {
+  margin-bottom: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.probe-row {
+  display: grid;
+  grid-template-columns: 8px 96px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 4px 0;
+  font-size: var(--text-xs);
+}
+
+.probe-name {
+  color: var(--foreground);
+}
+
+.probe-url {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.probe-result {
+  color: var(--muted-foreground);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 保存条跟在内容末尾，不做吸底：吸底会盖住最后一两行，而设置页并不长。 */
+.settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.settings-path {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-path code {
+  font-family: var(--font-mono);
+}
+
+.settings-notice {
+  color: var(--success);
+  font-size: var(--text-xs);
+}
+
+/* 设置页在窄窗下把「说明 / 控件」改成上下两行，避免分段控件被挤扁。 */
+@media (max-width: 900px) {
+  .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source-control {
+    align-items: stretch;
+  }
+
+  .source-effective {
+    text-align: left;
+  }
+}
+
+/* ============ 网络帮助（M8-02） ============ */
+/*
+ * 出现在下载失败的位置，不单独占一页：用户是在「装到一半失败」时遇到它，
+ * 不是在读设置说明时遇到它。两个动作对应两条修复路径——换源重试、去配代理。
+ */
+.network-help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--warning-surface);
+}
+
+.network-help-text {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.network-help-text > .dot {
+  flex: none;
+  margin-top: 6px;
+}
+
+.network-help-text > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.network-help-title {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.network-help-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+  word-break: break-word;
+}
+
+.network-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ============ 下载源标注（M8-03） ============ */
+/*
+ * 计划与批量进度里显示「这次从哪下载」。用户不需要记住设置页里选了什么，
+ * 也不需要在失败后猜是镜像还是官方源的问题。
+ */
+.install-source {
+  margin-top: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.batch-plan-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.batch-plan-source {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
 </style>
     <style>
       .sg-shell {

@@ -124,7 +124,11 @@ fn extensions(pathext: Option<&OsStr>) -> Vec<OsString> {
 }
 
 pub(crate) fn run(binary: &Path, args: &[&str]) -> Result<Output, Error> {
-    let output = Command::new(binary)
+    let mut command = Command::new(binary);
+    // 代理与镜像统一在这里注入：所有 mise 调用都走 run()，漏一处就会让
+    // 「设置里配了代理、实际却没生效」变成难查的问题。
+    crate::network::apply_active(&mut command);
+    let output = command
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

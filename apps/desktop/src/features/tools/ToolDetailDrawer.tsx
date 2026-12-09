@@ -21,6 +21,7 @@ import {
   type VersionFilter
 } from "../../viewModel";
 import { useDialogFocus } from "../../focus";
+import { NetworkHelp } from "../../components/NetworkHelp";
 import { SelectMenu } from "../../components/SelectMenu";
 
 /** 一次渲染多少条可安装版本；「再加载」每次追加这么多（M7-05）。 */
@@ -51,6 +52,8 @@ export function ToolDetailDrawer({
   writable,
   onAdd,
   onSetDefault,
+  onOpenSettings,
+  onEnableMirror,
   onClose
 }: {
   name: string;
@@ -60,6 +63,10 @@ export function ToolDetailDrawer({
   onAdd: (item: BasketItem) => void;
   /** 把已安装的版本设为全局默认；缺省时只显示状态。 */
   onSetDefault?: (item: BasketItem) => void;
+  /** 下载失败时跳转到网络设置。 */
+  onOpenSettings?: () => void;
+  /** 切到国内镜像并重试（由外壳实现并落盘）。 */
+  onEnableMirror?: () => Promise<void>;
   onClose: () => void;
 }) {
   const [remote, setRemote] = useState<RemoteState>({ status: "idle" });
@@ -220,6 +227,18 @@ export function ToolDetailDrawer({
             {remote.status === "error" && (
               <>
                 <p className="error-text">{remote.message}</p>
+                <NetworkHelp
+                  message={remote.message}
+                  onOpenSettings={onOpenSettings}
+                  onEnableMirror={
+                    onEnableMirror
+                      ? async () => {
+                          await onEnableMirror();
+                          await load();
+                        }
+                      : undefined
+                  }
+                />
                 <button className="btn" onClick={() => void load()}>重试</button>
               </>
             )}

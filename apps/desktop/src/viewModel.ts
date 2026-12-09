@@ -18,6 +18,7 @@ import type {
   LifecycleStatus,
   LifecycleStrategy,
   PreflightItem,
+  SourceRow,
   PreflightKind,
   PreflightReason,
   PreflightReport,
@@ -46,6 +47,49 @@ import type {
  * 同一概念在界面里只能有一种写法。改词只改这里，不在各页面各写一套——
  * 之前「清单 / 安装清单」「安装这一项 / 批量安装」并存，用户读不出区别。
  */
+/**
+ * 一次下载用的是什么源（M8-03）。
+ *
+ * 下载过程必须能回答「这个包从哪来」，否则用户无法判断慢是因为镜像还是官方源。
+ * 规则与设置页同源：用后端算好的 `SourceRow`，前端不重新推导哪些工具有镜像。
+ *
+ * 工具名不在能力表里时退回 GitHub 行：mise 的 ubi / aqua / http 后端大多从
+ * GitHub Release 取产物，这是最常见的默认，但**不声称**对所有后端都准确——
+ * 文案只写源的名字，不写具体 URL。
+ */
+export function toolSourceNote(rows: SourceRow[], tool: string): string | null {
+  if (rows.length === 0) return null;
+  const exact = rows.find((row) => row.id === tool);
+  const row = exact ?? rows.find((item) => item.id === "github");
+  if (!row) return null;
+  if (!row.url) return exact ? row.effective : `${row.effective}（未单独配置）`;
+  let host = row.url;
+  try {
+    host = new URL(row.url).host;
+  } catch {
+    // 地址不是合法 URL 时原样显示：用户至少能看到自己填了什么。
+    return `${row.effective}（${row.url}）`;
+  }
+  // 预设名与域名常常同源（npmmirror / npmmirror.com），再写一遍是噪音。
+  const label = host.split(".")[0];
+  if (label && row.effective.toLowerCase().includes(label.toLowerCase())) {
+    return row.effective;
+  }
+  return `${row.effective}（${host}）`;
+}
+
+/**
+ * 判断一条错误是否「像网络问题」（M8-02）。
+ *
+ * 只用于决定要不要在错误旁边给「启用国内镜像」的入口，不用于改变错误本身。
+ * 版本不存在、校验失败、权限不足都不应命中——给错建议比不给更浪费时间。
+ */
+export function looksLikeNetworkError(text: string): boolean {
+  return /error sending request|tcp connect|connection (closed|refused|reset)|timed out|timeout|dns|failed to connect|network is unreachable|HTTP 5\d\d|proxy|代理/i.test(
+    text
+  );
+}
+
 export const TERMS = {
   basket: "安装清单",
   addToBasket: "加入清单",

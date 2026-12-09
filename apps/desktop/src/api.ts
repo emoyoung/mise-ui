@@ -729,6 +729,8 @@ export function isMiseMissing(error: unknown): boolean {
 export interface MiseDownloadPlan {
   version: string;
   asset: { name: string; url: string; sha256: string; bytes: number };
+  /** 实际使用的下载通道：官方 CDN 或 GitHub Release。 */
+  source: "cdn" | "github";
   installRoot: string;
   binDir: string;
   exePath: string;
@@ -755,4 +757,95 @@ export function planMiseDownload(): Promise<MiseDownloadPlan> {
 
 export function installMiseFromGithub(confirmed: boolean): Promise<void> {
   return invoke<void>("install_mise_from_github", { confirmed });
+}
+
+
+// ---------------------------------------------------------------------------
+// 网络配置（M8-01）
+// ---------------------------------------------------------------------------
+
+export type ProxyMode = "system" | "none" | "custom";
+export type SourceMode = "direct" | "mirror";
+export type OverrideMode = "inherit" | "direct" | "mirror" | "custom";
+
+export interface ProxyConfig {
+  mode: ProxyMode;
+  /** `http://` 或 `https://`；不支持 socks。 */
+  url: string;
+  noProxy: string;
+}
+
+export interface SourceConfig {
+  mode: SourceMode;
+  /** 第三方 GitHub 加速前缀；空串表示不使用。 */
+  githubPrefix: string;
+}
+
+export interface ToolOverride {
+  mode: OverrideMode;
+  url: string;
+}
+
+export interface NetworkConfig {
+  schemaVersion: number;
+  proxy: ProxyConfig;
+  source: SourceConfig;
+  /** 键是工具 id（node / go / python / rust / github），未出现即跟随全局。 */
+  overrides: Record<string, ToolOverride>;
+}
+
+export interface SourceRow {
+  id: string;
+  label: string;
+  mechanism: string;
+  /** 是否支持镜像；false 时界面只显示「仅代理」。 */
+  supported: boolean;
+  effective: string;
+  url: string | null;
+  note: string;
+}
+
+export interface NetworkView {
+  config: NetworkConfig;
+  rows: SourceRow[];
+  /** `network.json` 的完整路径，界面要说明「设置存在哪里」。 */
+  path: string;
+  /** 文件损坏后按默认值恢复；界面必须提示，不能假装没发生。 */
+  recovered: boolean;
+}
+
+export interface ProbeResult {
+  id: string;
+  label: string;
+  url: string;
+  group: "current" | "mirror";
+  ok: boolean;
+  status: number | null;
+  ms: number;
+  error: string | null;
+}
+
+export const EMPTY_NETWORK_CONFIG: NetworkConfig = {
+  schemaVersion: 1,
+  proxy: { mode: "system", url: "", noProxy: "localhost,127.0.0.1,::1" },
+  source: { mode: "direct", githubPrefix: "" },
+  overrides: {}
+};
+
+export function getNetworkConfig(): Promise<NetworkView> {
+  return invoke<NetworkView>("get_network_config");
+}
+
+/** 只算不存：用于「改选项时实时看每个工具会走哪个源」。 */
+export function previewNetwork(config: NetworkConfig): Promise<SourceRow[]> {
+  return invoke<SourceRow[]>("preview_network", { config });
+}
+
+export function saveNetworkConfig(config: NetworkConfig): Promise<NetworkView> {
+  return invoke<NetworkView>("save_network_config", { config });
+}
+
+/** 连通性探测：会访问网络，只能由用户点击触发。 */
+export function probeNetwork(config: NetworkConfig): Promise<ProbeResult[]> {
+  return invoke<ProbeResult[]>("probe_network", { config });
 }

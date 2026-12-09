@@ -6,6 +6,18 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Added
 
+- 新增「设置 → 网络与下载源」：
+  - **代理**：跟随环境 / 不使用 / 自定义（跟随环境读取 `HTTP(S)_PROXY`）（`http://` 或 `https://`），可填例外主机；只影响本应用与它启动的 mise，不改系统代理。
+  - **下载源**：直连 / 国内镜像。国内镜像按工具能力分别生效——Node 用 npmmirror、Go 用阿里云、Python 用 npmmirror（改写 python-build-standalone 的 GitHub 地址）、Rust 用中科大；GitHub 资产可另填加速前缀（第三方，默认关闭，标注内容不经验证）。
+  - **按工具覆盖**：一行一个工具，可选「跟随全局 / 官方源 / 国内镜像 / 自定义地址」；Java 没有镜像机制，只显示「仅代理」并说明原因。
+  - **连通性**：并发探测当前配置与国内镜像，给出状态码与耗时；探测只读 1 字节。
+  - 设置保存在应用数据目录的 `network.json`，**不写** `~/.config/mise/config.toml`；因此只影响本应用发起的安装，终端里的 mise 不受影响。
+- 下载失败时在错误旁给出「启用国内镜像并重试」与「网络设置」；只有网络类错误才出现，版本不存在或校验失败不会建议换源。
+- 安装计划、批量计划、批量进度与 mise 一键安装的进度都会显示本次**下载源**（如「国内镜像 · npmmirror」「官方 CDN（mise.jdx.dev）」）；「复用」项不显示，因为它不会下载。
+
+### Changed
+
+- mise 一键安装改为**官方 CDN 优先**：`mise.jdx.dev/VERSION` → `SHASUMS256.txt` → zip，失败再回退 GitHub Release。两条通道都校验 SHA-256，国内网络不再必须先连上 GitHub 才能装 mise。
 - 工具详情支持按版本通道筛选：`全部 / 稳定版 / LTS`。LTS 按各工具公开约定推断（node 偶数主版本、java 8/11/17/21/25…、dotnet 偶数主版本），每条 LTS 线只列最新补丁；没有 LTS 约定的工具只提供「稳定版」，不硬造一档。预发布版本（alpha / beta / rc / nightly）带「预发布」标记，可一键排除。
 
 ### Changed

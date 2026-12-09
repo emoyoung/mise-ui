@@ -256,6 +256,27 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - 分类名与顺序：语言 → 工具链 → 实用工具 → 数据 → 基础设施，按「装一个项目时的决策顺序」排，不按字母、不按软件品类平铺。
 - 精选目录在 `viewModel.ts` 的 `TOOL_CATALOG`（80 个）；registry 有 1084 个，其余靠搜索与「浏览全部」到达。
 
+### 设置页（网络与下载源）
+
+页面由若干 `.panel` 组成（代理 / 下载源 / 连通性），外层 `.settings` 只管纵向间距；**不吸底**保存条——设置页不长，吸底会盖住最后一两行。
+
+- **一行一个设置**：`.settings-row`（左 `.settings-ident`：`.settings-label` 14 medium + `.settings-note` 12 muted；右 `.seg` 分段控件）。窄窗（≤900px）改上下两行，避免分段控件被挤扁。
+- **下载源列表** `.source-list > .source-row`（`grid-template-columns: minmax(0, 1fr) 200px`）：
+  - 左：`.source-name` 14 medium + `.source-mech` 12 mono muted（写清机制名，如 `MISE_NODE_MIRROR_URL`，便于核对）；
+  - 右：`SelectMenu` + `.source-effective`（实际生效结果，右对齐 12 muted）；
+  - 选「自定义地址」时在下一行展开 `.source-custom` 输入框（`grid-column: 1 / -1`）。
+  - **只有 `supported` 的工具才给选择器**；Java 这类没有镜像机制的工具显示 `.pill.out`「仅代理」+ 一行 `.source-note` 说明原因。不要给不支持的项一个禁用的下拉——那会让人以为是没配置好。
+- **连通性** `.probe-group` + `.probe-row`（`grid-template-columns: 8px 96px minmax(0, 1fr) auto`）：状态点 + 名称 + mono URL + 状态码与耗时；分「当前配置」「国内镜像」两段，前者回答能不能用，后者回答要不要切。
+- 页脚 `.settings-actions`：左 `.settings-path`（12 muted，写配置文件完整路径），右 `.btn.primary`「保存」；未改动时禁用。
+- 侧栏「设置」放在最后并靠底（`.nav-group.is-tail { margin-top: auto }`）：它是全局配置，不属于任何一条任务流。
+
+### 下载源标注（计划与批量）
+
+- 单次计划：`.install-source`（12 muted）放在命令说明下方，文案「下载源：国内镜像 · npmmirror」。**必须能在确认前看到**，不能只在设置页里存在。
+- 批量计划行：`.batch-plan-row` 内用 `.batch-plan-body` 纵向排「命令 + 下载源」，不要把源塞进同一行——长命令会被挤成两行，源也被推到边上。
+- 「复用」项不显示下载源：它不会下载，写了只会让人以为还要再下一遍。
+- 运行态同样显示（批量进度条上方、mise 一键安装的下载进度下方），因为「慢」发生在运行时，不是计划时。
+
 ### 首次启动引导
 
 `.overlay.onboarding` + `.onb-card`（640px、圆角 `--radius-xl`、`--popover`、`--shadow-lg`、`max-height: 88vh`，内容区独立滚动）。
@@ -267,6 +288,7 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 ### 提示与空状态
 
+- **网络帮助（M8-02）**：`.network-help`（`--warning-surface` 底 + `--border` 描边 + `.dot.amber`）只出现在下载失败的错误旁边，标题「下载被网络中断」+ 原始错误 + 两个动作：`.btn.sm.primary`「启用国内镜像并重试」、`.btn.sm.ghost`「网络设置」。不要把它做成全局 toast——失败发生在具体位置，修复入口也应在那。
 - **「?」提示（M6-01 / ADR-0035）**：`.hint > .hint-btn + .hint-pop`。用于承载「原因、边界、免责、实现细节」这类**不是当前决策必需**的文字；正文只留状态、目标、体积与下一步。
   - 触发元素必须是 `<button>`（键盘可聚焦）；悬停、键盘聚焦、点击后保持聚焦都会显示，`Escape`、移出、失焦收起。
   - 气泡通过 portal 挂到 `body`、`position: fixed` 定位：**不能**用 `position: absolute` —— 祖先的 `overflow`（`.content`、`.stat small`、`.table-wrap`）会把它裁掉，`left: 50%` 在靠边时还会越出视口。

@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use mise_core::network::{self, NetworkConfig, ProbeResult, SourceRow};
+
 #[tauri::command]
 fn detect_mise() -> Result<mise_core::MiseInfo, String> {
     mise_core::detect_mise().map_err(|error| error.to_string())
@@ -630,6 +632,75 @@ fn install_mise_from_github(app: AppHandle, confirmed: bool) -> Result<(), Strin
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// 网络配置（M8-01）
+// ---------------------------------------------------------------------------
+
+/// 设置页需要的全部事实：配置、每个工具的覆盖结论、文件路径、是否从损坏中恢复。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NetworkView {
+    config: NetworkConfig,
+    rows: Vec<SourceRow>,
+    path: String,
+    recovered: bool,
+}
+
+fn network_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map_err(|error| format!("无法定位应用数据目录：{error}"))
+}
+
+fn network_view(
+    app: &AppHandle,
+    config: &NetworkConfig,
+    recovered: bool,
+) -> Result<NetworkView, String> {
+    let dir = network_dir(app)?;
+    Ok(NetworkView {
+        config: config.clone(),
+        rows: network::plan(config),
+        path: network::config_path(&dir).to_string_lossy().to_string(),
+        recovered,
+    })
+}
+
+#[tauri::command]
+fn get_network_config(app: AppHandle) -> Result<NetworkView, String> {
+    let dir = network_dir(&app)?;
+    let loaded = network::load(&network::config_path(&dir)).map_err(|error| error.to_string())?;
+    network_view(&app, &loaded.config, loaded.recovered)
+}
+
+/// 只算不存：界面在用户改选项时实时预览「每个工具会走哪个源」。
+#[tauri::command]
+fn preview_network(config: NetworkConfig) -> Result<Vec<SourceRow>, String> {
+    network::validate(&config)?;
+    Ok(network::plan(&config))
+}
+
+#[tauri::command]
+fn save_network_config(app: AppHandle, config: NetworkConfig) -> Result<NetworkView, String> {
+    let dir = network_dir(&app)?;
+    let path = network::config_path(&dir);
+    network::save(&path, &config).map_err(|error| error.to_string())?;
+    // 立刻生效：后续的 mise 调用都会读到新配置，不需要重启应用。
+    network::set_active(config.clone());
+    network_view(&app, &config, false)
+}
+
+/// 连通性探测。会访问网络，只能由用户点击触发；探测用的是**草稿**配置，
+/// 这样「先测再保存」和「保存后测」结论一致。
+#[tauri::command]
+async fn probe_network(config: NetworkConfig) -> Vec<ProbeResult> {
+    // reqwest 的 blocking 客户端会自建 runtime，直接在 async 上下文里用会卡死
+    // （Tauri 的 async 命令就跑在 async runtime 上）。放到 blocking 线程池里执行。
+    tauri::async_runtime::spawn_blocking(move || network::probe(&config))
+        .await
+        .unwrap_or_default()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -637,6 +708,17 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BatchRunner::default())
         .manage(LifecycleRunner::default())
+        .setup(|app| {
+            // 网络配置在启动时读一次并放进全局状态：所有 mise 子进程都从这里取代理与镜像。
+            // 读失败不阻塞启动——最坏情况是「设置没生效」，用户仍能在设置页里看到并重存。
+            if let Ok(dir) = app.path().app_data_dir() {
+                match network::load(&network::config_path(&dir)) {
+                    Ok(loaded) => network::set_active(loaded.config),
+                    Err(error) => eprintln!("could not load network config: {error}"),
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             detect_mise,
             list_tools,
@@ -665,7 +747,11 @@ pub fn run() {
             execute_lifecycle,
             cancel_lifecycle,
             plan_mise_download,
-            install_mise_from_github
+            install_mise_from_github,
+            get_network_config,
+            preview_network,
+            save_network_config,
+            probe_network
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

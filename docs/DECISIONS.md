@@ -1346,3 +1346,37 @@ v0.1 只做自签名，**不申请 SignPath，也不购买商业证书**。分�
 | 更新通道分级 | 只 stable / stable+beta 双通道 | v0.1.1 前定；双通道要两套 endpoint 与两套 latest.json |
 
 包格式、代码签名方案、操作历史存储、英文文档时机已在 **ADR-0026** 决定，不再挂在这里。
+
+## ADR-0041 — 网络配置用进程环境变量注入，镜像按工具能力分档
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+国内网络下有两类失败：mise 本体下载（GitHub API + Release 资产）与工具下载（mise 子进程）。后者的可替换点因工具而异——node / go / rust 有 mise 原生的镜像变量，python 只能改写 GitHub 前缀，java 没有任何镜像变量。用户要求「可配置全局代理」与「提供国内镜像」，同时明确「不同工具可选择的镜像不一样，不能增加负担」。
+
+约束来自既有决策：不静默修改用户配置（ADR-0012 / ADR-0018）；写入类操作先给计划；镜像不能降低校验强度。
+
+**Decision**
+1. **三层模型**：① 全局代理（跟随环境 / 不使用 / 自定义）；② 全局下载源（直连 / 国内镜像）；③ 按工具覆盖（只对**有镜像机制**的工具出现，默认跟随全局）。不做「每个工具一个镜像页」，也不把镜像选择塞进安装向导。
+2. **只注入环境变量，不写 mise 配置**。所有 `mise` 子进程统一经 `binary::run` / `stream::Runner::spawn` 注入；变量只用 mise 2026.12.4 实测支持的：`MISE_NODE_MIRROR_URL`、`MISE_GO_DOWNLOAD_MIRROR`、`MISE_URL_REPLACEMENTS`、`RUSTUP_DIST_SERVER`、`RUSTUP_UPDATE_ROOT`。代价是只影响本应用发起的安装，终端里的 mise 不受影响——界面必须写明。
+3. **镜像只改「从哪下载」，不关校验**：mise 仍校验 checksum；mise 本体仍校验 SHA-256。
+4. **mise 本体优先官方 CDN**：`mise.jdx.dev/VERSION` → `SHASUMS256.txt` → `v{ver}/mise-v{ver}-windows-{arch}.zip`，完全绕开 GitHub；失败再回退 GitHub Release。两条通道都返回官方校验和，回退不降低安全性。
+5. **第三方 GitHub 加速默认关闭**。前缀由用户显式填写（示例 `https://gh-proxy.com/`），界面标注「第三方，内容不经验证」。填写后 GitHub 资产统一走该前缀，此时不再单独把 Python 指向 npmmirror——两条规则会命中同一个 URL，而 mise 只取第一条，顺序在 JSON 序列化后没有保证。
+6. **失败现场给一键修复**，不要求用户先理解设置：下载失败的错误旁边给「启用国内镜像并重试」与「网络设置」。前者落盘 `source.mode = mirror` 后重试原操作。
+7. **代理只支持 `http://` / `https://`**。本应用自己的下载器（reqwest）未开 socks 特性，允许填写 `socks5://` 只会得到「测试通过、下载失败」。
+
+**Consequences**
+- 配置存在应用数据目录的 `network.json`，与 mise 的 `~/.config/mise/config.toml` 分离；卸载应用不会留下对 mise 的隐式影响。
+- 用户若已在 mise 配置里写了镜像，本应用的环境变量会覆盖同名设置（环境变量优先级高于配置文件）。这是有意的：设置页显示的就是实际生效值；但**不会**改写那些文件。
+- 「国内镜像」对 Java 无效，界面如实标「仅代理」；这是上游没有可替换地址，不是实现遗漏。
+- 探测是并发 + 每个地址 6s 超时，最坏等待约 6s；探测只读 1 字节，不下载完整产物。
+- 新增命令 4 条（get / preview / save / probe），Tauri 命令总数 28 → 32。
+
+**Alternatives**
+- 直接写 `~/.config/mise/config.toml`：能让终端也生效，但会改用户配置、与项目级配置产生优先级纠缠，且难以撤销。拒绝。
+- 一个「国内镜像」总开关覆盖全部工具：java 没有镜像机制，开关会对它撒谎。拒绝。
+- 在安装向导里先让用户选镜像：多数用户在失败之前不知道自己要选什么；把决策提前等于增加负担。拒绝。
+- 用系统代理设置代替应用内配置：应用无法可靠读取 Windows 的 PAC/WinINET 配置，且用户可能只想让 mise 走代理。拒绝。
+
+**Evidence**
+2026-12-09 本机 mise 2026.12.4 实测：`MISE_NODE_MIRROR_URL` / `MISE_GO_DOWNLOAD_MIRROR` / `MISE_URL_REPLACEMENTS` 均能被 `mise settings get` 读到；冷缓存 + 坏代理（`HTTPS_PROXY=http://127.0.0.1:1`）下 `mise ls-remote node` 立即失败，证明 mise 遵守代理变量。镜像可达性：npmmirror node 302→CDN、阿里云 Go 200、npmmirror python-build-standalone 302→CDN 且资产可读、中科大 rust-static 200。官方 CDN：`VERSION` 返回 `2026.12.5`，`SHASUMS256.txt` 与 zip 均 200；`cdn_release_exposes_version_and_checksum` 走真实网络通过。`cargo test -p mise-core` 185 项通过（含网络模块 17 项）。

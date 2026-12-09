@@ -5,6 +5,7 @@ import {
   cancelBatch,
   detectMise,
   errorText,
+  getNetworkConfig,
   isMiseMissing,
   isTauri,
   listTools,
@@ -13,13 +14,17 @@ import {
   markOnboardingDone,
   planBatch,
   preflightBasket,
+  previewNetwork,
+  probeNetwork,
   saveBasket,
+  saveNetworkConfig,
   scanProject,
   startBatch,
   type Basket,
   type BasketItem,
   type BatchEvent,
   type BatchPlan,
+  type NetworkConfig,
   type Scope,
   type ToolInstall
 } from "./api";
@@ -46,6 +51,7 @@ import {
   navGroupOf,
   type BasketState,
   type LoadState,
+  type NetworkState,
   type OnboardingState,
   type PreflightState,
   type View
@@ -60,6 +66,7 @@ import { InstalledPage } from "./pages/InstalledPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PresetsPage } from "./pages/PresetsPage";
 import { ProjectPage } from "./pages/ProjectPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { BasketDrawer } from "./features/basket/BasketDrawer";
 import { PlanDialog } from "./features/install/PlanDialog";
@@ -92,6 +99,8 @@ export default function App() {
   );
   // 主题：默认跟随系统；用户点顶栏按钮后按「系统 → 浅色 → 深色」循环并记住选择。
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => readStoredTheme());
+  // 网络设置：只在第一次打开设置页时读取，不在启动时联网或读盘。
+  const [network, setNetwork] = useState<NetworkState>({ status: "idle" });
   // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
   const saveChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -104,6 +113,46 @@ export default function App() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, [themeMode]);
+
+  const loadNetwork = useCallback(async () => {
+    setNetwork({ status: "loading" });
+    try {
+      const view = await getNetworkConfig();
+      setNetwork({ status: "ready", view });
+    } catch (error) {
+      setNetwork({ status: "error", message: errorText(error) });
+    }
+  }, []);
+
+  // 启动时读一次本地配置（不联网）：计划与批量要在下载前显示「用的是什么源」。
+  useEffect(() => {
+    if (network.status === "idle") void loadNetwork();
+  }, [network.status, loadNetwork]);
+
+  /** 任何「下载失败」的现场都跳到同一处设置；同时收起浮层，避免两层遮罩叠在一起。 */
+  const openNetworkSettings = useCallback(() => {
+    setOnboarding(null);
+    setBasketOpen(false);
+    setPlanTarget(null);
+    setView("settings");
+  }, []);
+
+  /**
+   * 一键切到国内镜像（并落盘）。
+   *
+   * 只改 `source.mode`，保留用户已填的代理与自定义地址；调用方负责在成功后重试原操作。
+   * 失败时把错误抛回调用方——现场提示比全局 toast 更容易定位。
+   */
+  const enableMirror = useCallback(async () => {
+    const current = await getNetworkConfig();
+    const next = await saveNetworkConfig({
+      ...current.config,
+      source: { ...current.config.source, mode: "mirror" }
+    });
+    setNetwork({ status: "ready", view: next });
+  }, []);
+
+  const networkRows = network.status === "ready" ? network.view.rows : [];
 
   const load = useCallback(async () => {
     if (!isTauri()) {
@@ -421,8 +470,11 @@ export default function App() {
         </div>
 
         <nav className="nav" aria-label="主导航">
-          {NAV_GROUPS.map((group) => (
-            <div className="nav-group" key={group.label ?? "home"}>
+          {NAV_GROUPS.map((group, index) => (
+            <div
+              className={`nav-group${index === NAV_GROUPS.length - 1 ? " is-tail" : ""}`}
+              key={group.label ?? group.items[0]}
+            >
               {group.label && <div className="nav-label">{group.label}</div>}
               {group.items.map((item) => (
                 <button
@@ -519,6 +571,8 @@ export default function App() {
               onAdd={addToBasket}
               onInstallNow={(item) => openPlan(item, "install")}
               onSetDefault={(item) => openPlan(item, "default")}
+              onOpenSettings={openNetworkSettings}
+              onEnableMirror={enableMirror}
               focusSearchKey={toolsFocusKey}
             />
           )}
@@ -531,6 +585,8 @@ export default function App() {
               onInstallVersion={(item) => openPlan(item, "install")}
               onAddToBasket={addToBasket}
               onBrowseRegistry={browseTools}
+              onOpenSettings={openNetworkSettings}
+              onEnableMirror={enableMirror}
             />
           )}
           {/* 推荐组合是内置数据，不依赖 mise 检测结果，所以不挂在 ready 分支下。 */}
@@ -552,6 +608,20 @@ export default function App() {
           )}
           {state.status === "ready" && view === "project" && (
             <ProjectPage state={state} onScan={scanProjectPath} />
+          )}
+          {/* 设置不挂在 ready 分支下：装 mise 本身就需要代理或镜像。 */}
+          {view === "settings" && (
+            <SettingsPage
+              state={network}
+              onReload={() => void loadNetwork()}
+              onPreview={previewNetwork}
+              onProbe={probeNetwork}
+              onSave={async (config: NetworkConfig) => {
+                const next = await saveNetworkConfig(config);
+                setNetwork({ status: "ready", view: next });
+                return next;
+              }}
+            />
           )}
         </div>
       </main>
@@ -581,6 +651,9 @@ export default function App() {
           setBasketOpen(false);
           setView("tools");
         }}
+        sourceRows={networkRows}
+        onOpenSettings={openNetworkSettings}
+        onEnableMirror={enableMirror}
       />
 
       {planTarget && (
@@ -588,6 +661,7 @@ export default function App() {
           key={`${planTarget.kind}:${basketKey(planTarget.item)}`}
           item={planTarget.item}
           kind={planTarget.kind}
+          rows={networkRows}
           onClose={() => setPlanTarget(null)}
           onDone={() => void load()}
         />
@@ -612,6 +686,7 @@ export default function App() {
             closeOnboarding();
             setBasketOpen(true);
           }}
+          onOpenSettings={openNetworkSettings}
           onClose={closeOnboarding}
         />
       )}

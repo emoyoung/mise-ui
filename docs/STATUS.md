@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-09
-Current milestone: 发布前置 + M7 交互改版并行 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 9/10 代码落地，等真机反馈
-Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，M7-10 Not started）
+Current milestone: 发布前置 + M7 交互改版 + M8 网络可达性 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 20/21 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）
+Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）
 
 ## Current state
 
@@ -49,6 +49,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
   - 诊断页按 mise 自身 / 环境与配置 / 工具与记录三组重排；「更新检查」改名「工具版本更新检查」。
   - 界面移除里程碑编号，版本号从侧栏脚注移到品牌区第二行（2026-12-09 侧栏重做后为「名称 + 版本」两行）；五个页面 lead 压到 ≤20 字，被删解释进 `?` 提示；术语表落在 `viewModel.ts` 的 `TERMS`。
   - 组合详情抽屉接入 `useDialogFocus`；`Hint` 移出按钮（修非法嵌套）；新增 6 个组件类并重建 styleguide；提示气泡改为 portal + `position: fixed`（不再被 `overflow` 裁剪）。
+- 网络与下载源（M8，ADR-0041）：设置页分代理 / 下载源 / 连通性三块；代理三态（跟随环境 / 不使用 / 自定义），下载源二态（直连 / 国内镜像），按工具覆盖只对 node / go / python / rust / github 出现，java 标「仅代理」。全部通过子进程环境变量注入，**不写 mise 配置**；保存后下一次安装立即生效。mise 本体改为官方 CDN 优先（`VERSION` → `SHASUMS256.txt` → zip），失败回退 GitHub，两条通道都校验 SHA-256。下载失败的错误旁给「启用国内镜像并重试」；计划、批量计划、批量进度与一键安装进度都显示本次下载源。
 - 主题切换（2026-12-09）：顶栏图标按钮按「跟随系统 → 浅色 → 深色」循环，选择存 `localStorage`（纯界面偏好，不写 mise 配置）；首帧在 `index.html` 解析，避免闪白/闪黑；`theme.ts` 的纯函数有单测。
 - 侧栏导航（2026-12-09 重做）：品牌区改成「名称 + 版本」两行，导航项补 16px 线稿图标并按任务分「工具」（安装 / 已安装 / 组合模板）与「环境」（项目 / 诊断）两组，「概览」作为首页不挂标签；分组与顺序只在 `appTypes.ts` 的 `NAV_GROUPS` 定义，侧栏与面包屑同源。已安装数量从「· 7」后缀改为右侧 `.nav-count` 徽标；选中态为浅底 + 1px 内描边 + `--primary` 图标。免责说明从品牌旁的 `UNOFFICIAL` 英文徽章改为页脚中文陈述句；页脚删掉常驻的「写配置前一定先展示计划」说明（计划弹层已讲）。图标在 `components/NavIcon.tsx`（24 网格 / stroke 1.8 / currentColor）。
 - 已安装页分类（2026-12-09 改）：筛选从 mise 内部状态（多版本 / 无配置引用 / 未安装）改为**工具用途分类**，与安装页同一套 `ToolCategory`；`toolCategory()` 查精选目录，未收录归「其他」，`installedFilterOptions()` 只输出有工具的分类（本机 `全部 7 / 语言 4 / 工具链 2 / 其他 1`）。原分档在本机分别只有 1 / 1 / 0 项，等于空筛选。
@@ -78,6 +79,14 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 - 版本比较只比数字核心，`1.0.0-beta.2` 与 `1.0.0` 视为不同版本，不排序预发布；复用以 `install_path` 为准。
 - 工具详情每个发行版只列最新 40 个版本，不能二次搜索或分页。
 - 装完不清空清单（徽标变「复用」）。
+
+网络
+
+- 镜像只影响本应用发起的安装：终端里的 `mise install` 不受影响（环境变量只注入子进程）。要让终端也走镜像，需要自行写 `[settings]`。
+- Java 没有可替换的下载源，只能走代理；.NET 运行时同理（`dotnet.registry_url` 只影响包，不影响运行时）。
+- asdf 插件自行发起的 `curl` 不受 `url_replacements` 影响（mise 文档明确），这类工具即使开了镜像也可能失败。
+- 代理只支持 `http://` / `https://`；本应用下载器未开 socks 特性，填 `socks5://` 会在保存时被拒。
+- 第三方 GitHub 加速默认关闭，可用性不保证；镜像只改地址，不额外校验内容（mise 自己的 checksum 仍在）。
 
 界面与平台
 
@@ -113,19 +122,43 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 同时决定：仓库**公开**；产品名与仓库名继续使用 `mise-ui`。
 
-冻结：页面结构与导航（概览 / 工具 / 推荐组合 / 项目 / 设置 / 首启 / 托盘）。新增大块页面需先写 ADR。其中**设置与托盘在 v0.1 未实现**，导航里不出现。
+冻结：页面结构与导航（概览 / 工具 / 推荐组合 / 项目 / 设置 / 首启 / 托盘）。新增大块页面需先写 ADR。其中**设置已在 M8 实现**（网络与下载源），托盘仍未实现、导航里不出现。
 
 签收时未决，后续处理：Windows 包格式 → NSIS（M5-04）；代码签名预算 → 不申请证书，自签名发布（ADR-0033）；图标品牌资产 → 仍未决；组件级前端测试 → 仍未决。
 
 ## Next actions
 
-1. **过一遍 M7 新界面并按反馈修**：`pnpm preview:ui`（1421）或真机打开，重点看工具页双区块、未安装工具的版本选择、清单抽屉的单一主操作与撤销。
-2. **M7-10 收口**：补 `check-desktop` 断言（工具页搜索未安装工具、组合抽屉 Tab 不逃逸、清单主操作唯一、撤销可用），浅色逐页截图与 axe 复核；未跑不得标 Done。
-3. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
-4. **M5-03 收尾**：在 prerelease 上验 `install()` 实际替换与回滚（含真实 GitHub 端点）；把四步复现结果写回 [RELEASING.md](RELEASING.md)。
-5. **补 M6 真机断言**：首启「未装 mise」分支需要一台干净机器或新本地账户；`check-desktop` 目前未覆盖一键安装与 M6 新文案。
+1. **M8-05 干净环境验证**（由用户执行）：无代理装 mise → 受限网络下切国内镜像装 node / python → 确认 Java 提示「仅代理」；结果写回本节与 Verification。
+2. **过一遍 M7 新界面并按反馈修**：`pnpm preview:ui`（1421）或真机打开，重点看工具页双区块、未安装工具的版本选择、清单抽屉的单一主操作与撤销。
+3. **M7-10 收口**：补 `check-desktop` 断言（工具页搜索未安装工具、组合抽屉 Tab 不逃逸、清单主操作唯一、撤销可用），浅色逐页截图与 axe 复核；未跑不得标 Done。
+4. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
+5. **M5-03 收尾**：在 prerelease 上验 `install()` 实际替换与回滚（含真实 GitHub 端点）；把四步复现结果写回 [RELEASING.md](RELEASING.md)。
 
 ## Verification
+
+2026-12-09 网络与下载源（M8-01~M8-04）：
+
+```text
+cargo test -p mise-core     → 185 passed（网络模块 17 项：代理三态、镜像变量、单工具覆盖、
+                              GitHub 前缀互斥、校验、探测目标去重、损坏恢复）
+cargo test -p mise-core --lib cdn_release -- --ignored → 通过（真实网络：VERSION 2026.12.5、
+                              SHASUMS256.txt 命中 windows-x64.zip、资产地址在 mise.jdx.dev）
+pnpm test:ui                → 136 passed（新增 looksLikeNetworkError、toolSourceNote）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+pnpm --filter @mise-ui/desktop build → 通过（gzip 146.6 kB）
+node tools/check-design.mjs  → ok（37 对令牌；颜色字面量 0；字号下限 12px；!important 0）
+真机设置页（CDP）→ 直连 6 行「官方源 / 仅代理」；切国内镜像后 node=国内镜像 · npmmirror、
+                  go=阿里云、python=npmmirror、rust=中科大、github=未覆盖；Node 单工具改回
+                  「官方源（已关闭镜像）」；保存后重开保持；配置路径显示 network.json
+真机探测（CDP）→ 并发 2s 完成 6 行：mise 206/970ms、GitHub 206/417ms、Go 206/286ms、
+                  Python 206/273ms、Rust 200/1170ms、Node 镜像 206/399ms
+真机失败帮助（CDP）→ 自定义坏代理 + 清空 java 缓存后加载版本：抽屉出现「下载被网络中断」、
+                  原始错误与两个按钮；「网络设置」跳转设置页并关闭抽屉；缓存已恢复
+真机下载源（CDP）→ 计划弹层「下载源：国内镜像 · npmmirror」；批量计划逐项标注
+                  （go=阿里云、node=npmmirror），「复用」项不标注
+镜像可达性（直连）→ npmmirror node 302→CDN、阿里云 Go 200、npmmirror python-build-standalone
+                  302→CDN 且资产 206、中科大 rust-static 200、mise.jdx.dev VERSION/SHASUMS/zip 200
+```
 
 2026-12-09 发行版选择器（M7-21）：
 
@@ -291,6 +324,10 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Known gaps
 
+- M8-05 未做：没有干净 Windows，一键安装与「受限网络下装第一个工具」只在开发机上用坏代理模拟过；真实无代理环境未验。
+- 设置页的「按工具覆盖」只覆盖精选能力表里的 6 个 id；`github:owner/repo`、`npm:`、`cargo:` 等后端没有独立行，统一落到「GitHub 资产」或「未单独配置」。这不是遗漏，是不猜后端。
+- 探测是「能否拿到响应头」，不等于「能下完整个文件」；镜像返回 200 但限速/断流仍可能在安装时失败。
+- 未实现「把镜像写入 mise 全局配置」的入口；终端用户需要自己抄配置（设置页只显示不写）。
 界面
 
 - 组合模板页仍是表格形态，与安装页 / 已安装页的卡片语言不一致；改名后语义清楚了，但视觉未统一（ADR-0040 明确不在该决策范围内）。
@@ -331,6 +368,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-09（M8 网络与下载源）** — 按反馈「mise 本体与工具下载受国内网络影响；提供全局代理与国内镜像；不同工具镜像不一样且不能增加负担」实现。先核 mise 能力：2026.12.4 支持 `MISE_NODE_MIRROR_URL`、`MISE_GO_DOWNLOAD_MIRROR`、`MISE_URL_REPLACEMENTS`、`RUSTUP_DIST_SERVER/UPDATE_ROOT`，且遵守 `HTTPS_PROXY`（冷缓存 + 坏代理实测失败）；java 没有任何镜像变量。定下三层模型：代理 → 下载源 → 按工具覆盖，只对有镜像机制的工具给选择器。**不写 mise 配置**，全部经 `binary::run` / `stream::spawn` 注入环境变量；mise 本体改走官方 CDN（`VERSION` + `SHASUMS256.txt`，真实网络验到 2026.12.5），GitHub 作回退。中途修了两个坑：① `reqwest::blocking` 在 Tauri async 命令里直接调用会卡死，改 `spawn_blocking`；② 探测串行 9×8s 太慢，改并发 + 6s。按用户追加要求「下载时能看到用的什么源」，在计划、批量计划、批量进度与一键安装进度都加了下载源标注，「复用」项不显示。`cargo test` 185 项、`test:ui` 136 项、tsc、build、`check-design`、`check-docs` 全过；浅色/深色/失败态真机已核。
 - **2026-12-09（M7-21 发行版选择器）** — 反馈两轮：先是「文字描述跟下拉选择框还是老样式」，换成 styled `<select>` 后是「下拉框里面很丑」。第二个问题无法用 CSS 解决——原生 `select` 的展开列表由系统绘制。最终新增 `components/SelectMenu.tsx`：portal + `position: fixed` 的自绘 listbox，`↑↓` / `Enter` / `Esc` / 输入筛选齐全，选中项带勾，选项右侧标版本数。三个坑：① 弹层初始 `visibility: hidden` 时 `focus()` 无效，改为下一帧聚焦；② `scrollIntoView` 会连带滚动 `overflow: hidden` 的弹层本身，把搜索框顶出去，改为只调列表的 `scrollTop`；③ 抽屉的 Escape 监听在 `document` 捕获阶段，必须抢在 `window` 捕获阶段拦，否则按 Esc 会把整个抽屉关掉。文案侧删掉 `editionSummary()`（53 个发行版名铺成一堵墙）与它的两条测试，未选择时用虚线占位。`pnpm test:ui` 134 项、tsc、`check-design`、`check-docs` 全过；浅色/深色真机已核。
 - **2026-12-09（概览页重做）** — 按反馈「脱离概览该有的吸引力、内容空泛、统计一般、布局一般」重排整页。先盘点真实数据：`MiseInfo` 有版本/平台/安装方式/shell/配置路径，`ToolInstall` 有每工具每版本的激活与来源，doctor 两条告警——原页只用了其中一半，且四张等宽卡把「安装方式」当成大数字展示。改成三段：①工具格（图标 + 名称 + 生效版本 + 状态点，末格固定为「＋ 安装工具」）成为主视觉，统计条只描述这批工具（工具 / 版本 / 未生效 / 配置声明）；②需要处理把清单与告警合并，`warningSummary()` 把 doctor 英文原文翻成「结论 + 后果」（PATH 那条数出 39 个前置目录），整行可点进诊断；③mise 运行时独立成卡（版本、平台、安装方式、shell/shims/配置文件、配置文件名与数据目录）。中途否掉了自己的第一版：四张统计卡换成「一张环境大卡 + 右侧指标」后，指标块仍与版本号抢注意力，且工具格被挤到下方。工具格名称与版本分两行，`java` 的 `temurin-25.0.4+101.0.LTS` 不再把名称挤成「j…」。`pnpm test:ui` 136 项、tsc、`check-design`、`check-docs` 全过；浅色/深色/860px 真机已核。
 - **2026-12-09（已安装页分类）** — 按反馈「分类标准没意义，用户不关心」把筛选从 mise 内部状态（多版本 / 无配置引用 / 未安装）换成工具用途分类，复用安装页的 `ToolCategory`。先核了真实数据：本机 7 个工具里多版本 1、无配置引用 1、未安装 0——三个档位里两个等于空页。新分档 `全部 7 / 语言 4 / 工具链 2 / 其他 1`，0 项的分类不渲染（不做「数据 0」按钮）；`toolCategory()` 只查精选目录，`github:owner/repo` 这类来源名不猜用途，归「其他」。`ToolCategory` 与顺序/标签上移到已安装页之前，避免 `INSTALLED_FILTER_ORDER` 在模块初始化时引用未初始化的 const（tsc 报 TS2448）。`pnpm test:ui` 134 项、tsc、`check-design`、`check-docs` 全过；浅色/深色真机已核。
@@ -386,21 +424,22 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-09 — 概览页重做（M7-20）；test:ui 136 项；tsc 通过；check-design ok；
-              真机浅色/深色 + 860px 窄窗已核（截图在 .mise-ui/）
-Next: 按反馈继续修 UI；M7-10 补断言与浅色复核；
-      发布线仍待干净 Windows smoke test → prerelease 验 endpoint 与 install/回滚 → 正式发布（M5-05）
-Blocked by: M7-10 需要真机运行（tauri dev + CDP）；M5-05 需要一台干净 Windows
+Last verified: 2026-12-09 — M8 网络与下载源（M8-01~M8-04）；cargo test 185 项；
+              test:ui 136 项；tsc / build / check-design / check-docs 通过；
+              真机设置页、探测、失败帮助、计划与批量下载源已核（截图在 .mise-ui/）
+Next: M8-05 在干净 Windows 上验「无代理装 mise → 切镜像装工具」；
+      M7-10 补断言与浅色复核；发布线仍待 smoke test → prerelease → 正式发布（M5-05）
+Blocked by: M8-05 与 M5-05 都需要一台干净 Windows；M7-10 需要真机运行（tauri dev + CDP）
 Read first: docs/STATUS.md（本节 + Known gaps）, docs/notes/ui-ux-revamp-plan.md,
             docs/DECISIONS.md（ADR-0036 工具页入口 / ADR-0037 改版本 / ADR-0038 主操作收敛）
 ```
 
 ### 结构与边界速查
 
-- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链；`shell_integration.rs` shell 四态；`lifecycle.rs` mise 自身安装/更新；`mise_install.rs` 一键安装（GitHub zip + SHA-256 + PATH）；`history.rs` 操作历史（SQLite）。
-- `apps/desktop/src-tauri/src/lib.rs` — 命令层（28 条）：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `list_presets` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `detect_install_method` / `detect_shell_integration` / `scan_project` / `list_history` / `clear_history` / `export_history` / `plan_mise_install` / `plan_mise_update` / `execute_lifecycle` / `cancel_lifecycle` / `plan_mise_download` / `install_mise_from_github`。
+- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链；`shell_integration.rs` shell 四态；`lifecycle.rs` mise 自身安装/更新；`mise_install.rs` 一键安装（官方 CDN 优先、GitHub 回退、SHA-256 + PATH）；`network.rs` 网络配置（代理/镜像/探测）；`history.rs` 操作历史（SQLite）。
+- `apps/desktop/src-tauri/src/lib.rs` — 命令层（32 条）：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `list_presets` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `detect_install_method` / `detect_shell_integration` / `scan_project` / `list_history` / `clear_history` / `export_history` / `plan_mise_install` / `plan_mise_update` / `execute_lifecycle` / `cancel_lifecycle` / `plan_mise_download` / `install_mise_from_github` / `get_network_config` / `preview_network` / `save_network_config` / `probe_network`。
 - `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据，命令桩按名注册在 `handlers` 映射里；不进生产构建，不调用 mise、不写草稿。
-- `apps/desktop/src/` — `App.tsx`（外壳：取数、跨页状态、导航）、`appTypes.ts`、`pages/`（概览/安装/已安装/推荐组合/诊断/项目）、`features/`（onboarding / tools / basket / install / presets / lifecycle / updater）、`components/`（`Hint`、状态卡片）、`viewModel.ts`（纯逻辑，node:test 直接跑）、`api.ts`、`ErrorBoundary.tsx`。`features/tools/RegistryPicker.tsx` 是首启与工具页共用的 registry 挑选列表（ADR-0036）。
+- `apps/desktop/src/` — `App.tsx`（外壳：取数、跨页状态、导航）、`appTypes.ts`、`pages/`（概览/安装/已安装/组合模板/诊断/项目/设置）、`features/`（onboarding / tools / basket / install / presets / lifecycle / updater）、`components/`（`Hint`、`SelectMenu`、`NetworkHelp`、状态卡片）、`viewModel.ts`（纯逻辑，node:test 直接跑）、`api.ts`、`ErrorBoundary.tsx`。`features/tools/RegistryPicker.tsx` 是首启与工具页共用的 registry 挑选列表（ADR-0036）。
 - `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。
 - `tools/` — `check-docs` / `check-design` / `check-prototype` / `check-desktop`（CDP 真机验收）。
 - `docs/` — STATUS 放当前事实、ROADMAP 放计划、DECISIONS 放理由、CHANGELOG 放用户可见变化。**不要把同一句话抄三份。**

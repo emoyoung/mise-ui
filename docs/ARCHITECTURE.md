@@ -54,7 +54,8 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 │ - 预检分类（复用/新装/升级）                  │
 │ - 进程执行、流式日志、取消                    │
 │ - 安装方式检测与更新命令                      │
-│ - mise 一键安装（下载/哈希/解压/PATH）        │
+│ - mise 一键安装（CDN/GitHub 下载/哈希/解压/PATH）│
+│ - 网络配置（代理/镜像/按工具覆盖）            │
 │ - 配置范围与路径校验                          │
 └───────────────┬──────────────────────────────┘
                 │ 进程调用（参数数组，不经过 shell）
@@ -64,6 +65,26 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 ```
 
 前端**不得**直接 spawn 进程、读写任意文件或拼 shell；所有系统能力通过 Tauri 命令暴露，命令参数在 Rust 侧校验。
+
+### 网络边界（M8 / ADR-0041）
+
+网络配置不改写 mise 的配置文件，而是由 `mise-core` 在**每次 spawn 子进程时**注入环境变量：
+
+```text
+network.json（应用数据目录）
+   │ 启动时读取一次 → 全局 RwLock
+   ▼
+binary::run / stream::Runner::spawn
+   │ apply_active(&mut Command)
+   ▼
+mise 子进程：HTTPS_PROXY / MISE_NODE_MIRROR_URL / MISE_GO_DOWNLOAD_MIRROR /
+            MISE_URL_REPLACEMENTS / RUSTUP_DIST_SERVER / RUSTUP_UPDATE_ROOT
+```
+
+- 本应用自己的下载（mise 本体、连通性探测）走 `network::proxy_url()`，不依赖进程环境里的代理。
+- `ProxyMode::None` 会 `env_remove` 代理变量，避免「用户关掉了代理、curl 却仍从环境里捡到一个坏代理」。
+- mise 本体：`mise.jdx.dev/VERSION` → `SHASUMS256.txt` → zip；失败回退 GitHub Release。两条通道都校验 SHA-256。
+- 工具镜像的能力差异写在 `network::TOOL_SPECS`，界面只渲染这张表，不另写一份规则。
 
 ## mise 是契约，不是库
 

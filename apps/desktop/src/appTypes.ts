@@ -3,11 +3,19 @@ import type {
   InstallPlan,
   InstallResult,
   MiseInfo,
+  NetworkView,
   PreflightReport,
   ToolInstall
 } from "./api";
 
-export type View = "overview" | "tools" | "installed" | "presets" | "diagnostics" | "project";
+export type View =
+  | "overview"
+  | "tools"
+  | "installed"
+  | "presets"
+  | "diagnostics"
+  | "project"
+  | "settings";
 
 /**
  * 首启引导的状态。`null` = 不显示（已完成引导或仍在读取）。
@@ -19,6 +27,13 @@ export type OnboardingStep = "detect" | "pick" | "done";
 export type OnboardingState = { step: OnboardingStep; recovered: boolean } | null;
 
 export type ReadyState = { info: MiseInfo; tools: ToolInstall[]; toolsError: string | null };
+
+/** 网络设置的读取状态。设置页在 mise 缺失时也必须可用（装 mise 本身就要用代理/镜像）。 */
+export type NetworkState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; view: NetworkView };
 
 export type LoadState =
   | { status: "loading" }
@@ -83,7 +98,9 @@ export type NavGroup = { label: string | null; items: View[] };
 export const NAV_GROUPS: NavGroup[] = [
   { label: null, items: ["overview"] },
   { label: "工具", items: ["tools", "installed", "presets"] },
-  { label: "环境", items: ["project", "diagnostics"] }
+  { label: "环境", items: ["project", "diagnostics"] },
+  // 设置单独放在最后并靠底：它是全局配置，不属于任何一条任务流。
+  { label: null, items: ["settings"] }
 ];
 
 /** 当前页面所属的分组名；首项返回 `null`（顶栏面包屑据此决定是否显示上级）。 */
@@ -127,5 +144,11 @@ export const VIEW_META: Record<View, { label: string; title: string; lead: strin
     title: "项目配置",
     lead: "对照项目请求与本机激活版本。",
     badge: "只读项目"
+  },
+  settings: {
+    label: "设置",
+    title: "网络与下载源",
+    lead: "代理、镜像与按工具覆盖。",
+    badge: "本机设置"
   }
 };

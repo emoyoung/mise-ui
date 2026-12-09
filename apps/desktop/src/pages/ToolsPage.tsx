@@ -19,6 +19,8 @@ export function ToolsPage({
   onAdd,
   onInstallNow,
   onSetDefault,
+  onOpenSettings,
+  onEnableMirror,
   focusSearchKey = 0
 }: {
   state: ReadyState;
@@ -29,6 +31,8 @@ export function ToolsPage({
   onInstallNow: (item: BasketItem) => void;
   /** 详情里把已安装的版本设为全局默认。 */
   onSetDefault: (item: BasketItem) => void;
+  onOpenSettings?: () => void;
+  onEnableMirror?: () => Promise<void>;
   /** 从概览「安装新工具」跳过来时聚焦搜索框。 */
   focusSearchKey?: number;
 }) {
@@ -67,6 +71,8 @@ export function ToolsPage({
           writable={basketWritable}
           onAdd={onAdd}
           onSetDefault={onSetDefault}
+          onOpenSettings={onOpenSettings}
+          onEnableMirror={onEnableMirror}
           onClose={() => setDetail(null)}
         />
       )}

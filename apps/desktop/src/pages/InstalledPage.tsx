@@ -31,7 +31,9 @@ export function InstalledPage({
   onSetDefault,
   onInstallVersion,
   onAddToBasket,
-  onBrowseRegistry
+  onBrowseRegistry,
+  onOpenSettings,
+  onEnableMirror
 }: {
   state: ReadyState;
   basket: Basket;
@@ -42,6 +44,8 @@ export function InstalledPage({
   onInstallVersion: (item: BasketItem) => void;
   onAddToBasket: (item: BasketItem) => void;
   onBrowseRegistry: () => void;
+  onOpenSettings?: () => void;
+  onEnableMirror?: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<InstalledFilter>("all");
@@ -216,6 +220,8 @@ export function InstalledPage({
           writable={basketWritable}
           onAdd={onAddToBasket}
           onSetDefault={onSetDefault}
+          onOpenSettings={onOpenSettings}
+          onEnableMirror={onEnableMirror}
           onClose={() => setDetail(null)}
         />
       )}

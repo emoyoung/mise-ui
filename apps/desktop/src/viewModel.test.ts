@@ -149,7 +149,9 @@ import {
   shellSummary,
   warningHeadline,
   warningSummary,
-  toolBriefs
+  toolBriefs,
+  toolSourceNote,
+  looksLikeNetworkError
 } from "./viewModel.ts";
 import { VIEW_META } from "./appTypes.ts";
 import { isThemeMode, nextThemeMode, resolveTheme } from "./theme.ts";
@@ -1990,4 +1992,45 @@ test("resolveTheme 只在跟随系统时采用系统偏好", () => {
   assert.equal(isThemeMode("light"), true);
   assert.equal(isThemeMode("auto"), false);
   assert.equal(isThemeMode(null), false);
+});
+
+test("looksLikeNetworkError 只对网络类错误给镜像建议", () => {
+  // 真的网络问题：给出「启用国内镜像」才是帮忙。
+  assert.equal(looksLikeNetworkError("error sending request for url (https://api.github.com/)"), true);
+  assert.equal(looksLikeNetworkError("tcp connect error: 由于目标计算机积极拒绝，无法连接。"), true);
+  assert.equal(looksLikeNetworkError("GitHub 返回 HTTP 502"), true);
+  assert.equal(looksLikeNetworkError("request timed out after 30s"), true);
+
+  // 不是网络问题：版本不存在、校验失败、权限不足都不该建议换源。
+  assert.equal(looksLikeNetworkError("mise ERROR no version found for node@99"), false);
+  assert.equal(looksLikeNetworkError("SHA-256 校验失败，文件已删除"), false);
+  assert.equal(looksLikeNetworkError("拒绝访问：需要管理员权限"), false);
+});
+
+test("toolSourceNote 说明这次从哪下载，并对未知工具保持诚实", () => {
+  const row = (id: string, effective: string, url: string | null) => ({
+    id,
+    label: id,
+    mechanism: "x",
+    supported: true,
+    effective,
+    url,
+    note: ""
+  });
+  const rows = [
+    row("node", "国内镜像 · npmmirror", "https://npmmirror.com/mirrors/node/"),
+    row("go", "国内镜像 · 阿里云", "https://mirrors.aliyun.com/golang"),
+    row("github", "官方源", null),
+    row("java", "仅代理", null)
+  ];
+
+  // 预设名已经包含域名时不再重复。
+  assert.equal(toolSourceNote(rows, "node"), "国内镜像 · npmmirror");
+  // 预设名与域名不同源时补上域名，便于核对。
+  assert.equal(toolSourceNote(rows, "go"), "国内镜像 · 阿里云（mirrors.aliyun.com）");
+  // 能力表里没有的工具退回 GitHub 行，并说明「未单独配置」。
+  assert.equal(toolSourceNote(rows, "bun"), "官方源（未单独配置）");
+  assert.equal(toolSourceNote(rows, "java"), "仅代理");
+  // 设置还没读到时宁可不显示，也不猜。
+  assert.equal(toolSourceNote([], "node"), null);
 });

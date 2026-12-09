@@ -44,6 +44,7 @@ export function OnboardingOverlay({
   onAddMany,
   onOpenTools,
   onOpenBasket,
+  onOpenSettings,
   onClose
 }: {
   step: OnboardingStep;
@@ -57,6 +58,8 @@ export function OnboardingOverlay({
   onAddMany: (items: BasketItem[]) => void;
   onOpenTools: () => void;
   onOpenBasket: () => void;
+  /** mise 本体下载失败时跳转网络设置（镜像对本体无效，只能配代理）。 */
+  onOpenSettings: () => void;
   onClose: () => void;
 }) {
   // 焦点陷阱 + 背景 inert；换步骤时把焦点放回面板顶部，读屏会重播新标题。
@@ -182,7 +185,7 @@ export function OnboardingOverlay({
                     {ONBOARDING_MISSING_LEAD}
                   </p>
 
-                  <MiseOneClick onInstalled={onRetryDetect} />
+                  <MiseOneClick onInstalled={onRetryDetect} onOpenSettings={onOpenSettings} />
 
                   <div className="onb-actions">
                     <button

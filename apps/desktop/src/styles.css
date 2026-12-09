@@ -180,8 +180,14 @@
   color: var(--foreground);
 }
 
-.sidebar-foot {
+/* 设置靠底：它是全局配置，不属于任何一条任务流。
+   让这一组吃掉剩余空间，页脚自然贴在它下面。 */
+.nav-group.is-tail {
   margin-top: auto;
+}
+
+.sidebar-foot {
+  margin-top: 0;
   padding-top: var(--space-3);
   border-top: 1px solid var(--sidebar-border);
 }

@@ -1,0 +1,369 @@
+import { useEffect, useMemo, useState } from "react";
+
+import {
+  EMPTY_NETWORK_CONFIG,
+  errorText,
+  type NetworkConfig,
+  type OverrideMode,
+  type ProbeResult,
+  type ProxyMode,
+  type SourceMode,
+  type SourceRow
+} from "../api";
+import type { NetworkState } from "../appTypes";
+import { Hint } from "../components/Hint";
+import { SelectMenu } from "../components/SelectMenu";
+import { ErrorCard, LoadingCard } from "../components/StateCards";
+
+/**
+ * 网络与下载源（M8-01）。
+ *
+ * 页面只做两件事：把「哪个工具用哪个源」讲清楚，把改动写进本机配置。
+ * 所有判断（工具是否支持镜像、最终地址是什么）都在 Rust 侧算好，这里不复制规则——
+ * 一旦两边各写一份，界面说「走镜像」而实际没走，是最难查的那类问题。
+ */
+
+const PROXY_MODES: { value: ProxyMode; label: string }[] = [
+  { value: "system", label: "跟随环境" },
+  { value: "none", label: "不使用" },
+  { value: "custom", label: "自定义" }
+];
+
+const SOURCE_MODES: { value: SourceMode; label: string }[] = [
+  { value: "direct", label: "直连" },
+  { value: "mirror", label: "国内镜像" }
+];
+
+const OVERRIDE_OPTIONS: { value: OverrideMode; label: string }[] = [
+  { value: "inherit", label: "跟随全局" },
+  { value: "direct", label: "官方源" },
+  { value: "mirror", label: "国内镜像" },
+  { value: "custom", label: "自定义地址" }
+];
+
+const MIRROR_TOOLS = ["node", "go", "python", "rust", "github"];
+
+function overrideOf(config: NetworkConfig, id: string): OverrideMode {
+  return config.overrides[id]?.mode ?? "inherit";
+}
+
+function withOverride(config: NetworkConfig, id: string, mode: OverrideMode): NetworkConfig {
+  const overrides = { ...config.overrides };
+  if (mode === "inherit") {
+    delete overrides[id];
+  } else {
+    overrides[id] = { mode, url: overrides[id]?.url ?? "" };
+  }
+  return { ...config, overrides };
+}
+
+function withOverrideUrl(config: NetworkConfig, id: string, url: string): NetworkConfig {
+  return {
+    ...config,
+    overrides: {
+      ...config.overrides,
+      [id]: { mode: config.overrides[id]?.mode ?? "custom", url }
+    }
+  };
+}
+
+export function SettingsPage({
+  state,
+  onReload,
+  onPreview,
+  onProbe,
+  onSave
+}: {
+  state: NetworkState;
+  onReload: () => void;
+  onPreview: (config: NetworkConfig) => Promise<SourceRow[]>;
+  onProbe: (config: NetworkConfig) => Promise<ProbeResult[]>;
+  onSave: (config: NetworkConfig) => Promise<unknown>;
+}) {
+  const [draft, setDraft] = useState<NetworkConfig>(EMPTY_NETWORK_CONFIG);
+  const [rows, setRows] = useState<SourceRow[]>([]);
+  const [probes, setProbes] = useState<ProbeResult[] | null>(null);
+  const [busy, setBusy] = useState<"save" | "probe" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    setDraft(state.view.config);
+    setRows(state.view.rows);
+  }, [state]);
+
+  // 改选项时实时预览「每个工具会走哪个源」。只算不存；失败不打断输入。
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    const timer = window.setTimeout(() => {
+      onPreview(draft)
+        .then(setRows)
+        .catch(() => undefined);
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [draft, state.status, onPreview]);
+
+  const saved = state.status === "ready" ? state.view.config : EMPTY_NETWORK_CONFIG;
+  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
+
+  if (state.status === "loading" || state.status === "idle") return <LoadingCard />;
+  if (state.status === "error") {
+    return <ErrorCard message={state.message} onRetry={onReload} />;
+  }
+
+  const save = async () => {
+    setBusy("save");
+    setError(null);
+    setNotice(null);
+    try {
+      await onSave(draft);
+      setNotice("已保存，下一次安装与下载立即生效。");
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const probe = async () => {
+    setBusy("probe");
+    setError(null);
+    setNotice(null);
+    try {
+      setProbes(await onProbe(draft));
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="settings">
+      {state.view.recovered && (
+        <p className="warning note-line" data-network-recovered>
+          配置文件无法解析，已按默认值打开；原文件没有被覆盖，保存后才会改写。
+        </p>
+      )}
+
+      <section className="panel" data-settings-proxy>
+        <header className="panel-head">
+          <div>
+            <h2>代理</h2>
+            <p>用于本应用的下载，以及它启动的 mise。不修改系统代理。</p>
+          </div>
+          <Hint label="代理范围">
+            只影响 mise ui 与它启动的 mise 子进程。你自己终端里的 mise 不受影响；
+            需要的话，在终端里设置 HTTPS_PROXY。
+          </Hint>
+        </header>
+
+        <div className="settings-row">
+          <div className="settings-ident">
+            <span className="settings-label">模式</span>
+            <span className="settings-note">
+              「跟随环境」读取系统环境变量里的 HTTP(S)_PROXY；本地代理软件选「自定义」。
+            </span>
+          </div>
+          <div className="seg" role="group" aria-label="代理模式">
+            {PROXY_MODES.map((option) => (
+              <button
+                key={option.value}
+                className={draft.proxy.mode === option.value ? "on" : ""}
+                data-proxy-mode={option.value}
+                aria-pressed={draft.proxy.mode === option.value}
+                onClick={() =>
+                  setDraft({ ...draft, proxy: { ...draft.proxy, mode: option.value } })
+                }
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {draft.proxy.mode === "custom" && (
+          <div className="settings-fields">
+            <label className="field">
+              <span className="field-label">地址</span>
+              <input
+                className="input"
+                data-proxy-url
+                placeholder="http://127.0.0.1:7890"
+                value={draft.proxy.url}
+                onChange={(event) =>
+                  setDraft({ ...draft, proxy: { ...draft.proxy, url: event.target.value } })
+                }
+              />
+              <span className="field-hint">支持 http:// 与 https://；不支持 socks。</span>
+            </label>
+            <label className="field">
+              <span className="field-label">例外</span>
+              <input
+                className="input"
+                data-proxy-no-proxy
+                placeholder="localhost,127.0.0.1"
+                value={draft.proxy.noProxy}
+                onChange={(event) =>
+                  setDraft({ ...draft, proxy: { ...draft.proxy, noProxy: event.target.value } })
+                }
+              />
+              <span className="field-hint">这些主机不走代理，逗号分隔。</span>
+            </label>
+          </div>
+        )}
+      </section>
+
+      <section className="panel" data-settings-source>
+        <header className="panel-head">
+          <div>
+            <h2>下载源</h2>
+            <p>国内镜像只改下载地址，不关闭校验：mise 仍校验 checksum。</p>
+          </div>
+        </header>
+
+        <div className="settings-row">
+          <div className="settings-ident">
+            <span className="settings-label">策略</span>
+            <span className="settings-note">直连失败时，可在错误提示里一键切换。</span>
+          </div>
+          <div className="seg" role="group" aria-label="下载源策略">
+            {SOURCE_MODES.map((option) => (
+              <button
+                key={option.value}
+                className={draft.source.mode === option.value ? "on" : ""}
+                data-source-mode={option.value}
+                aria-pressed={draft.source.mode === option.value}
+                onClick={() =>
+                  setDraft({ ...draft, source: { ...draft.source, mode: option.value } })
+                }
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {draft.source.mode === "mirror" && (
+          <div className="settings-fields">
+            <label className="field">
+              <span className="field-label">GitHub 加速前缀</span>
+              <input
+                className="input"
+                data-github-prefix
+                placeholder="https://gh-proxy.com/"
+                value={draft.source.githubPrefix}
+                onChange={(event) =>
+                  setDraft({ ...draft, source: { ...draft.source, githubPrefix: event.target.value } })
+                }
+              />
+              <span className="field-hint">
+                可选。填写后 GitHub 资产（含 Python 构建产物）走该前缀；属第三方服务，内容不经验证。
+              </span>
+            </label>
+          </div>
+        )}
+
+        <div className="source-list" data-source-rows>
+          {rows.map((row) => {
+            const override = overrideOf(draft, row.id);
+            const supported = MIRROR_TOOLS.includes(row.id);
+            return (
+              <div className="source-row" key={row.id} data-source-row={row.id}>
+                <div className="source-ident">
+                  <span className="source-name">{row.label}</span>
+                  <span className="source-mech">{row.mechanism}</span>
+                </div>
+                <div className="source-control">
+                  {supported ? (
+                    <SelectMenu
+                      value={override}
+                      options={
+                        // GitHub 资产没有「预设镜像」，只能走加速前缀或自定义地址；
+                        // 给它一个「国内镜像」会选得进去、保存时被校验拒掉。
+                        row.id === "github"
+                          ? OVERRIDE_OPTIONS.filter((option) => option.value !== "mirror")
+                          : OVERRIDE_OPTIONS
+                      }
+                      placeholder="跟随全局"
+                      ariaLabel={`${row.label} 的下载源`}
+                      onChange={(value) =>
+                        setDraft(withOverride(draft, row.id, value as OverrideMode))
+                      }
+                    />
+                  ) : (
+                    <span className="pill out">仅代理</span>
+                  )}
+                  {supported && <span className="source-effective">{row.effective}</span>}
+                </div>
+                {supported && override === "custom" && (
+                  <input
+                    className="input source-custom"
+                    placeholder="https://mirror.example.com/"
+                    value={draft.overrides[row.id]?.url ?? ""}
+                    onChange={(event) => setDraft(withOverrideUrl(draft, row.id, event.target.value))}
+                  />
+                )}
+                {!supported && <p className="source-note">{row.note}</p>}
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="settings-footnote">
+          没有镜像机制的工具（如 Java）只能走代理；这不是遗漏，是上游没有可替换的地址。
+        </p>
+      </section>
+
+      <section className="panel" data-settings-probe>
+        <header className="panel-head">
+          <div>
+            <h2>连通性</h2>
+            <p>按当前草稿检测，不会保存。每个地址只读 1 字节。</p>
+          </div>
+          <button className="btn" disabled={busy !== null} onClick={() => void probe()}>
+            {busy === "probe" ? "检测中…" : "开始检测"}
+          </button>
+        </header>
+
+        {probes === null && <p className="settings-note">还没有检测结果。</p>}
+        {probes !== null && (
+          <div className="probe-groups">
+            {(["current", "mirror"] as const).map((group) => {
+              const items = probes.filter((item) => item.group === group);
+              if (items.length === 0) return null;
+              return (
+                <div className="probe-group" key={group}>
+                  <div className="probe-title">{group === "current" ? "当前配置" : "国内镜像"}</div>
+                  {items.map((item) => (
+                    <div className="probe-row" key={`${group}-${item.url}`}>
+                      <span className={`dot${item.ok ? " green" : " red"}`} />
+                      <span className="probe-name">{item.label}</span>
+                      <span className="probe-url">{item.url}</span>
+                      <span className="probe-result">
+                        {item.ok ? `${item.status} · ${item.ms} ms` : (item.error ?? "失败")}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {error && <p className="warning note-line">{error}</p>}
+      {notice && <p className="settings-notice">{notice}</p>}
+
+      <footer className="settings-actions">
+        <span className="settings-path">
+          保存在 <code>{state.view.path}</code>
+        </span>
+        <button className="btn primary" disabled={!dirty || busy !== null} onClick={() => void save()}>
+          {busy === "save" ? "保存中…" : "保存"}
+        </button>
+      </footer>
+    </div>
+  );
+}

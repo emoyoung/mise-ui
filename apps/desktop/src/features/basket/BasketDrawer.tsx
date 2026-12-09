@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { BasketItem, BatchPlan, Scope, ToolInstall, ToolVersion } from "../../api";
+import type {
+  BasketItem,
+  BatchPlan,
+  Scope,
+  SourceRow,
+  ToolInstall,
+  ToolVersion
+} from "../../api";
 import type { BasketState, PreflightState } from "../../appTypes";
 import {
   EMPTY_PREFLIGHT,
@@ -55,7 +62,10 @@ export function BasketDrawer({
   onCancelBatch,
   onRetryFailed,
   onCloseBatch,
-  onBrowseTools
+  onBrowseTools,
+  sourceRows,
+  onOpenSettings,
+  onEnableMirror
 }: {
   state: BasketState;
   preflight: PreflightState;
@@ -79,6 +89,10 @@ export function BasketDrawer({
   onRetryFailed: (result: BatchDone) => void;
   onCloseBatch: () => void;
   onBrowseTools: () => void;
+  /** 网络覆盖表：批量面板用它显示每一项的下载源。 */
+  sourceRows: SourceRow[];
+  onOpenSettings?: () => void;
+  onEnableMirror?: () => Promise<void>;
 }) {
   // 焦点陷阱与背景 inert：面板在「批次 / 清单」之间切换时重新把焦点放回面板。
   const panelRef = useRef<HTMLElement | null>(null);
@@ -137,6 +151,7 @@ export function BasketDrawer({
           <div className="drawer-body">
             <BatchPanelView
               batch={batch}
+              rows={sourceRows}
               onConfirm={onConfirmBatch}
               onCancel={onCancelBatch}
               onRetryFailed={onRetryFailed}
@@ -395,6 +410,8 @@ export function BasketDrawer({
               setEditing(null);
               setRemoved(null);
             }}
+            onOpenSettings={onOpenSettings}
+            onEnableMirror={onEnableMirror}
             onClose={() => setEditing(null)}
           />
         )}

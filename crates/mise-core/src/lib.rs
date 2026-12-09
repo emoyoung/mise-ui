@@ -20,6 +20,7 @@ pub mod install;
 pub mod install_method;
 pub mod lifecycle;
 pub mod mise_install;
+pub mod network;
 pub mod preflight;
 pub mod presets;
 pub mod project;
@@ -43,6 +44,10 @@ pub use lifecycle::{
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
+};
+pub use network::{
+    NetworkConfig, OverrideMode, ProxyConfig, ProxyMode, SourceConfig, SourceMode, SourceRow,
+    ToolOverride, ToolSpec,
 };
 pub use preflight::{
     PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
