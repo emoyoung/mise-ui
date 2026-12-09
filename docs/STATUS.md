@@ -91,7 +91,7 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 M5 只剩发布一条线。签名路线已于 2026-12-09 定案（ADR-0033）：**自签名发布，不申请 SignPath，也不购买证书**；SmartScreen 拦截作为已知问题接受，信任依据改为 SHA256 + 证书指纹。以下按依赖顺序——前一步不做，后一步的证据不成立：
 
-1. **干净 Windows（只装 mise）做 smoke test**：首启 → 只挑 node → 加入清单 → 统一安装 → `node -v`。这是 M2 的退出条件，也是 M5-05 的发布前置；同时确认 `version: null`（最新版）被判为 `new` 而非 `verify`，以及下载是否需要代理。
+1. **干净 Windows（只装 mise）做 smoke test**：按 [notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md) 走一遍（首启 → 只挑 node → 加入清单 → 统一安装 → `node -v`）。这是 M2 的退出条件，也是 M5-05 的发布前置；核心判断点是 `version: null`（最新版）被判为 `new` 而非 `verify`，以及下载是否需要代理。
 2. **发布 draft → prerelease，用真实端点验证 M5-03**：拿到真实 `latest.json` 后再验「验签 → 安装 → 回滚」。这是 M5-03 唯一还没有证据的环节（本地只验到「下载并通过验签」）。
 3. **更新 README 状态表与截图，把 draft 转为正式发布**（M5-05）。
 
