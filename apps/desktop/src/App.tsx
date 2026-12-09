@@ -585,6 +585,7 @@ export default function App() {
               onInstallVersion={(item) => openPlan(item, "install")}
               onAddToBasket={addToBasket}
               onBrowseRegistry={browseTools}
+              onReload={() => void load()}
               onOpenSettings={openNetworkSettings}
               onEnableMirror={enableMirror}
             />

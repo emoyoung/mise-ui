@@ -1380,3 +1380,36 @@ v0.1 只做自签名，**不申请 SignPath，也不购买商业证书**。分�
 
 **Evidence**
 2026-12-09 本机 mise 2026.12.4 实测：`MISE_NODE_MIRROR_URL` / `MISE_GO_DOWNLOAD_MIRROR` / `MISE_URL_REPLACEMENTS` 均能被 `mise settings get` 读到；冷缓存 + 坏代理（`HTTPS_PROXY=http://127.0.0.1:1`）下 `mise ls-remote node` 立即失败，证明 mise 遵守代理变量。镜像可达性：npmmirror node 302→CDN、阿里云 Go 200、npmmirror python-build-standalone 302→CDN 且资产可读、中科大 rust-static 200。官方 CDN：`VERSION` 返回 `2026.12.5`，`SHASUMS256.txt` 与 zip 均 200；`cdn_release_exposes_version_and_checksum` 走真实网络通过。`cargo test -p mise-core` 185 项通过（含网络模块 17 项）。
+
+## ADR-0042 — 卸载与配置移除分成两步，版本级与工具级默认不同
+**Date:** 2026-12-09
+**Status:** Accepted
+
+**Context**
+用户反馈「能安装工具，却不能删除工具」。mise 的两个命令语义不同：`mise uninstall` 只删已安装文件，不改配置；`mise unuse` 只删配置请求，并顺带清理不再被引用的安装。只做前者，配置仍声明时工具会以「未安装」留在列表里，下次安装又回来；只做后者，手动安装（没有配置来源）的版本不会被清理。项目配置也不该由本应用改写。
+
+**Decision**
+1. **两个入口**：已安装页每个已安装版本行有「卸载」；一个工具有多个已安装版本时，卡脚另有「卸载全部」。没有安装记录的版本不显示卸载。
+2. **计划先行 + 显式确认**：弹层写清命令、将删除的安装目录、是否包含当前默认版本；执行前重新取 `mise ls` 快照并重算计划，不信任界面上的旧路径。
+3. **配置移除是可选项，默认值按意图区分**：
+   - 版本级：默认**不勾**（其他版本可能还要用同一工具的配置请求）；不勾时明确写「会以未安装留在列表里，下次安装会重新下载」。
+   - 工具级：若全局配置声明了它，默认**勾选**（用户意图是「删掉这个工具」）。
+4. **`unuse` 按配置里的原始请求匹配**：版本级用 `requested_version`（`22` / `latest` / 完整版本号），不能用解析后的安装版本；工具级用 `mise unuse --global <tool>` 删掉该工具的全部请求。
+5. **顺序固定**：先 `uninstall`，成功后才 `unuse`。第一步失败时改配置会让「安装」与「请求」同时半完成，更难恢复。
+6. **只改全局 `config.toml`**：来源是项目配置或 `config.override.toml` 时只提示「仍请求它」，不给移除选项——`mise unuse --global` 不会改这两个文件。
+7. **删除交给 mise**：安装路径只用于展示，应用不自己删目录，避免与 mise 的数据模型（stubs、cache、共享安装）不一致。
+
+**Consequences**
+- 卸载后不会记录到操作历史（`history.rs` 目前只收安装与批量）；要补需要新的历史事件类型。
+- 只支持移除**全局**配置；项目配置需要在项目中自行处理。
+- 手动安装的版本没有配置步骤，卸载后直接从列表消失。
+- 卸载是阻塞命令，没有实时日志；输出尾部在结果面板里展示。
+
+**Alternatives**
+- 只做 `mise uninstall`：用户会发现「删了还在」，再回来问。拒绝。
+- 只做 `mise unuse`：手动安装的版本残留，且会改动配置却不在界面说明。拒绝。
+- 应用自己删除安装目录：绕过 mise 的共享安装与 stub 管理，容易留下不一致状态。拒绝。
+- 在版本行直接执行、不弹计划：破坏性操作不符合 ADR-0018。拒绝。
+
+**Evidence**
+2026-12-09 真机（CDP）：安装 `jq@1.8.2`（无配置来源）→ 版本行卸载 → 计划只含 `mise uninstall jq@1.8.2` → 确认后结果「已卸载 jq@1.8.2」，关闭弹层后卡片消失，`mise ls jq` 为空。`java@temurin-25.0.4+101.0.LTS`（全局声明、当前默认）：计划含默认版本警告与配置勾选，勾选后出现 `mise unuse --global java@temurin-25.0.4+101.0.LTS`，取消勾选后消失。工具级「卸载全部 java」默认勾选，第二步为 `mise unuse --global java`。`cargo test -p mise-core` 卸载模块 11 项通过。

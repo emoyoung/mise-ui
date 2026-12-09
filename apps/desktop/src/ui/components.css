@@ -61,6 +61,21 @@
   color: var(--foreground);
 }
 
+/* 破坏性动作：只给「确认卸载」这类不可撤销的一步用。
+   列表里的入口仍是 ghost，避免整页都是红字。 */
+.btn.danger {
+  border-color: color-mix(in oklch, var(--destructive) 34%, transparent);
+  background: var(--destructive-surface);
+  color: var(--destructive);
+  font-weight: var(--weight-semibold);
+}
+
+.btn.danger:hover {
+  border-color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive-surface) 82%, var(--destructive));
+  color: var(--destructive);
+}
+
 .btn.sm {
   height: var(--control-sm);
   padding: 0 var(--space-2);
@@ -1733,6 +1748,17 @@ td.path,
   display: flex;
   flex: none;
   align-items: center;
+  gap: var(--space-1);
+}
+
+/* 卸载入口平时是 muted，悬停才显出破坏性：它不该和「设为默认」抢注意力。 */
+.card-version-remove {
+  color: var(--muted-foreground);
+}
+
+.card-version-remove:hover {
+  background: var(--destructive-surface);
+  color: var(--destructive);
 }
 
 /* 「默认」是状态，不是按钮：不加边框、不加底色，只用一个点标明在生效。 */
@@ -1756,6 +1782,7 @@ td.path,
 
 .tool-card-foot {
   display: flex;
+  gap: var(--space-2);
   justify-content: flex-end;
   margin-top: auto;
 }
@@ -2593,4 +2620,24 @@ td.path,
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   line-height: var(--leading-snug);
+}
+
+/* ============ 卸载确认（M9-01） ============ */
+/*
+ * 「同时从全局配置移除」是一个真决策，不是细节：不勾选，工具会以「未安装」
+ * 留在列表里，下次安装又回来。所以用一行可点的标签 + 一句后果说明，
+ * 不把它塞进 `?` 提示。
+ */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.check-row input {
+  flex: none;
 }

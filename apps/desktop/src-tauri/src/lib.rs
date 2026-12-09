@@ -633,6 +633,45 @@ fn install_mise_from_github(app: AppHandle, confirmed: bool) -> Result<(), Strin
 }
 
 // ---------------------------------------------------------------------------
+// 卸载（M9-01）
+// ---------------------------------------------------------------------------
+
+/// 生成卸载计划。只读：读一次 `mise ls` 与 `mise doctor`，不执行删除。
+#[tauri::command]
+fn plan_uninstall(
+    tool: String,
+    version: Option<String>,
+    remove_config: bool,
+) -> Result<mise_core::UninstallPlan, String> {
+    let info = mise_core::detect_mise().map_err(|error| error.to_string())?;
+    let tools = mise_core::list_tools().map_err(|error| error.to_string())?;
+    mise_core::uninstall::plan(&tool, version.as_deref(), &tools, &info, remove_config)
+        .map_err(|error| error.to_string())
+}
+
+/// 执行卸载。必须显式确认；执行前重新取快照并重算计划，不信任界面上的旧路径。
+#[tauri::command]
+fn execute_uninstall(
+    plan: mise_core::UninstallPlan,
+    confirmed: bool,
+) -> Result<mise_core::UninstallResult, String> {
+    if !confirmed {
+        return Err("卸载需要显式确认".to_string());
+    }
+    let info = mise_core::detect_mise().map_err(|error| error.to_string())?;
+    let tools = mise_core::list_tools().map_err(|error| error.to_string())?;
+    let fresh = mise_core::uninstall::plan(
+        &plan.tool,
+        plan.version.as_deref(),
+        &tools,
+        &info,
+        plan.remove_config,
+    )
+    .map_err(|error| error.to_string())?;
+    mise_core::uninstall::execute(&fresh, true).map_err(|error| error.to_string())
+}
+
+// ---------------------------------------------------------------------------
 // 网络配置（M8-01）
 // ---------------------------------------------------------------------------
 
@@ -751,7 +790,9 @@ pub fn run() {
             get_network_config,
             preview_network,
             save_network_config,
-            probe_network
+            probe_network,
+            plan_uninstall,
+            execute_uninstall
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

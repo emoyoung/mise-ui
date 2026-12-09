@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Basket, BasketItem } from "../api";
 import type { ReadyState } from "../appTypes";
 import { ToolDetailDrawer } from "../features/tools/ToolDetailDrawer";
+import { UninstallDialog } from "../features/install/UninstallDialog";
 import {
   installedFilterCounts,
   installedFilterOptions,
@@ -32,6 +33,7 @@ export function InstalledPage({
   onInstallVersion,
   onAddToBasket,
   onBrowseRegistry,
+  onReload,
   onOpenSettings,
   onEnableMirror
 }: {
@@ -44,12 +46,19 @@ export function InstalledPage({
   onInstallVersion: (item: BasketItem) => void;
   onAddToBasket: (item: BasketItem) => void;
   onBrowseRegistry: () => void;
+  /** 卸载成功后重新读取快照。 */
+  onReload: () => void;
   onOpenSettings?: () => void;
   onEnableMirror?: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<InstalledFilter>("all");
   const [detail, setDetail] = useState<string | null>(null);
+  // `version: null` = 卸载该工具的全部版本。
+  const [uninstall, setUninstall] = useState<{ tool: string; version: string | null } | null>(null);
+  // 卸载成功后才刷新：刷新会让 state 进入 loading，本页（连同弹层）会短暂卸载，
+  // 结果面板就看不到了。改为关闭弹层时再刷新。
+  const uninstallChanged = useRef(false);
 
   const groups = useMemo(
     () => installedGroups(state.tools, query, filter),
@@ -191,6 +200,15 @@ export function InstalledPage({
                             安装
                           </button>
                         )}
+                        {version.installed && (
+                          <button
+                            className="btn sm ghost card-version-remove"
+                            data-uninstall={`${group.tool}@${version.version}`}
+                            onClick={() => setUninstall({ tool: group.tool, version: version.version })}
+                          >
+                            卸载
+                          </button>
+                        )}
                       </span>
                     </li>
                   );
@@ -198,6 +216,15 @@ export function InstalledPage({
               </ul>
 
               <div className="tool-card-foot">
+                {group.versions.filter((item) => item.installed).length > 1 && (
+                  <button
+                    className="btn sm ghost"
+                    data-uninstall-all={group.tool}
+                    onClick={() => setUninstall({ tool: group.tool, version: null })}
+                  >
+                    卸载全部
+                  </button>
+                )}
                 <button
                   className="btn sm ghost"
                   data-tool-detail-open={group.tool}
@@ -209,6 +236,24 @@ export function InstalledPage({
             </article>
           ))}
         </div>
+      )}
+
+      {uninstall && (
+        <UninstallDialog
+          key={`${uninstall.tool}:${uninstall.version ?? "all"}`}
+          tool={uninstall.tool}
+          version={uninstall.version}
+          onClose={() => {
+            setUninstall(null);
+            if (uninstallChanged.current) {
+              uninstallChanged.current = false;
+              onReload();
+            }
+          }}
+          onDone={() => {
+            uninstallChanged.current = true;
+          }}
+        />
       )}
 
       {detail && (

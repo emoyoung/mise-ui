@@ -849,3 +849,56 @@ export function saveNetworkConfig(config: NetworkConfig): Promise<NetworkView> {
 export function probeNetwork(config: NetworkConfig): Promise<ProbeResult[]> {
   return invoke<ProbeResult[]>("probe_network", { config });
 }
+
+// ---------------------------------------------------------------------------
+// 卸载（M9-01）
+// ---------------------------------------------------------------------------
+
+export interface UninstallPlan {
+  tool: string;
+  /** `null` = 卸载该工具的全部已安装版本。 */
+  version: string | null;
+  spec: string;
+  args: string[];
+  display: string;
+  /** 将删除的安装目录（来自快照，仅用于展示）。 */
+  installPaths: string[];
+  /** 是否包含当前默认版本。 */
+  active: boolean;
+  /** 声明了该版本的全局配置文件；`null` = 全局配置没有声明。 */
+  globalConfig: string | null;
+  canRemoveConfig: boolean;
+  removeConfig: boolean;
+  configArgs: string[] | null;
+  configDisplay: string | null;
+  /** 配置里写的原始请求（`22` / `latest`），`unuse` 按它匹配。 */
+  requestedVersion: string | null;
+  /** 仍请求该版本的其他配置（项目、config.override.toml 等）：只提示，不改。 */
+  otherSources: string[];
+}
+
+export interface UninstallOutcome {
+  status: "succeeded" | "failed";
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+}
+
+export interface UninstallResult {
+  plan: UninstallPlan;
+  outcome: UninstallOutcome;
+  configOutcome: UninstallOutcome | null;
+}
+
+export function planUninstall(
+  tool: string,
+  version: string | null,
+  removeConfig: boolean
+): Promise<UninstallPlan> {
+  return invoke<UninstallPlan>("plan_uninstall", { tool, version, removeConfig });
+}
+
+export function executeUninstall(plan: UninstallPlan, confirmed: boolean): Promise<UninstallResult> {
+  return invoke<UninstallResult>("execute_uninstall", { plan, confirmed });
+}

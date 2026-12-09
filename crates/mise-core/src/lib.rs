@@ -27,6 +27,7 @@ pub mod project;
 pub mod shell_integration;
 pub mod stream;
 pub mod ui_state;
+pub mod uninstall;
 
 use std::fmt;
 
@@ -62,6 +63,9 @@ pub use project::{
 pub use shell_integration::{ShellEvidence, ShellEvidenceKind, ShellIntegrationReport, ShellMode};
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;
+pub use uninstall::{
+    UninstallOutcome, UninstallPlan, UninstallResult, UninstallStatus,
+};
 
 /// 远端版本查询的上限： 会走网络，没有上限就会无限等。
 const REMOTE_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
