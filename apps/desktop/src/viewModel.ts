@@ -19,6 +19,7 @@ import type {
   LifecycleStrategy,
   PreflightItem,
   PreflightKind,
+  PreflightReason,
   PreflightReport,
   Preset,
   PresetCategory,
@@ -38,6 +39,21 @@ import type {
   ToolInstall,
   ToolVersion
 } from "./api";
+
+/**
+ * 术语表（M7-01）：界面文案的唯一事实源。
+ *
+ * 同一概念在界面里只能有一种写法。改词只改这里，不在各页面各写一套——
+ * 之前「清单 / 安装清单」「安装这一项 / 批量安装」并存，用户读不出区别。
+ */
+export const TERMS = {
+  basket: "安装清单",
+  addToBasket: "加入清单",
+  batchInstall: "统一安装",
+  singleInstall: "只装这一项",
+  edition: "发行版",
+  requested: "配置请求"
+} as const;
 
 export const METHOD_LABEL: Record<InstallMethod, string> = {
   winget: "WinGet",
@@ -103,7 +119,7 @@ export function shellModeNote(mode: ShellMode, shell: string | null): string {
   const target = shell ? `${shell} ` : "当前 shell ";
   switch (mode) {
     case "activated":
-      return `doctor 检测到 activate 钩子已生效：${target}里 mise 会自己调整 PATH，mise 装的工具命令直接可用。`;
+      return `doctor 检测到 activate 钩子已生效：${target}中 mise 会调整 PATH，安装的工具命令可直接使用。`;
     case "shimsOnly":
       return "没有检测到 activate 钩子；命令靠 shims 目录在 PATH 上转发（shims 只代理 mise 装的工具，不改变其它 PATH 顺序）。";
     case "neither":
@@ -133,7 +149,7 @@ export function shellEvidenceSummary(report: ShellIntegrationReport): string {
   if (report.mode === "unknown") {
     return `共 ${total} 条证据（${counts}）：证据不足或互相矛盾，因此不判定 shell 集成状态。`;
   }
-  return `共 ${total} 条证据（${counts}），结论为${SHELL_MODE_LABEL[report.mode]}。`;
+  return `共 ${total} 条证据（${counts}），结论为 ${SHELL_MODE_LABEL[report.mode]}。`;
 }
 
 export interface ShellRepairStep {
@@ -229,7 +245,7 @@ export function evidenceSummary(report: InstallMethodReport): string {
   if (report.kind === "unknown") {
     return `共 ${total} 条证据（${counts}）：证据不足或互相矛盾，因此不判定安装方式，也不猜更新命令。`;
   }
-  return `共 ${total} 条证据（${counts}），结论为${METHOD_LABEL[report.kind]}。`;
+  return `共 ${total} 条证据（${counts}），结论为 ${METHOD_LABEL[report.kind]}。`;
 }
 
 /**
@@ -241,25 +257,292 @@ export function warningHeadline(warning: string, limit = 160): string {
   return headline.length > limit ? `${headline.slice(0, limit)}…` : headline;
 }
 
-export type ToolRow = { tool: string; version: ToolVersion };
+/** 概览「需要处理」里已知的两类告警；其余归 `other`，原样截断不猜含义。 */
+export type WarningKind = "mise-update" | "path-order" | "other";
 
-/** 一个版本一行，按工具名与版本号排序，便于逐行核对安装路径。 */
-export function flattenTools(tools: ToolInstall[]): ToolRow[] {
-  return tools
-    .flatMap((tool) => tool.versions.map((version) => ({ tool: tool.name, version })))
-    .sort((a, b) => a.tool.localeCompare(b.tool) || a.version.version.localeCompare(b.version.version));
+export interface WarningSummary {
+  kind: WarningKind;
+  /** 一句结论，说明发生了什么。 */
+  title: string;
+  /** 一句后果，说明为什么要在意。 */
+  note: string;
 }
 
-/** 匹配工具名、版本号或来源路径；空查询返回全部。 */
-export function filterTools(rows: ToolRow[], query: string): ToolRow[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return rows;
-  return rows.filter(
-    (row) =>
-      row.tool.toLowerCase().includes(needle) ||
-      row.version.version.toLowerCase().includes(needle) ||
-      (row.version.source?.path ?? "").toLowerCase().includes(needle)
+/**
+ * 把 `mise doctor` 的告警翻成中文摘要（M7-20）。
+ *
+ * 原文是给终端看的：`mise tool paths are not first in PATH` 后面跟 40 行路径，
+ * 直接摆到概览上，用户读到的是路径清单，读不出「这会影响什么」。已知两类给
+ * 结论 + 后果；未知告警只截首行并指向诊断页——不替 mise 猜它想表达什么。
+ */
+export function warningSummary(warning: string): WarningSummary {
+  const text = warning.trim();
+  const update = /new mise version\s+([\w.+-]+)\s+available,\s*currently on\s+([\w.+-]+)/i.exec(text);
+  if (update) {
+    return {
+      kind: "mise-update",
+      title: `mise 有新版本 ${update[1]}`,
+      note: `当前 ${update[2]}；升级方式取决于安装方式，见诊断页。`
+    };
+  }
+  if (/tool paths are not first in PATH/i.test(text)) {
+    const paths = text
+      .split("\n")
+      .slice(1)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    return {
+      kind: "path-order",
+      title: "PATH 顺序有冲突",
+      note:
+        paths.length > 0
+          ? `有 ${paths.length} 个目录排在 mise 的 shims 之前，同名命令可能用到系统版本。`
+          : "有目录排在 mise 的 shims 之前，同名命令可能用到系统版本。"
+    };
+  }
+  const [headline = ""] = text.split("\n");
+  return {
+    kind: "other",
+    title: headline.length > 44 ? `${headline.slice(0, 44)}…` : headline,
+    note: "完整内容见诊断页。"
+  };
+}
+
+/**
+ * 路径最后一段。概览只显示 `config.toml`，整条路径放 `title`：
+ * 一眼能认出是哪个文件，需要细节时再悬停。
+ */
+export function fileName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : path;
+}
+
+/** 概览工具卡的展示数据：一个工具一行，只留「哪个版本在生效」。 */
+export interface ToolBrief {
+  tool: string;
+  /** 生效版本；没有激活版本时退回第一个已安装版本。 */
+  version: string | null;
+  versionCount: number;
+  active: boolean;
+}
+
+/**
+ * 概览的工具摘要（M7-20）。
+ *
+ * 与已安装页同源：激活版本优先，其次第一个已安装版本。排序沿用 `mise ls` 的字母序，
+ * 不按「最近使用」重排——本机没有可靠的最近使用时间，编一个只会误导。
+ */
+export function toolBriefs(tools: ToolInstall[], limit = Number.POSITIVE_INFINITY): ToolBrief[] {
+  return tools.slice(0, limit).map((tool) => {
+    const active = tool.versions.find((version) => version.active);
+    const installed = tool.versions.filter((version) => version.installed);
+    const head = active ?? installed[0] ?? tool.versions[0] ?? null;
+    return {
+      tool: tool.name,
+      version: head?.version ?? null,
+      versionCount: tool.versions.length,
+      active: Boolean(active)
+    };
+  });
+}
+
+/**
+ * 工具用途分类（M7-18）。安装页用它做入口，已安装页用它做筛选——同一套词，
+ * 两个页面才能对上；分类目录数据在文件后面的「精选目录」一节。
+ *
+ * 顺序按「装一个项目时的决策顺序」：先选语言，再配工具链，
+ * 然后是日常命令、数据与部署目标。与常见的「按软件品类平铺」不同，
+ * 这也是它不长的原因——五个词各自回答一个具体问题。
+ */
+export type ToolCategory = "runtime" | "package" | "database" | "infra" | "cli";
+
+export const TOOL_CATEGORY_ORDER: ToolCategory[] = [
+  "runtime",
+  "package",
+  "cli",
+  "database",
+  "infra"
+];
+
+export const TOOL_CATEGORY_LABEL: Record<ToolCategory, string> = {
+  runtime: "语言",
+  package: "工具链",
+  cli: "实用工具",
+  database: "数据",
+  infra: "基础设施"
+};
+
+export interface InstalledGroup {
+  tool: string;
+  versions: ToolVersion[];
+  /** 组内处于激活状态的版本数；用来在组标题上说明「有几个全局默认」。 */
+  activeCount: number;
+}
+
+/**
+ * 已安装页每行的状态，只有三档。
+ *
+ * 「默认」= mise 当前解析到的版本；「已安装」= 下载了但没生效；
+ * 「未安装」= 配置里请求了却没下载。更细的差别（请求的是范围、没有配置引用）
+ * 放进行内说明，不扩成第四种状态：这一页要回答的是「哪个在生效」，
+ * 不是把 `mise ls` 的每个字段都摆出来。
+ */
+export type InstalledStatus = "default" | "installed" | "missing";
+
+export function installedStatus(version: ToolVersion): InstalledStatus {
+  if (version.active) return "default";
+  return version.installed ? "installed" : "missing";
+}
+
+/**
+ * 行内说明：只写「版本号本身看不出来」的信息。
+ *
+ * 三条规则：
+ * - 请求值与版本号相同（`1.4.5` 请求 `1.4.5`）不重复显示；
+ * - 请求的是范围（`12`）或 `latest` 才值得写出来，它解释了版本号是怎么来的；
+ * - 已下载但没有配置引用，要单独点出来——否则用户不知道这个版本为什么存在。
+ */
+export interface InstalledNote {
+  text: string;
+  tone: "muted" | "warning";
+}
+
+export function installedVersionNotes(version: ToolVersion): InstalledNote[] {
+  const notes: InstalledNote[] = [];
+  if (!version.installed) {
+    notes.push({ text: "未安装", tone: "warning" });
+  } else if (!version.source) {
+    notes.push({ text: "无配置引用", tone: "muted" });
+  }
+  const requested = version.requestedVersion?.trim();
+  if (requested && requested !== version.version) {
+    notes.push({ text: `配置请求 ${requested}`, tone: "muted" });
+  }
+  return notes;
+}
+
+/**
+ * 工具卡片右上角的副文案：只有多版本才需要说。
+ * 单版本卡片里只有一行，「1 个版本」是把看到的东西再写一遍。
+ */
+export function installedGroupNote(group: InstalledGroup): string | null {
+  if (group.versions.length <= 1) return null;
+  const count = `${group.versions.length} 个版本`;
+  return group.activeCount > 0 ? `${count} · ${group.activeCount} 个默认` : `${count} · 未设置默认`;
+}
+
+/**
+ * 已安装版本的排序：默认在前，其余按版本号从新到旧。
+ *
+ * 页面分组与工具详情共用同一条规则——两处顺序不一致时，用户会以为看错了。
+ */
+export function compareInstalledVersions(a: ToolVersion, b: ToolVersion): number {
+  return (
+    Number(b.active) - Number(a.active) ||
+    b.version.localeCompare(a.version, undefined, { numeric: true })
   );
+}
+
+/**
+ * 已安装工具按名字分组（M7-11）。
+ *
+ * `mise ls --json` 本来就是 per-tool 结构，直接沿用即可；这里只做两件事：
+ * 组内排序（激活的在前，其余按版本号从新到旧）与查询过滤。
+ * 查询命中工具名时保留该工具的全部版本——用户搜的是工具，不是某个版本。
+ */
+export function installedGroups(
+  tools: ToolInstall[],
+  query = "",
+  filter: InstalledFilter = "all"
+): InstalledGroup[] {
+  const needle = query.trim().toLowerCase();
+
+  const groups: InstalledGroup[] = [];
+  for (const tool of tools) {
+    const nameHit = tool.name.toLowerCase().includes(needle);
+    const versions = tool.versions
+      .filter((version) => {
+        if (needle === "") return true;
+        if (nameHit) return true;
+        return (
+          version.version.toLowerCase().includes(needle) ||
+          (version.installPath ?? "").toLowerCase().includes(needle) ||
+          (version.source?.path ?? "").toLowerCase().includes(needle)
+        );
+      })
+      .sort(compareInstalledVersions);
+
+    if (versions.length === 0) continue;
+    groups.push({
+      tool: tool.name,
+      versions,
+      activeCount: versions.filter((version) => version.active).length
+    });
+  }
+
+  return groups
+    .filter((group) => matchesInstalledFilter(group, filter))
+    .sort((a, b) => a.tool.localeCompare(b.tool));
+}
+
+/**
+ * 已安装页的筛选档位：按**工具用途**分类，与安装页同一套分类（ADR-0040）。
+ *
+ * 之前按「多版本 / 无配置引用 / 未安装」分档，那是 mise 的内部状态，不是用户的分类：
+ * 本机 7 个工具里「多版本」只有 1 个、「未安装」是 0 个，点进去不是空页就是只有一项。
+ * 用户在这一页想知道的是「我装了哪些语言、哪些工具链」，所以档位改成用途分类；
+ * 精选目录外的工具归入「其他」，不硬猜。
+ *
+ * 筛选作用在**工具**上，命中后仍显示该工具的全部版本——只留一行会让用户以为其它版本没了。
+ */
+export type InstalledFilter = "all" | ToolCategory | "other";
+
+export const INSTALLED_FILTER_ORDER: InstalledFilter[] = ["all", ...TOOL_CATEGORY_ORDER, "other"];
+
+export const INSTALLED_FILTER_LABEL: Record<InstalledFilter, string> = {
+  all: "全部",
+  ...TOOL_CATEGORY_LABEL,
+  other: "其他"
+};
+
+function matchesInstalledFilter(group: InstalledGroup, filter: InstalledFilter): boolean {
+  if (filter === "all") return true;
+  const category = toolCategory(group.tool);
+  return filter === "other" ? category === null : category === filter;
+}
+
+/** 每个档位的工具数，直接写在筛选按钮上，避免点进去才发现是空的。 */
+export function installedFilterCounts(tools: ToolInstall[]): Record<InstalledFilter, number> {
+  const groups = installedGroups(tools);
+  const counts = Object.fromEntries(INSTALLED_FILTER_ORDER.map((key) => [key, 0])) as Record<
+    InstalledFilter,
+    number
+  >;
+  counts.all = groups.length;
+  for (const group of groups) {
+    counts[toolCategory(group.tool) ?? "other"] += 1;
+  }
+  return counts;
+}
+
+export interface InstalledFilterOption {
+  key: InstalledFilter;
+  label: string;
+  count: number;
+}
+
+/**
+ * 筛选按钮：`全部` 常驻，分类只在真有工具时出现。
+ * 「数据 0」这类按钮除了说明自己没有数据，不提供任何信息，不占位置。
+ */
+export function installedFilterOptions(
+  counts: Record<InstalledFilter, number>
+): InstalledFilterOption[] {
+  return INSTALLED_FILTER_ORDER.filter((key) => key === "all" || counts[key] > 0).map((key) => ({
+    key,
+    label: INSTALLED_FILTER_LABEL[key],
+    count: counts[key]
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -273,21 +556,96 @@ export function filterTools(rows: ToolRow[], query: string): ToolRow[] {
 
 export const SCOPES: Scope[] = ["global", "installOnly"];
 
+/**
+ * 范围标签只说结果，不复述「安装」——清单里每一项都要装。
+ * `global` 写全局配置并成为默认版本，`installOnly` 只下载。
+ */
 export const SCOPE_LABEL: Record<Scope, string> = {
-  global: "安装并设为全局默认",
+  global: "设为默认",
   installOnly: "仅安装"
 };
 
 export const EMPTY_BASKET: Basket = { schemaVersion: 1, items: [] };
 
-/** 范围说明：切换范围后立即更新，让用户清楚会不会写配置（ADR-0005）。 */
-export function scopeNote(scope: Scope, configDir: string | null): string {
-  if (scope === "installOnly") {
-    return "仅安装：只把版本下载到 mise 数据目录，不修改任何配置文件。";
+/**
+ * 范围说明只出现一次（清单顶部），不逐项重复。
+ * 逐项解释「会不会写配置」会让配置说明盖过「要装什么」，而这件事只有一个开关。
+ */
+export function basketScopeNote(configDir: string | null): string {
+  const target = configDir ? `（${configDir}）` : "";
+  return `「设为默认」会由 mise 写入全局配置${target}；关掉就只下载，不改任何配置。`;
+}
+
+/**
+ * 同一工具被多个版本同时设为默认时的冲突。
+ *
+ * 批量执行是串行的，最后一个 `mise use --global` 赢；这里只把「谁会生效」说清楚，
+ * **不做自动取舍**——装哪个版本是用户的决定，界面只负责别让他意外。
+ */
+export interface ScopeConflict {
+  tool: string;
+  /** 参与冲突的清单项键，按清单顺序。 */
+  keys: string[];
+  /** 最后执行、因而最终生效的那一项。 */
+  winnerKey: string;
+  winnerSpec: string;
+}
+
+interface ScopedEntry {
+  tool: string;
+  scope: Scope;
+  key: string;
+  spec: string;
+}
+
+/** 清单与批量计划共用同一套冲突判定，避免两处说法不一致。 */
+function conflictsOf(entries: ScopedEntry[]): ScopeConflict[] {
+  const byTool = new Map<string, ScopedEntry[]>();
+  for (const entry of entries) {
+    if (entry.scope !== "global") continue;
+    byTool.set(entry.tool, [...(byTool.get(entry.tool) ?? []), entry]);
   }
-  return configDir
-    ? `安装并设为全局默认：由 mise 写入全局配置（配置目录 ${configDir}）。`
-    : "安装并设为全局默认：由 mise 写入全局配置；当前未报告配置目录。";
+
+  return [...byTool.entries()]
+    .filter(([, group]) => group.length > 1)
+    .map(([tool, group]) => ({
+      tool,
+      keys: group.map((entry) => entry.key),
+      winnerKey: group[group.length - 1].key,
+      winnerSpec: group[group.length - 1].spec
+    }))
+    .sort((a, b) => a.tool.localeCompare(b.tool));
+}
+
+export function basketScopeConflicts(basket: Basket): ScopeConflict[] {
+  return conflictsOf(
+    basket.items.map((item) => ({
+      tool: item.tool,
+      scope: item.scope,
+      key: basketKey(item),
+      spec: itemSpec(item)
+    }))
+  );
+}
+
+/** 批量计划里的同一判定：确认执行前再提醒一次，最后一项才生效。 */
+export function batchScopeConflicts(plan: BatchPlan): ScopeConflict[] {
+  return conflictsOf(
+    plan.plans.map((entry) => ({
+      tool: entry.tool,
+      scope: entry.scope,
+      key: entry.spec,
+      spec: entry.spec
+    }))
+  );
+}
+
+/** 冲突提示：一行说清「有几个在争、谁生效」。具体是哪个版本，看列表最后一行。 */
+export function scopeConflictNotes(conflicts: ScopeConflict[]): string[] {
+  return conflicts.map(
+    (conflict) =>
+      `${conflict.tool} 有 ${conflict.keys.length} 个版本都设为默认；安装后只有最后一项生效。`
+  );
 }
 
 function trimmed(value: string | null): string | null {
@@ -309,7 +667,9 @@ export function itemSpec(item: Pick<BasketItem, "tool" | "version" | "edition">)
   const version = trimmed(item.version);
   const edition = trimmed(item.edition);
   const base = version ? `${tool}@${version}` : `${tool}@latest`;
-  return edition ? `${base}（${edition}）` : base;
+  // 发行版通常是版本号前缀（`temurin-25.0.4`），已经写在版本里就不再重复一遍。
+  if (!edition || (version ?? "").startsWith(edition)) return base;
+  return `${base}（${edition}）`;
 }
 
 export function findItem(
@@ -375,10 +735,10 @@ export function addItems(basket: Basket, items: BasketItem[]): Basket {
 export function sourceLabel(source: string): string {
   const value = source.trim();
   if (!value) return "未知来源";
-  if (value === "tools") return "工具页";
+  if (value === "tools") return "安装页";
   if (value === "onboarding") return "首启引导";
   if (value === "tray") return "托盘";
-  if (value.startsWith("preset:")) return `推荐组合 · ${value.slice("preset:".length)}`;
+  if (value.startsWith("preset:")) return `组合模板 · ${value.slice("preset:".length)}`;
   return value;
 }
 
@@ -399,16 +759,37 @@ export function setItemScope(basket: Basket, key: string, scope: Scope): Basket 
   };
 }
 
+/**
+ * 原子替换清单项（M7-06 / ADR-0037）。
+ *
+ * 判重键包含 version 与 edition，所以「改版本」不能直接用 `addItem`——那会变成两项。
+ * 这里先按旧键移除、再按新规格加入，并**强制保留**原来的 `scope`：改版本不该顺手改范围。
+ * 来源取并集，保证「从工具页加入、又在清单里改过版本」的项仍能追溯。
+ */
+export function replaceItem(basket: Basket, oldKey: string, next: BasketItem): Basket {
+  const previous = basket.items.find((entry) => basketKey(entry) === oldKey);
+  if (!previous) return addItem(basket, next);
+
+  const merged: BasketItem = {
+    ...next,
+    scope: previous.scope,
+    sources: [...new Set([...previous.sources, ...next.sources])].sort()
+  };
+  return addItem(removeItem(basket, oldKey), merged);
+}
+
 export function clearBasket(basket: Basket): Basket {
   return { ...basket, items: [] };
 }
 
 /** 摘要：数量 + 范围分布；范围决定会不会写全局配置，必须一眼可见。 */
 export function basketSummary(basket: Basket): string {
-  if (basket.items.length === 0) return "还没有选择工具";
+  const total = basket.items.length;
+  if (total === 0) return "还没有选择工具";
   const global = basket.items.filter((item) => item.scope === "global").length;
-  const installOnly = basket.items.length - global;
-  return `${basket.items.length} 个工具 · ${global} 个写入全局配置 · ${installOnly} 个仅安装`;
+  if (global === 0) return `${total} 项 · 全部仅安装`;
+  if (global === total) return `${total} 项 · 全部设为默认`;
+  return `${total} 项 · ${global} 项设为默认`;
 }
 
 // ---------------------------------------------------------------------------
@@ -466,7 +847,7 @@ export function preflightNote(item: PreflightItem): string {
     case "alreadyInstalled":
       return "本机已安装该版本，不会重新下载；范围只决定是否写入配置。";
     case "toolNotInstalled":
-      return `本机还没有 ${item.tool}，会下载该版本。`;
+      return `本机未安装 ${item.tool}，将下载该版本。`;
     case "presentButNotDownloaded":
       return "配置里已请求该版本，但没有下载到本机；安装时会补下载。";
     case "otherVersionInstalled":
@@ -474,7 +855,7 @@ export function preflightNote(item: PreflightItem): string {
     case "versionRegression":
       return `本机已装 ${item.relatedVersion ?? installed}，${target} 更低；确认这是有意的版本回退再执行。`;
     case "editionDiffers":
-      return `同版本已有其他发行版（已装 ${item.relatedVersion ?? installed}）；继续会在同一工具下并存两个实现。`;
+      return `同版本已有其他发行版（已装 ${item.relatedVersion ?? installed}）；继续会在同一工具下并存两个发行版。`;
     case "editionUnknown":
       return `本机同版本装的是 ${item.relatedVersion ?? installed}，但清单项没有发行版信息；先确认发行版再执行。`;
     case "versionUnspecified":
@@ -484,7 +865,7 @@ export function preflightNote(item: PreflightItem): string {
 
 /** 整单汇总：数量 + 需要下载 + 会写配置的项数；预检的价值就在于执行前能看懂这些。 */
 export function preflightSummary(report: PreflightReport): string {
-  const { total, reuse, upgrade, verify, configWrites } = report.summary;
+  const { total, reuse, upgrade, verify } = report.summary;
   const fresh = report.summary.new;
   if (total === 0) return "清单为空，没有可预检的项。";
 
@@ -494,7 +875,61 @@ export function preflightSummary(report: PreflightReport): string {
   if (upgrade > 0) counts.push(`升级 ${upgrade}`);
   if (verify > 0) counts.push(`需确认 ${verify}`);
 
-  return `共 ${total} 项 · ${counts.join(" · ")}；需要下载 ${fresh + upgrade} 项，写入全局配置 ${configWrites} 项。`;
+  const downloads = fresh + upgrade;
+  const tail = downloads > 0 ? ` · 下载 ${downloads} 项` : "";
+  return `${counts.join(" · ")}${tail}`;
+}
+
+/**
+ * 清单项里的一行短说明：只补「徽标看不出来」的后果，长句留给计划弹层。
+ * 列表密度高，每条超过一行就会把「要装什么」挤掉。
+ */
+export function preflightShortNote(item: PreflightItem): string {
+  switch (item.reason) {
+    case "alreadyInstalled":
+      return "已安装，不会重新下载";
+    case "toolNotInstalled":
+      return "本机未安装，将下载";
+    case "presentButNotDownloaded":
+      return "配置已请求，尚未下载";
+    case "otherVersionInstalled":
+      return "将新增版本，不覆盖已装";
+    case "versionRegression":
+      return "低于已装版本，确认是有意回退";
+    case "editionDiffers":
+      return "同版本已有其他发行版";
+    case "editionUnknown":
+      return "发行版未知，需确认";
+    case "versionUnspecified":
+      return "版本未指定，由 mise 解析 latest";
+    default:
+      return "准备安装";
+  }
+}
+
+/** 「需确认」的短原因（M7-06）：顶部风险条只放得下一行，长句留给逐项说明。 */
+export const PREFLIGHT_REASON_LABEL: Record<PreflightReason, string> = {
+  alreadyInstalled: "已安装",
+  toolNotInstalled: "本机没有该工具",
+  presentButNotDownloaded: "尚未下载",
+  otherVersionInstalled: "会并存另一个版本",
+  versionRegression: "版本回退",
+  editionDiffers: "发行版不同",
+  editionUnknown: "发行版未指定",
+  versionUnspecified: "版本未指定"
+};
+
+/**
+ * 风险条（M7-06）：执行前必须让用户先看到「有几项需要他判断、为什么」。
+ *
+ * 没有需确认项时返回 `null`——空风险条会变成噪音，也违背「不撒谎」：
+ * 全都可自动判断时不该占用视线。
+ */
+export function preflightRiskNote(report: PreflightReport): string | null {
+  const risky = report.items.filter((item) => item.kind === "verify");
+  if (risky.length === 0) return null;
+  const reasons = [...new Set(risky.map((item) => PREFLIGHT_REASON_LABEL[item.reason]))];
+  return `需确认 ${risky.length} 项：${reasons.join(" / ")}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -642,12 +1077,14 @@ export function applyBatchEvent(state: BatchState, event: BatchEvent): BatchStat
 /** 确认前的汇总：数量、下载与写配置次数必须一眼可见。 */
 export function batchPlanNote(plan: BatchPlan): string {
   const { summary } = plan;
-  const parts = [`共 ${summary.total} 项`];
+  const parts = [`${summary.total} 项`];
   if (summary.reuse) parts.push(`复用 ${summary.reuse}`);
   if (summary.new) parts.push(`新装 ${summary.new}`);
   if (summary.upgrade) parts.push(`升级 ${summary.upgrade}`);
   if (summary.verify) parts.push(`需确认 ${summary.verify}`);
-  return `${parts.join(" · ")}；需要下载 ${plan.downloads} 项，写入全局配置 ${plan.configWrites} 项。`;
+  if (plan.downloads) parts.push(`下载 ${plan.downloads} 项`);
+  if (plan.configWrites) parts.push(`写入配置 ${plan.configWrites} 项`);
+  return parts.join(" · ");
 }
 
 /** 需确认项在这批里必须被讲明白，不能让它混在「开始执行」里。 */
@@ -726,6 +1163,145 @@ export function needsEditionChoice(groups: EditionGroup[]): boolean {
 }
 
 /**
+ * 版本通道（M7-19）：LTS / 稳定 / 预发布。
+ *
+ * `mise ls-remote` 只给版本号与日期，没有 LTS 字段；这里按各工具**公开的约定**推断，
+ * 只对规则明确的工具给 LTS 标记。没有 LTS 概念的工具（python、go、rust…）不硬造一档，
+ * 只区分「稳定」与「预发布」——否则用户会以为标出来的就是官方长期支持。
+ */
+export type VersionChannel = "lts" | "stable" | "prerelease";
+
+export type VersionFilter = "all" | "stable" | "lts";
+
+export interface LtsRule {
+  /** 界面上解释判定依据，避免用户把「我们的推断」当成官方承诺。 */
+  note: string;
+  isLts: (major: number) => boolean;
+}
+
+const LTS_RULES: Record<string, LtsRule> = {
+  node: {
+    note: "Node.js 的偶数主版本进入 LTS（4、6、8…）",
+    isLts: (major) => major >= 4 && major % 2 === 0
+  },
+  nodejs: {
+    note: "Node.js 的偶数主版本进入 LTS（4、6、8…）",
+    isLts: (major) => major >= 4 && major % 2 === 0
+  },
+  java: {
+    note: "Java 的 LTS 为 8、11、17、21、25…（17 起每 4 个主版本一个）",
+    isLts: (major) => major === 8 || major === 11 || (major >= 17 && (major - 17) % 4 === 0)
+  },
+  dotnet: {
+    note: ".NET 的偶数主版本是 LTS（6、8、10…）",
+    isLts: (major) => major >= 6 && major % 2 === 0
+  }
+};
+
+/** 该工具有没有可依据的 LTS 约定；没有时界面不出现 LTS 筛选项。 */
+export function ltsRule(tool: string): LtsRule | null {
+  return LTS_RULES[tool.trim().toLowerCase()] ?? null;
+}
+
+/**
+ * 从版本号取主版本。
+ *
+ * Java 8 的旧写法是 `1.8.0_292`，先处理这一种，否则会取到 1；
+ * 带发行版前缀的 `temurin-21.0.5+11` 取第一个数字，即 21。
+ */
+export function majorVersion(version: string): number | null {
+  const legacy = version.match(/^1\.(\d+)/);
+  if (legacy) return Number(legacy[1]);
+  const match = version.match(/(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * 预发布版本的命名：`-alpha.1`、`-beta2`、`-rc1`、`nightly-…`，
+ * 以及 Python 的 `3.14.0a1`、Go 的 `1.24rc1` 这类无分隔符写法。
+ */
+const PRERELEASE_PATTERN =
+  /(?:^|[.\-_])(alpha|beta|rc|pre|preview|dev|nightly|snapshot|canary|next|edge)(?:[.\-_]|\d|$)|(?:alpha|beta|rc)\d+$|^\d+\.\d+\.\d+[ab]\d+$/i;
+
+export function isPrereleaseVersion(version: string): boolean {
+  return PRERELEASE_PATTERN.test(version);
+}
+
+export function versionChannel(tool: string, version: string): VersionChannel {
+  if (isPrereleaseVersion(version)) return "prerelease";
+  const rule = ltsRule(tool);
+  if (rule) {
+    const major = majorVersion(version);
+    if (major !== null && rule.isLts(major)) return "lts";
+  }
+  return "stable";
+}
+
+/**
+ * 每个筛选项的数量。
+ *
+ * 「稳定版」是版本数（含 LTS）；「LTS」是**版本线数**（按主版本去重）——
+ * 筛选后每个 LTS 线只列最新补丁，计数必须和列表条数一致，否则按钮写 470、列表只有 12 条。
+ */
+export function versionChannelCounts(
+  versions: RemoteVersion[],
+  tool: string
+): Record<VersionFilter, number> {
+  const counts: Record<VersionFilter, number> = { all: versions.length, stable: 0, lts: 0 };
+  const ltsMajors = new Set<number>();
+  for (const entry of versions) {
+    const channel = versionChannel(tool, entry.version);
+    if (channel !== "prerelease") counts.stable += 1;
+    if (channel === "lts") {
+      const major = majorVersion(entry.version);
+      if (major !== null) ltsMajors.add(major);
+    }
+  }
+  counts.lts = ltsMajors.size;
+  return counts;
+}
+
+/**
+ * LTS 筛选把每个主版本折叠成一条。
+ *
+ * `versions` 进这里之前已按版本倒序，所以每个主版本遇到的第一条就是该线最新补丁；
+ * 用户要装 LTS 时关心的是「哪条线、装哪一版」，470 个补丁平铺只会让人继续翻。
+ * 需要某个具体旧补丁时，用「全部」加版本号过滤。
+ */
+export function filterRemoteVersions(
+  versions: RemoteVersion[],
+  tool: string,
+  filter: VersionFilter
+): RemoteVersion[] {
+  if (filter === "all") return versions;
+  if (filter === "lts") {
+    const latestByMajor = new Map<number, RemoteVersion>();
+    for (const entry of versions) {
+      if (versionChannel(tool, entry.version) !== "lts") continue;
+      const major = majorVersion(entry.version);
+      if (major === null || latestByMajor.has(major)) continue;
+      latestByMajor.set(major, entry);
+    }
+    return [...latestByMajor.values()];
+  }
+  return versions.filter((entry) => versionChannel(tool, entry.version) !== "prerelease");
+}
+
+/**
+ * 下拉框的选项顺序（M7-05）：版本多的发行版排前面，默认发行版始终垫底。
+ *
+ * `editionGroups` 的字母序对「找常用的那个实现」没有帮助——java 有 53 个发行版，
+ * 用户最可能选的是版本最全的那几个。这里只排序，不改分组本身。
+ */
+export function editionOptions(groups: EditionGroup[]): EditionGroup[] {
+  return [...groups].sort((a, b) => {
+    if (a.edition === null) return 1;
+    if (b.edition === null) return -1;
+    return b.versions.length - a.versions.length || a.edition.localeCompare(b.edition);
+  });
+}
+
+/**
  * 把发行版差异讲清楚：这是产品要传达的信息，不是要隐藏的技术细节（ADR-0016）。
  *
  * 发行版可能很多（实测 java 有 53 个），全部铺开会变成一堵墙，所以只列前几个并给出总数。
@@ -799,7 +1375,7 @@ export function installGuidance(family: PlatformFamily): InstallGuidance {
         platform: family,
         method: "官方安装脚本",
         command: "curl https://mise.run | sh",
-        note: "官方脚本把 mise 装到用户目录；装完按脚本提示启用 shell 集成。"
+        note: "官方脚本会把 mise 安装到用户目录；完成后按提示启用 shell 集成。"
       };
     default:
       return {
@@ -815,9 +1391,171 @@ export function installGuidance(family: PlatformFamily): InstallGuidance {
 export const REGISTRY_LIMIT = 24;
 
 /**
+ * 安装页的精选分类（M7-18）。
+ *
+ * `mise registry` 有 1084 个工具，按字母序平铺等于没有列表：第一屏全是 `1password`、
+ * `aapt2` 这类冷门项。分类只覆盖开发者常用的 80 个，顺序按常用度而不是字母；
+ * 其余工具仍可通过搜索与「浏览全部」到达——**分类是入口，不是白名单**。
+ *
+ * 同一套分类也用于「已安装」页的筛选，所以枚举与顺序定义在上面的
+ * `ToolCategory` 一节，这里只放目录数据。
+ */
+/** 精选目录：同一分类内常用的排前面，不按字母。 */
+const CATALOG_BY_CATEGORY: Record<ToolCategory, string[]> = {
+  runtime: [
+    "node",
+    "bun",
+    "deno",
+    "python",
+    "java",
+    "go",
+    "rust",
+    "ruby",
+    "php",
+    "dotnet",
+    "kotlin",
+    "scala",
+    "elixir",
+    "erlang",
+    "zig",
+    "lua",
+    "julia",
+    "swift",
+    "dart",
+    "flutter",
+    "graalvm"
+  ],
+  package: [
+    "pnpm",
+    "npm",
+    "yarn",
+    "uv",
+    "poetry",
+    "pipx",
+    "maven",
+    "gradle",
+    "cmake",
+    "make",
+    "ninja",
+    "just",
+    "bazel",
+    "meson"
+  ],
+  database: ["postgres", "mysql", "redis", "sqlite", "mongodb", "clickhouse", "cockroach"],
+  infra: [
+    "terraform",
+    "opentofu",
+    "kubectl",
+    "helm",
+    "docker-cli",
+    "docker-compose",
+    "aws",
+    "gcloud",
+    "azure",
+    "argocd",
+    "k9s",
+    "kind",
+    "minikube",
+    "podman",
+    "lazydocker"
+  ],
+  cli: [
+    "ripgrep",
+    "fd",
+    "bat",
+    "fzf",
+    "jq",
+    "yq",
+    "github-cli",
+    "git-lfs",
+    "tmux",
+    "neovim",
+    "vim",
+    "age",
+    "7z",
+    "hugo",
+    "typst",
+    "pandoc",
+    "ffmpeg",
+    "imagemagick",
+    "httpie-go",
+    "shellcheck",
+    "shfmt",
+    "actionlint",
+    "act"
+  ]
+};
+
+export const TOOL_CATALOG: { tool: string; category: ToolCategory }[] = TOOL_CATEGORY_ORDER.flatMap(
+  (category) => CATALOG_BY_CATEGORY[category].map((tool) => ({ tool, category }))
+);
+
+const CATALOG_CATEGORY = new Map(TOOL_CATALOG.map((entry) => [entry.tool, entry.category]));
+
+/**
+ * 工具名 → 分类。精选目录只覆盖常用工具，其余返回 `null`（已安装页归入「其他」）。
+ *
+ * 不做名字猜测：`github:owner/repo` 这类来源名无法从字面判断用途，
+ * 猜错比不分类更糟——用户会以为「数据」里真的只有这些。
+ */
+export function toolCategory(tool: string): ToolCategory | null {
+  return CATALOG_CATEGORY.get(tool) ?? null;
+}
+
+export interface CatalogGroup {
+  category: ToolCategory;
+  label: string;
+  tools: RegistryTool[];
+}
+
+/**
+ * 把精选目录对到 registry 的真实数据上。
+ *
+ * 目录里可能有不存在的工具（registry 随 mise 版本变化），直接跳过，不补造条目。
+ */
+export function catalogGroups(registry: RegistryTool[]): CatalogGroup[] {
+  const byName = new Map(registry.map((tool) => [tool.short, tool]));
+  return TOOL_CATEGORY_ORDER.map((category) => ({
+    category,
+    label: TOOL_CATEGORY_LABEL[category],
+    tools: CATALOG_BY_CATEGORY[category]
+      .map((name) => byName.get(name))
+      .filter((tool): tool is RegistryTool => Boolean(tool))
+  })).filter((group) => group.tools.length > 0);
+}
+
+/** 精选视图的条目：`all` 按分类顺序展开，其余只取该分类。 */
+export function filterCatalog(
+  groups: CatalogGroup[],
+  category: ToolCategory | "all"
+): RegistryTool[] {
+  if (category === "all") return groups.flatMap((group) => group.tools);
+  return groups.find((group) => group.category === category)?.tools ?? [];
+}
+
+/**
+ * 精选视图的说明：既说清这里有多少，也说清 registry 里还有多少。
+ *
+ * `shown` 小于 `count` 时补一句「先显示 N 个」——首启只列前 24 条，
+ * 不写清楚会让人以为精选只有这些。
+ */
+export function catalogNote(count: number, registryTotal: number, shown = count): string {
+  const head =
+    shown < count ? `精选 ${count} 个常用工具，先显示 ${shown} 个` : `精选 ${count} 个常用工具`;
+  return `${head}；registry 共 ${registryTotal} 个，可搜索全部。`;
+}
+
+/** 全量浏览的说明：说清已显示多少、总数多少。 */
+export function browseNote(shown: number, total: number): string {
+  return shown >= total
+    ? `registry 共 ${total} 个工具。`
+    : `registry 共 ${total} 个工具，已显示 ${shown} 个。`;
+}
+
+/**
  * 过滤 registry：名字直接命中优先，其次是别名 / 可执行文件命中，最后按字母序。
  *
- * 空查询不做「随机热门」——产品还没有热度数据，假装有排序会误导（M3 才做推荐组合）。
+ * 空查询不做「随机热门」——产品还没有热度数据，假装有排序会误导。
  */
 export function registryMatches(
   tools: RegistryTool[],
@@ -846,23 +1584,54 @@ export function registryMatches(
     .map((entry) => entry.tool);
 }
 
-/** 挑选步骤的计数文案：说清「匹配到多少、只显示多少」，不让用户以为列表到底了。 */
-export function registrySummary(matched: number, shown: number, query: string): string {
+/**
+ * 命中原因（M7-04 / P2-6）：解释「为什么搜 python 会出来 pulumi」。
+ *
+ * `registryMatches` 会按别名与可执行文件匹配，但列表里不写原因时看起来像乱序。
+ * 只做展示，不参与排序——排序仍由 `registryMatches` 决定，避免两套规则打架。
+ */
+export function registryMatchReason(
+  tool: RegistryTool,
+  query: string
+): { kind: "name" | "alias" | "bin"; value: string } | null {
+  const needle = query.trim().toLowerCase();
+  if (needle === "") return null;
+
+  if (tool.short.toLowerCase().includes(needle)) return { kind: "name", value: tool.short };
+
+  const alias = tool.aliases.find((value) => value.toLowerCase().includes(needle));
+  if (alias) return { kind: "alias", value: alias };
+
+  const bin = tool.bins.find((value) => value.toLowerCase().includes(needle));
+  if (bin) return { kind: "bin", value: bin };
+
+  return null;
+}
+
+/** 命中原因的展示文案；`name` 命中不必解释（用户搜的就是名字）。 */
+export function registryMatchNote(
+  reason: ReturnType<typeof registryMatchReason>
+): string | null {
+  if (!reason || reason.kind === "name") return null;
+  return reason.kind === "alias" ? `匹配：别名 ${reason.value}` : `匹配：可执行文件 ${reason.value}`;
+}
+
+/** 挑选步骤的计数文案：说清「匹配到多少、只显示多少」，不让用户以为列表到底了。 */export function registrySummary(matched: number, shown: number, query: string): string {
   const needle = query.trim();
   if (needle === "") {
     return matched === 0
       ? "mise registry 没有返回任何工具。"
-      : `共 ${matched} 个可安装工具，先显示 ${shown} 个；输入名字可以更快定位。`;
+      : `共 ${matched} 个可安装工具，先显示 ${shown} 个。`;
   }
-  if (matched === 0) return `没有匹配「${needle}」的工具，换个名字试试。`;
+  if (matched === 0) return `没有匹配「${needle}」的工具。`;
   if (matched <= shown) return `匹配「${needle}」的 ${matched} 个工具。`;
-  return `匹配「${needle}」的 ${matched} 个工具，先显示 ${shown} 个；再加几个字缩小范围。`;
+  return `匹配「${needle}」的 ${matched} 个工具，先显示 ${shown} 个。`;
 }
 
 /** 首启结束时的清单提示：加入清单 ≠ 安装，这句话必须在完成页出现。 */
 export function onboardingBasketNote(count: number): string {
-  if (count === 0) return "清单还是空的：随时可以在工具页继续挑选。";
-  return `清单里已有 ${count} 项；安装还需要你在安装清单里看一次计划并确认。`;
+  if (count === 0) return "清单还是空的：可在「安装」页继续选择。";
+  return `清单已有 ${count} 项；安装前需要在清单里确认一次计划。`;
 }
 
 /** 组合分类的展示顺序。`other` 不进筛选条，但在「全部」里仍然可见。 */
@@ -973,10 +1742,10 @@ export function onboardingPresets(
 
 /** 组合入口的标题与边界说明：组合只是起点，加入后还要自己确认安装。 */
 export const ONBOARDING_PRESET_INTRO =
-  "或者从推荐组合开始：组合只是起点，加入清单后还要你自己确认安装。";
+  "或从组合模板开始：它只是起点，加入清单后仍需确认安装。";
 
 /** 组合读不出来时的说明：区块隐藏，但不阻塞首启（首启核心是挑单个工具）。 */
-export const ONBOARDING_PRESET_UNAVAILABLE = "推荐组合暂时读不出来；不影响挑单个工具。";
+export const ONBOARDING_PRESET_UNAVAILABLE = "组合模板暂时不可用；不影响单独选择工具。";
 
 /** 组合按钮文案：写明「带入几项」，避免被读成一键装好。 */
 export function presetBringInLabel(preset: Preset): string {
@@ -1030,7 +1799,7 @@ export const PROJECT_STATE_TONE: Record<ProjectDiffState, string> = {
 
 /** 复制区域的固定说明（ADR-0013）：复制不等于执行，且影响范围是项目级。 */
 export const PROJECT_COPY_NOTE =
-  "复制不等于执行：这些命令要在项目根目录手动运行；它们是项目级写入（改项目自己的 mise.toml），不会动全局配置。";
+  "复制不等于执行：这些命令需要在项目根目录手动运行，属于项目级写入（修改项目的 mise.toml），不影响全局配置。";
 
 /** 命令必须说清在哪执行，否则用户会在错误的目录里写错配置。 */
 export function projectRootHint(root: string): string {
@@ -1055,17 +1824,17 @@ export function projectDiffNote(diff: ProjectDiff): string {
     case "activeVersionMatches":
       return `当前激活的 ${active ?? wanted} 就是项目要求的版本，无需处理。`;
     case "otherVersionActive":
-      return `项目要求 ${wanted}，当前激活的是 ${active ?? "另一个版本"}；需要时可在项目根目录切换。`;
+      return `项目要求 ${wanted}，当前激活 ${active ?? "另一个版本"}；可在项目根目录切换。`;
     case "notActivated":
-      return `本机已装 ${installedList(diff.installedVersions)}，但没有激活；在项目根目录执行一次 mise use 后才会生效。`;
+      return `本机已安装 ${installedList(diff.installedVersions)}，但未激活；在项目根目录执行一次 mise use 后生效。`;
     case "notInstalled":
-      return `本机还没有 ${diff.tool}；项目要求 ${wanted}。`;
+      return `本机未安装 ${diff.tool}；项目要求 ${wanted}。`;
     case "notDownloaded":
-      return `配置里写过 ${wanted}，但没有下载到本机；先安装再谈是否生效。`;
+      return `配置请求了 ${wanted}，但本机未下载；安装后才能生效。`;
     case "editionDiffers":
       return `同版本已有其它发行版（已装 ${installedList(diff.installedVersions)}）；请求没写发行版或发行版不同，无法确认是否满足。`;
     case "unsupportedValue":
-      return `配置值无法解析成版本字符串，这里不猜：${diff.requestRaw}`;
+      return `配置值无法解析为版本字符串，不做推测：${diff.requestRaw}`;
     case "versionAlias":
       return `版本是别名（${wanted}），离线无法判断本机是否已满足；请以 mise 的实际解析结果为准。`;
   }
@@ -1105,7 +1874,7 @@ export function projectRequestLabel(request: ProjectRequest): string {
 // ---------------------------------------------------------------------------
 
 export const HISTORY_NOTE =
-  "只记录本应用发起的安装动作，保存在应用数据目录的 history.sqlite3；不上报，也不读取 mise 的其它使用。";
+  "只记录本应用发起的安装动作，保存在应用数据目录的 history.sqlite3；不上报，也不读取 mise 的其他使用记录。";
 
 /** 空态必须说明「为什么是空的」，而不是只显示一行占位。 */
 export const HISTORY_EMPTY_TEXT = "还没有操作记录。完成一次安装后，这里会显示时间、动作、结果与退出码。";
@@ -1152,7 +1921,7 @@ export function historyTimestamp(at: string): string {
 export function historySummaryText(total: number, shown: number): string {
   if (total === 0) return "共 0 条记录。";
   if (shown >= total) return `共 ${total} 条记录。`;
-  return `共 ${total} 条记录，这里显示最近 ${shown} 条。`;
+  return `共 ${total} 条记录，当前显示最近 ${shown} 条。`;
 }
 
 /** 库损坏或读写失败时的标题文案；原因来自 Rust，原文展示不重写。 */
@@ -1330,11 +2099,11 @@ export function formatBytes(bytes: number): string {
 
 /** 一键安装的 `?` 说明：为什么是 GitHub、为什么校验、会不会覆盖。 */
 export const MISE_INSTALL_HINT =
-  "从 GitHub 官方发布下载 zip，校验 SHA-256 后解压到 %LOCALAPPDATA%\\mise\\bin，并把该目录加入你的用户 PATH。装完是独立安装，之后可以用 mise self-update 升级。已有 mise 时不会覆盖。";
+  "从 GitHub 官方发布下载 zip，校验 SHA-256 后解压到 %LOCALAPPDATA%\\mise\\bin，并加入用户 PATH。安装结果为独立安装，可用 mise self-update 升级；已有 mise 时不覆盖。";
 
 /** 「自己装」的 `?` 说明：与一键安装同源，只是手动执行。 */
 export const MISE_MANUAL_HINT =
-  "这段命令只做三件事：查官方最新版本、下载对应的 windows-x64 zip、解压到 %LOCALAPPDATA%。它不会执行任何远程脚本；解压后仍需把 %LOCALAPPDATA%\\mise\\bin 加入 PATH。";
+  "该命令会查询最新版本、下载 windows-x64 zip 并解压到 %LOCALAPPDATA%，不执行远程脚本。解压后仍需把 %LOCALAPPDATA%\\mise\\bin 加入 PATH。";
 
 /** 手动安装命令（PowerShell）。与一键安装取同一个官方产物。 */
 export const MISE_MANUAL_COMMAND = [
@@ -1345,9 +2114,9 @@ export const MISE_MANUAL_COMMAND = [
 ].join("\n");
 
 /** 首启「未装 mise」的一句话：不再解释应用与 mise 的关系。 */
-export const ONBOARDING_MISSING_LEAD = "本机还没有 mise。选一种方式装好它，再回来挑工具。";
+export const ONBOARDING_MISSING_LEAD = "本机尚未安装 mise。选择一种方式安装，完成后返回继续。";
 
 /** 首启「已装 mise」的一句话：状态 + 下一步。 */
 export function onboardingReadyLead(version: string): string {
-  return `mise ${version} 已就绪。下一步挑工具，加入清单不会直接安装。`;
+  return `mise ${version} 已就绪。选择工具加入清单，不会直接安装。`;
 }

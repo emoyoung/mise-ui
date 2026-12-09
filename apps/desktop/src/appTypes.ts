@@ -7,7 +7,7 @@ import type {
   ToolInstall
 } from "./api";
 
-export type View = "overview" | "tools" | "presets" | "diagnostics" | "project";
+export type View = "overview" | "tools" | "installed" | "presets" | "diagnostics" | "project";
 
 /**
  * 首启引导的状态。`null` = 不显示（已完成引导或仍在读取）。
@@ -59,44 +59,73 @@ export type InstallPanel =
   | { status: "error"; key: string; message: string; plan: InstallPlan | null };
 
 /**
- * 顶栏徽标与侧栏脚注的阶段文案，集中一处。
+ * 界面展示的版本号（M7-01）。
  *
- * M2 完成后这两处仍写着 M2，是并行开发时最容易漏改的地方：文案分散在两个文件里，
- * 谁都不觉得自己该改。收敛成常量后，过里程碑只动这里。
+ * 侧栏脚注原来放的是里程碑编号（「M3 · 推荐组合」），那是内部信息，用户读不懂，
+ * 还和页面右上角的 `status-pill` 构成两套互不相干的徽章。现在只留一个版本徽标。
+ * 发版时与 `apps/desktop/package.json` 的 `version` 一起改。
  */
-export const APP_PHASE = {
-  badge: "M3 · 推荐组合"
-};
+export const APP_VERSION = "0.1.0";
+
+/**
+ * 侧栏分组：页面的注册顺序与分组在这一处决定。
+ *
+ * 分组按用户任务划分，不按技术层次：
+ * - 首项「概览」不挂标签，直接跟在品牌下（Notion / WorkBuddy 的做法），
+ *   避免出现「工作台」组里只有一个「概览」的同义反复；
+ * - 「工具」是装与管的闭环（找工具 → 看已装 → 批量带入）；
+ * - 「环境」是只读的对照与解释（项目请求、安装方式与 shell）。
+ *
+ * 新增页面时：先加进 `View`，再挂到某个组；不要为单项新开一组。
+ */
+export type NavGroup = { label: string | null; items: View[] };
+
+export const NAV_GROUPS: NavGroup[] = [
+  { label: null, items: ["overview"] },
+  { label: "工具", items: ["tools", "installed", "presets"] },
+  { label: "环境", items: ["project", "diagnostics"] }
+];
+
+/** 当前页面所属的分组名；首项返回 `null`（顶栏面包屑据此决定是否显示上级）。 */
+export function navGroupOf(view: View): string | null {
+  return NAV_GROUPS.find((group) => group.items.includes(view))?.label ?? null;
+}
 
 export const VIEW_META: Record<View, { label: string; title: string; lead: string; badge: string }> = {
   overview: {
     label: "概览",
     title: "本机 mise",
-    lead: "先确认 mise 在哪、什么版本、怎么装的；挑好工具后，统一安装会先出计划、再执行，执行中有真实日志且可取消。",
+    lead: "运行时、已安装工具与待处理事项。",
     badge: "只读检测"
   },
   tools: {
-    label: "工具",
+    label: "安装",
+    title: "安装工具",
+    lead: "搜索并安装工具，或加入清单统一安装。",
+    badge: "按需安装"
+  },
+  installed: {
+    label: "已安装",
     title: "已安装工具",
-    lead: "来自 mise ls --json 的真实清单。「加入清单」只把选择写进本机草稿，不执行安装。",
-    badge: "只读 mise"
+    lead: "按工具查看版本，切换默认版本。",
+    badge: "本机版本"
   },
   presets: {
-    label: "推荐组合",
-    title: "推荐组合",
-    lead: "按分类浏览可编辑的组合模板；逐项挑选后进同一份清单，不会自动安装，也不要求装完。",
+    label: "组合模板",
+    title: "组合模板",
+    lead: "一次配置多个工具，逐项加入清单。",
     badge: "内置数据"
   },
   diagnostics: {
     label: "诊断",
     title: "诊断与环境",
-    lead: "安装方式、shell 集成与配置来源都只做解释；更新 mise 会先出计划、确认后才执行，不写 shell profile。",
+    lead: "安装方式、shell 与配置的解释。",
     badge: "只读 + 按需执行"
   },
   project: {
     label: "项目",
     title: "项目配置",
-    lead: "读取项目根的 mise.toml 与 .tool-versions，对照当前激活的版本；只读、不写文件，命令只可复制。",
+    lead: "对照项目请求与本机激活版本。",
     badge: "只读项目"
   }
 };

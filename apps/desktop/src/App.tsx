@@ -5,7 +5,6 @@ import {
   cancelBatch,
   detectMise,
   errorText,
-  installItem,
   isMiseMissing,
   isTauri,
   listTools,
@@ -13,7 +12,6 @@ import {
   loadUiState,
   markOnboardingDone,
   planBatch,
-  planInstall,
   preflightBasket,
   saveBasket,
   scanProject,
@@ -22,7 +20,6 @@ import {
   type BasketItem,
   type BatchEvent,
   type BatchPlan,
-  type InstallPlan,
   type Scope,
   type ToolInstall
 } from "./api";
@@ -37,28 +34,35 @@ import {
   basketKey,
   platformFamily,
   removeItem,
+  replaceItem,
   setItemScope,
   type BatchDone,
   type BatchState
 } from "./viewModel";
 import {
-  APP_PHASE,
+  APP_VERSION,
+  NAV_GROUPS,
   VIEW_META,
+  navGroupOf,
   type BasketState,
-  type InstallPanel,
   type LoadState,
   type OnboardingState,
   type PreflightState,
   type View
 } from "./appTypes";
 import { BrowserCard, ErrorCard, LoadingCard, MissingCard } from "./components/StateCards";
+import { NavIcon } from "./components/NavIcon";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { applyTheme, readStoredTheme, type ThemeMode } from "./theme";
 import { LifecycleGuide } from "./features/lifecycle/LifecycleGuide";
 import { DiagnosticsPage } from "./pages/DiagnosticsPage";
+import { InstalledPage } from "./pages/InstalledPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { PresetsPage } from "./pages/PresetsPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { BasketDrawer } from "./features/basket/BasketDrawer";
+import { PlanDialog } from "./features/install/PlanDialog";
 import { OnboardingOverlay } from "./features/onboarding/OnboardingOverlay";
 
 /**
@@ -76,13 +80,30 @@ export default function App() {
   const [basketNotice, setBasketNotice] = useState<string | null>(null);
   const [basketSaving, setBasketSaving] = useState(false);
   const [preflight, setPreflight] = useState<PreflightState>({ status: "idle" });
-  const [install, setInstall] = useState<InstallPanel | null>(null);
   const [batch, setBatch] = useState<BatchState>(EMPTY_BATCH);
   const [onboarding, setOnboarding] = useState<OnboardingState>(null);
   // 首启判定是异步的：界面与验收脚本都需要区分「还在读」和「确认不显示」。
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
+  /** 工具页搜索框的聚焦信号：概览「安装新工具」跳转时递增。 */
+  const [toolsFocusKey, setToolsFocusKey] = useState(0);
+  /** 计划确认弹层：安装最新版 / 切换全局默认都走它（ADR-0018 计划先行）。 */
+  const [planTarget, setPlanTarget] = useState<{ item: BasketItem; kind: "install" | "default" } | null>(
+    null
+  );
+  // 主题：默认跟随系统；用户点顶栏按钮后按「系统 → 浅色 → 深色」循环并记住选择。
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => readStoredTheme());
   // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
   const saveChain = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    applyTheme(themeMode);
+    if (themeMode !== "system") return;
+    // 「跟随系统」时要在系统主题变化后重新解析，否则只有首帧是对的。
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [themeMode]);
 
   const load = useCallback(async () => {
     if (!isTauri()) {
@@ -195,40 +216,6 @@ export default function App() {
       cancelled = true;
     };
   }, [basket, state]);
-
-  /** 生成计划（只读）：把命令、范围与目标配置文件先摆给用户看。 */
-  const startInstall = useCallback(async (item: BasketItem) => {
-    const key = basketKey(item);
-    setInstall({ status: "planning", key });
-    try {
-      const plan = await planInstall(item);
-      setInstall({ status: "confirm", key, plan });
-    } catch (error) {
-      setInstall({ status: "error", key, message: errorText(error), plan: null });
-    }
-  }, []);
-
-  /** 确认后才真正写入；成功后立即重读快照，让徽标从「新装/升级」变成「复用」。 */
-  const confirmInstall = useCallback(
-    async (plan: InstallPlan, key: string) => {
-      setInstall({ status: "running", key, plan });
-      const item: BasketItem = {
-        tool: plan.tool,
-        version: plan.version,
-        edition: plan.edition,
-        scope: plan.scope,
-        sources: []
-      };
-      try {
-        const result = await installItem(item, true);
-        setInstall({ status: "done", key, plan: result.plan, result });
-        void load();
-      } catch (error) {
-        setInstall({ status: "error", key, message: errorText(error), plan });
-      }
-    },
-    [load]
-  );
 
   // 批量安装：命令只负责启动，进度与日志通过 Tauri 事件推回（ADR-0019）。
   useEffect(() => {
@@ -377,6 +364,20 @@ export default function App() {
     [basket, commitBasket]
   );
 
+  /** 改版本：原子替换旧项，保留原范围与来源（ADR-0037）。 */
+  const replaceInBasket = useCallback(
+    (oldKey: string, item: BasketItem) => {
+      if (basket.status !== "ready") return;
+      commitBasket(replaceItem(basket.basket, oldKey, item));
+    },
+    [basket, commitBasket]
+  );
+
+  /** 打开计划确认弹层：安装与设为默认共用同一条路径。 */
+  const openPlan = useCallback((item: BasketItem, kind: "install" | "default") => {
+    setPlanTarget({ item, kind });
+  }, []);
+
   /**
    * 项目扫描（只读）：路径由项目页的输入框给出，快照用当前 `mise ls`。
    * 核心层只读配置文件，不调用任何 mise 子命令、不写文件（ADR-0013 / ADR-0023）。
@@ -390,13 +391,20 @@ export default function App() {
   );
 
   const meta = VIEW_META[view];
-  const basketCount = basket.status === "ready" ? basket.basket.items.length : null;
+  /** 面包屑的上级：与侧栏分组同源，避免两处各写一份层级。 */
+  const navGroup = navGroupOf(view);
+  /** 「安装新工具」跳转：切到工具页并聚焦搜索框（M7-08）。 */
+  const browseTools = useCallback(() => {
+    setView("tools");
+    setToolsFocusKey((current) => current + 1);
+  }, []);  const basketCount = basket.status === "ready" ? basket.basket.items.length : null;
   const basketLabel =
     basket.status === "blocked"
       ? "安装清单 · 需处理"
       : basketCount === null
         ? "安装清单"
         : `安装清单 · ${basketCount}`;
+  const pendingVerify = preflight.status === "ready" ? preflight.report.summary.verify : 0;
 
   return (
     <div
@@ -405,45 +413,65 @@ export default function App() {
     >
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">&gt;_</span>
-          <span>mise ui</span>
-          <span className="unofficial">unofficial</span>
+          <span className="brand-mark" aria-hidden="true">&gt;_</span>
+          <span className="brand-text">
+            <span className="brand-name">mise ui</span>
+            <span className="brand-meta">v{APP_VERSION}</span>
+          </span>
         </div>
-        <div className="nav-label">工作台</div>
-        <nav className="nav">
-          {(["overview", "tools", "presets", "project", "diagnostics"] as const).map((item) => (
-            <button
-              key={item}
-              className={`nav-item${view === item ? " active" : ""}`}
-              onClick={() => setView(item)}
-            >
-              {VIEW_META[item].label}
-              {item === "tools" && state.status === "ready" ? ` · ${state.tools.length}` : ""}
-            </button>
+
+        <nav className="nav" aria-label="主导航">
+          {NAV_GROUPS.map((group) => (
+            <div className="nav-group" key={group.label ?? "home"}>
+              {group.label && <div className="nav-label">{group.label}</div>}
+              {group.items.map((item) => (
+                <button
+                  key={item}
+                  className={`nav-item${view === item ? " active" : ""}`}
+                  aria-current={view === item ? "page" : undefined}
+                  onClick={() => setView(item)}
+                >
+                  <NavIcon name={item} />
+                  <span className="nav-text">{VIEW_META[item].label}</span>
+                  {item === "installed" && state.status === "ready" && state.tools.length > 0 && (
+                    <span className="nav-count">{state.tools.length}</span>
+                  )}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
+
         <div className="sidebar-foot">
-          <div className="readonly-pill">{APP_PHASE.badge}</div>
-          <p>写配置前一定先展示计划；批量安装可取消，取消不算失败。</p>
           <button
-            className="btn sm ghost onboarding-reopen"
+            className="nav-item"
             data-onboarding-open
             onClick={() => setOnboarding({ step: "detect", recovered: false })}
           >
-            重新查看引导
+            <NavIcon name="guide" />
+            <span className="nav-text">重新查看引导</span>
           </button>
+          <p className="sidebar-note">非官方界面，与 mise 官方无关。</p>
         </div>
       </aside>
 
       <main className="main">
         <header className="topbar">
-          <div className="crumb">工作台 <span>/</span> {meta.label}</div>
+          <div className="crumb">
+            {navGroup && (
+              <>
+                {navGroup}
+                <span>/</span>
+              </>
+            )}
+            {meta.label}
+          </div>
           <div className="topbar-actions">
-            <span className="phase">{APP_PHASE.badge}</span>
             <button className="btn" data-basket-open onClick={() => setBasketOpen(true)}>
               {basketLabel}
             </button>
             <button className="btn ghost" onClick={() => void load()}>重新检测</button>
+            <ThemeToggle mode={themeMode} onChange={setThemeMode} />
           </div>
         </header>
 
@@ -475,7 +503,11 @@ export default function App() {
           {state.status === "ready" && view === "overview" && (
             <OverviewPage
               state={state}
-              onOpenTools={() => setView("tools")}
+              basketCount={basketCount ?? 0}
+              pendingVerify={pendingVerify}
+              onOpenBasket={() => setBasketOpen(true)}
+              onBrowseTools={browseTools}
+              onOpenInstalled={() => setView("installed")}
               onOpenDiagnostics={() => setView("diagnostics")}
             />
           )}
@@ -485,7 +517,20 @@ export default function App() {
               basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
               basketWritable={basket.status === "ready"}
               onAdd={addToBasket}
-              onOpenBasket={() => setBasketOpen(true)}
+              onInstallNow={(item) => openPlan(item, "install")}
+              onSetDefault={(item) => openPlan(item, "default")}
+              focusSearchKey={toolsFocusKey}
+            />
+          )}
+          {state.status === "ready" && view === "installed" && (
+            <InstalledPage
+              state={state}
+              basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
+              basketWritable={basket.status === "ready"}
+              onSetDefault={(item) => openPlan(item, "default")}
+              onInstallVersion={(item) => openPlan(item, "install")}
+              onAddToBasket={addToBasket}
+              onBrowseRegistry={browseTools}
             />
           )}
           {/* 推荐组合是内置数据，不依赖 mise 检测结果，所以不挂在 ready 分支下。 */}
@@ -514,20 +559,19 @@ export default function App() {
       <BasketDrawer
         state={basket}
         preflight={preflight}
-        install={install}
         batch={batch}
         canInstall={state.status === "ready" && basket.status === "ready"}
         open={basketOpen}
         configDir={state.status === "ready" ? state.info.configDir : null}
         notice={basketNotice}
         saving={basketSaving}
+        tools={state.status === "ready" ? state.tools : []}
         onClose={() => setBasketOpen(false)}
         onRetry={() => void readBasket()}
         onRemove={removeFromBasket}
         onScope={changeScope}
-        onPlanInstall={(item) => void startInstall(item)}
-        onConfirmInstall={(plan, key) => void confirmInstall(plan, key)}
-        onCancelInstall={() => setInstall(null)}
+        onAdd={addToBasket}
+        onReplace={replaceInBasket}
         onStartBatch={() => void startBatchPlan()}
         onConfirmBatch={(plan) => void launchBatch(plan)}
         onCancelBatch={() => void cancelRunningBatch()}
@@ -538,6 +582,16 @@ export default function App() {
           setView("tools");
         }}
       />
+
+      {planTarget && (
+        <PlanDialog
+          key={`${planTarget.kind}:${basketKey(planTarget.item)}`}
+          item={planTarget.item}
+          kind={planTarget.kind}
+          onClose={() => setPlanTarget(null)}
+          onDone={() => void load()}
+        />
+      )}
 
       {onboarding && (
         <OnboardingOverlay

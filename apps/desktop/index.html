@@ -7,10 +7,21 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>mise-ui</title>
     <script>
-      // 主题跟随系统，在首帧前写入 data-theme，避免闪白/闪黑。
-      document.documentElement.dataset.theme = window.matchMedia("(prefers-color-scheme: light)").matches
-        ? "light"
-        : "dark";
+      // 主题在首帧前定好，避免闪白/闪黑：先读用户选择，没有就跟随系统。
+      (() => {
+        let mode = "system";
+        try {
+          const stored = localStorage.getItem("mise-ui-theme");
+          if (stored === "light" || stored === "dark" || stored === "system") mode = stored;
+        } catch {
+          // 存储不可用时按跟随系统处理。
+        }
+        const dark =
+          mode === "system"
+            ? window.matchMedia("(prefers-color-scheme: dark)").matches
+            : mode === "dark";
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+      })();
     </script>
   </head>
   <body>

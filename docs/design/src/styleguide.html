@@ -386,7 +386,7 @@
     <div class="sg-shell">
       <header class="sg-topbar">
         <b>mise-ui 设计系统</b>
-        <span class="sg-ver">v1 · 2026-12-08</span>
+        <span class="sg-ver">v2 · 2026-12-09</span>
         <nav>
           <a href="#color">颜色</a>
           <a href="#type">排版</a>
@@ -608,6 +608,17 @@
               </div>
             </div>
             <p class="note-line">聚焦时描边变为主色并附 3px 低透明焦点环；分段控件用抬起的卡面表示选中，不用彩色填充。</p>
+            <div class="sg-row" style="margin-top: 16px">
+              <label class="switch-field">
+                <span class="switch-label">安装后设为默认</span>
+                <button type="button" role="switch" class="switch" aria-checked="true"></button>
+              </label>
+              <label class="switch-field">
+                <span class="switch-label">仅安装</span>
+                <button type="button" role="switch" class="switch" aria-checked="false"></button>
+              </label>
+            </div>
+            <p class="note-line">开关只用于单一的「开 / 关」决策：打开用 <code>--primary</code> 填充，关闭用 <code>--muted</code> 轨道 + 描边；不要用分段控件表达布尔值。</p>
           </div>
 
           <div class="card">
@@ -644,41 +655,46 @@
                   <div class="drawer-head">
                     <div>
                       <div class="drawer-title">安装清单</div>
-                      <div class="drawer-sub">2 项 · 全部为全局安装</div>
+                      <div class="drawer-sub">2 项 · 1 项设为默认</div>
                     </div>
                     <button class="icon-btn" aria-label="关闭示例">×</button>
                   </div>
                   <div class="drawer-body">
                     <div class="basket-list">
                       <div class="basket-item">
-                        <div class="basket-item-main">
-                          <div class="basket-item-name">node@24.21.0</div>
-                          <div class="basket-item-meta">来源：mise.toml</div>
-                          <div class="seg basket-scope" role="group" aria-label="node 安装范围">
-                            <button class="on">全局</button>
-                            <button>仅安装</button>
-                          </div>
-                          <p class="basket-note">全局会写入 mise 配置，影响所有项目。</p>
+                        <div class="basket-item-head">
+                          <span class="basket-item-name">node@24.21.0</span>
+                          <span class="pill accent">新装</span>
+                          <button class="icon-btn basket-item-remove" aria-label="移除 node@24.21.0">×</button>
                         </div>
-                        <button class="icon-btn basket-remove" aria-label="移除">×</button>
+                        <p class="basket-item-note">本机未安装，将下载</p>
+                        <div class="basket-item-controls">
+                          <label class="switch-field">
+                            <span class="switch-label">安装后设为默认</span>
+                            <button type="button" role="switch" class="switch" aria-checked="true"></button>
+                          </label>
+                          <button class="btn sm ghost">更改版本</button>
+                        </div>
                       </div>
                       <div class="basket-item">
-                        <div class="basket-item-main">
-                          <div class="basket-item-name">pnpm@12.7.0</div>
-                          <div class="basket-item-meta">来源：tools</div>
-                          <div class="seg basket-scope" role="group" aria-label="pnpm 安装范围">
-                            <button>全局</button>
-                            <button class="on">仅安装</button>
-                          </div>
-                          <p class="basket-note">仅安装不写配置，工具可用但不自动激活。</p>
+                        <div class="basket-item-head">
+                          <span class="basket-item-name">pnpm@12.7.0</span>
+                          <span class="pill out">复用</span>
+                          <button class="icon-btn basket-item-remove" aria-label="移除 pnpm@12.7.0">×</button>
                         </div>
-                        <button class="icon-btn basket-remove" aria-label="移除">×</button>
+                        <p class="basket-item-note">已安装，不会重新下载</p>
+                        <div class="basket-item-controls">
+                          <label class="switch-field">
+                            <span class="switch-label">安装后设为默认</span>
+                            <button type="button" role="switch" class="switch" aria-checked="false"></button>
+                          </label>
+                          <button class="btn sm ghost">更改版本</button>
+                        </div>
                       </div>
                     </div>
-                  </div>
                   <div class="drawer-foot basket-foot">
                     <span class="basket-summary">预检与安装尚未接入；清单只保存选择。</span>
-                    <button class="btn primary" disabled>统一安装 · M2-04</button>
+                    <button class="btn primary" disabled>统一安装 · 2 项</button>
                   </div>
                 </aside>
               </div>
@@ -690,14 +706,236 @@
                   <span class="sg-spec">Escape 关闭，点击遮罩关闭</span>
                 </div>
                 <ul class="sg-list">
-                  <li>顶部只写结论（「安装清单」「2 项 · 全部为全局安装」），不写内部状态。</li>
-                  <li>每项的名字用等宽，范围用分段控件，范围后果用一句话紧跟其后。</li>
-                  <li>页脚固定：一句说明 + 一个主操作；未接入时主操作保持禁用并标注里程碑。</li>
+                  <li>顶部只写结论（「安装清单」「2 项 · 1 项设为默认」），配置影响收进标题旁的 <code>?</code>。</li>
+                  <li>每项三行：名字 + 状态徽标 + 移除；一句后果；一个开关 + 「更改版本」。命令、配置目录、来源不进列表。</li>
+                  <li>页脚固定：一句说明 + 一个主操作（统一安装）；项内不再放「安装此项」。</li>
                   <li>危险或耗时操作进入可取消的操作面板，不直接在抽屉里执行。</li>
                 </ul>
               </div>
             </div>
             <p class="note-line">抽屉从右侧推入并附遮罩，Escape 关闭；危险或耗时操作必须进入可取消的操作面板。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">section · next-step · risk · undo</span>
+                <h2>分组与状态条</h2>
+              </div>
+              <span class="pill out">M7-02</span>
+            </div>
+
+            <span class="section-title">分节标题 · 按对象分组</span>
+            <p class="note-line">只做分隔：12px、辅助色、上边框。用于诊断页三组，不用于强调。</p>
+
+            <div class="next-step" style="margin-top: 16px">
+              <div>
+                <h2>安装清单有 3 项待处理</h2>
+                <p>其中 1 项需要你确认；执行前会先出计划。</p>
+              </div>
+              <button class="btn primary">打开安装清单</button>
+            </div>
+
+            <div class="risk-group">
+              <div class="risk-group-title">需确认 1 项：版本未指定</div>
+              <div class="risk-group-note">复用 2 · 新装 1 · 升级 0 · 需确认 1</div>
+            </div>
+
+            <div class="undo-bar">
+              <span>已移除 python@3.13.1</span>
+              <button class="btn sm ghost">撤销</button>
+            </div>
+
+            <p class="match-note" style="margin-top: 16px">匹配：别名 pnpm.exe</p>
+            <p class="note-line">搜索命中别名或可执行文件时用它解释，避免列表看起来乱序。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">catalog</span>
+                <h2>分类入口</h2>
+              </div>
+              <span class="pill out">安装页</span>
+            </div>
+            <div class="picker-toolbar">
+              <span class="muted note-line">按分类浏览，或搜索全部工具</span>
+              <input class="search" placeholder="搜索全部工具" />
+            </div>
+            <div class="catalog-grid">
+              <button class="catalog-card">
+                <span class="catalog-card-head"><span class="catalog-card-name">语言</span><span class="catalog-card-count">21</span></span>
+                <span class="catalog-card-tools">node · bun · deno …</span>
+              </button>
+              <button class="catalog-card">
+                <span class="catalog-card-head"><span class="catalog-card-name">工具链</span><span class="catalog-card-count">14</span></span>
+                <span class="catalog-card-tools">pnpm · npm · yarn …</span>
+              </button>
+              <button class="catalog-card">
+                <span class="catalog-card-head"><span class="catalog-card-name">实用工具</span><span class="catalog-card-count">23</span></span>
+                <span class="catalog-card-tools">ripgrep · fd · bat …</span>
+              </button>
+              <button class="catalog-card">
+                <span class="catalog-card-head"><span class="catalog-card-name">数据</span><span class="catalog-card-count">7</span></span>
+                <span class="catalog-card-tools">postgres · mysql · redis …</span>
+              </button>
+              <button class="catalog-card">
+                <span class="catalog-card-head"><span class="catalog-card-name">基础设施</span><span class="catalog-card-count">15</span></span>
+                <span class="catalog-card-tools">terraform · kubectl · helm …</span>
+              </button>
+            </div>
+            <div class="picker-foot">
+              <span class="muted note-line">精选 80 个常用工具；registry 共 1084 个，可搜索全部。</span>
+              <button class="btn sm ghost">浏览全部</button>
+            </div>
+            <p class="note-line">分类是入口，不是筛选器：点进去看该类完整清单；搜索始终跨全量 registry。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">picker</span>
+                <h2>工具挑选列表</h2>
+              </div>
+              <span class="pill out">首启与分类内共用</span>
+            </div>
+            <div class="picker-subhead">
+              <button class="btn sm ghost">← 全部分类</button>
+              <span class="picker-subhead-name">数据</span>
+              <span class="muted">7 个工具</span>
+            </div>
+            <ul class="picker-list">
+              <li class="picker-row">
+                <div class="picker-row-main">
+                  <div class="picker-row-title">
+                    <span class="mono strong picker-name">postgres</span>
+                    <span class="pill out">最新版</span>
+                  </div>
+                  <span class="picker-desc">PostgreSQL is a powerful, open source object-relational database…</span>
+                </div>
+                <div class="picker-actions">
+                  <button class="btn sm">安装</button>
+                  <button class="btn sm ghost">加入清单</button>
+                  <button class="btn sm ghost">选择版本</button>
+                </div>
+              </li>
+              <li class="picker-row">
+                <div class="picker-row-main">
+                  <div class="picker-row-title">
+                    <span class="mono strong picker-name">redis</span>
+                    <span class="pill out">最新版</span>
+                  </div>
+                  <span class="picker-desc">Cache &amp; in-memory datastore</span>
+                </div>
+                <div class="picker-actions">
+                  <button class="btn sm">安装</button>
+                  <button class="btn sm ghost">加入清单</button>
+                  <button class="btn sm ghost">选择版本</button>
+                </div>
+              </li>
+            </ul>
+            <p class="note-line">「加入清单」只写草稿；版本与发行版点「选择版本」在详情里定。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">version-filter</span>
+                <h2>版本通道筛选</h2>
+              </div>
+              <span class="pill out">工具详情</span>
+            </div>
+            <div class="version-filters">
+              <div class="seg" role="group" aria-label="按版本通道筛选">
+                <button class="on">全部<span class="seg-count">886</span></button>
+                <button>稳定版<span class="seg-count">882</span></button>
+                <button>LTS<span class="seg-count">12</span></button>
+              </div>
+              <input class="search picker-search" placeholder="过滤版本号" />
+            </div>
+            <p class="muted note-line">Node.js 的偶数主版本进入 LTS（4、6、8…）。每条 LTS 线只列最新补丁；按版本号推断，不是 mise 返回的字段。</p>
+            <ul class="version-list">
+              <li class="version-row">
+                <div class="version-main"><span class="mono">26.14.0</span><span class="pill">LTS</span><span class="muted">2026-11-30</span></div>
+                <button class="btn sm">加入清单</button>
+              </li>
+              <li class="version-row">
+                <div class="version-main"><span class="mono">24.23.0</span><span class="pill">LTS</span><span class="muted">2026-11-30</span></div>
+                <button class="btn sm">加入清单</button>
+              </li>
+              <li class="version-row">
+                <div class="version-main"><span class="mono">27.0.0-alpha.2</span><span class="pill amber">预发布</span><span class="muted">2026-12-01</span></div>
+                <button class="btn sm">加入清单</button>
+              </li>
+            </ul>
+            <p class="note-line">LTS 按主版本折叠，只列每条线的最新补丁；没有 LTS 约定的工具不出现这一档。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">tool-group</span>
+                <h2>已安装工具分组</h2>
+              </div>
+              <span class="pill out">M7-11</span>
+            </div>
+            <div class="installed-toolbar">
+              <div class="seg" role="group" aria-label="筛选已安装工具">
+                <button class="on">全部<span class="seg-count">7</span></button>
+                <button>多版本<span class="seg-count">1</span></button>
+                <button>无配置引用<span class="seg-count">1</span></button>
+                <button>未安装<span class="seg-count">0</span></button>
+              </div>
+              <input class="search" placeholder="搜索工具或版本" />
+            </div>
+            <div class="tool-grid">
+              <article class="tool-card">
+                <div class="tool-card-head">
+                  <span class="tool-icon"><span class="tool-icon-text">JA</span></span>
+                  <div class="tool-card-title">
+                    <span class="tool-name">java</span>
+                    <span class="tool-desc">jdk java</span>
+                  </div>
+                  <span class="tool-card-meta">2 个版本 · 1 个默认</span>
+                </div>
+                <ul class="card-versions">
+                  <li class="card-version is-default">
+                    <div class="card-version-main">
+                      <span class="card-version-name mono">temurin-25.0.4+101.0.LTS</span>
+                    </div>
+                    <span class="card-version-action"><span class="installed-default">默认</span></span>
+                  </li>
+                  <li class="card-version">
+                    <div class="card-version-main">
+                      <span class="card-version-name mono">temurin-17.0.20+101</span>
+                      <span class="card-version-notes"><span class="installed-note">无配置引用</span></span>
+                    </div>
+                    <span class="card-version-action"><button class="btn sm ghost">设为默认</button></span>
+                  </li>
+                </ul>
+                <div class="tool-card-foot"><button class="btn sm ghost">管理版本 ›</button></div>
+              </article>
+              <article class="tool-card">
+                <div class="tool-card-head">
+                  <span class="tool-icon"><span class="tool-icon-text">NO</span></span>
+                  <div class="tool-card-title">
+                    <span class="tool-name">node</span>
+                    <span class="tool-desc">Node.js® is a free, open-source, cross-platform JavaScript runtime…</span>
+                  </div>
+                </div>
+                <ul class="card-versions">
+                  <li class="card-version is-default">
+                    <div class="card-version-main">
+                      <span class="card-version-name mono">24.21.0</span>
+                      <span class="card-version-notes"><span class="installed-note">配置请求 24</span></span>
+                    </div>
+                    <span class="card-version-action"><span class="installed-default">默认</span></span>
+                  </li>
+                </ul>
+                <div class="tool-card-foot"><button class="btn sm ghost">管理版本 ›</button></div>
+              </article>
+            </div>
+            <p class="note-line">一个工具一张卡：卡头 <code>.tool-icon</code> + 工具名 15px semibold + 一行描述，卡身版本清单（内嵌 <code>--background</code> 面板），卡脚「管理版本 ›」。图标有收录时放 16px SVG（simple-icons），没有就用首字母标记；示例用首字母演示同一位置。默认行用 <code>--accent</code> 表面 + 字重 + 状态点。</p>
           </div>
         </section>
 

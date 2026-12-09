@@ -25,7 +25,7 @@ type UpdateState =
   | { kind: "installed"; version: string }
   | { kind: "error"; message: string };
 
-const NO_TIMER_NOTE = "不会自动检查，也不会在你没点之前下载任何东西。";
+const NO_TIMER_NOTE = "不会自动检查，也不会在确认前下载。";
 
 export function AppUpdateCard() {
   const [state, setState] = useState<UpdateState>({ kind: "idle" });
@@ -82,7 +82,7 @@ export function AppUpdateCard() {
 
       {state.kind === "idle" && <p className="muted">检查 mise-ui 自身是否有新版本。{NO_TIMER_NOTE}</p>}
 
-      {state.kind === "checking" && <p className="muted">正在向发布地址查询最新版本…</p>}
+      {state.kind === "checking" && <p className="muted">正在检查最新版本…</p>}
 
       {state.kind === "current" && (
         <p className="muted">
@@ -110,13 +110,13 @@ export function AppUpdateCard() {
       {state.kind === "downloaded" && (
         <p className="muted note-line">
           <span className="mono strong">{state.update.version}</span> 已下载并通过签名校验；
-          装不装由你决定。
+          确认后才会安装。
         </p>
       )}
 
       {state.kind === "installing" && (
         <p className="muted">
-          正在下载并安装 <span className="mono">{state.update.version}</span>…不要关闭应用。
+          正在下载并安装 <span className="mono">{state.update.version}</span>…请勿关闭应用。
         </p>
       )}
 

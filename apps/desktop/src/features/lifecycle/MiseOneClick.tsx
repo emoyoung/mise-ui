@@ -116,13 +116,13 @@ export function MiseOneClick({ onInstalled }: { onInstalled?: () => void }) {
       <div  data-mise-install-plan>
         <p className="strong">
           mise {plan.version}
-          <Hint label="一键安装会做什么">{MISE_INSTALL_HINT}</Hint>
+          <Hint label="一键安装">{MISE_INSTALL_HINT}</Hint>
         </p>
         <p className="muted note-line">
-          下载 {formatBytes(plan.asset.bytes)} → 装到 <span className="mono">{plan.binDir}</span>
+          下载 {formatBytes(plan.asset.bytes)} → 安装到 <span className="mono">{plan.binDir}</span>
         </p>
         {plan.alreadyInstalled ? (
-          <p className="warning note-line">{plan.exePath} 已存在，不会覆盖。要重装请先自行移除。</p>
+          <p className="warning note-line">{plan.exePath} 已存在，不会覆盖。如需重装，请先移除该文件。</p>
         ) : (
           <div className="actions">
             <button className="btn primary" data-mise-install-confirm onClick={confirm}>
@@ -167,7 +167,7 @@ export function MiseOneClick({ onInstalled }: { onInstalled?: () => void }) {
       <p className="install-ok">mise {state.version} 已安装</p>
       <p className="muted note-line">
         {state.pathChanged
-          ? "已加入用户 PATH，新开的终端才能用 mise 命令。"
+          ? "已加入用户 PATH，需要新开终端才能使用 mise 命令。"
           : "PATH 里已有该目录，无需改动。"}
       </p>
     </div>

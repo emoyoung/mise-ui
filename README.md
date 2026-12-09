@@ -107,3 +107,5 @@ pnpm test:ui      # 前端纯逻辑测试
 ## 许可证与声明
 
 MIT。mise-ui 与 mise、jdx 没有隶属关系；mise 是 jdx 的项目。见 [LICENSE](LICENSE)。
+
+工具图标取自 [simple-icons](https://simpleicons.org) v15（CC0 1.0），商标归各自所有者，仅用于标识对应工具；未收录的工具用首字母标记，不编造图标。

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Basket, Preset, PresetItem } from "../../api";
 import { findItem, presetItemNote, presetSelectionNote } from "../../viewModel";
+import { useDialogFocus } from "../../focus";
 
 /**
  * 组合详情：默认全选，但每一项都能单独取消（M3-03）。
@@ -38,13 +39,9 @@ export function PresetDetailDrawer({
     () => new Set(addable.filter((entry) => !entry.already).map((entry) => entry.spec))
   );
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // 焦点陷阱与背景 inert（M7-03）：与另外三个浮层用同一套实现，不再自建 keydown。
+  const panelRef = useRef<HTMLElement | null>(null);
+  useDialogFocus(panelRef, { onEscape: onClose });
 
   const toggle = (spec: string) => {
     setSelected((current) => {
@@ -60,10 +57,13 @@ export function PresetDetailDrawer({
   return (
     <div className="overlay" onClick={onClose}>
       <aside
+        ref={panelRef}
+        tabIndex={-1}
         className="drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby="presetDetailTitle"
+        aria-describedby="presetDetailSub"
         data-preset-detail={preset.id}
         data-preset-selected={`${chosen.length}/${addable.length}`}
         onClick={(event) => event.stopPropagation()}
@@ -73,8 +73,8 @@ export function PresetDetailDrawer({
             <div className="drawer-title" id="presetDetailTitle">
               {preset.name}
             </div>
-            <div className="drawer-sub">
-              {preset.summary || "逐项挑选；默认全选只是方便，不是要求装完。"}
+            <div className="drawer-sub" id="presetDetailSub">
+              {preset.summary || "逐项选择；默认全选只是方便，不要求全部安装。"}
             </div>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="关闭组合详情">

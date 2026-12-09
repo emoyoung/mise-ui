@@ -15,6 +15,7 @@ import type {
   ProjectRequest,
   ProjectScan,
   RegistryTool,
+  RemoteVersion,
   ShellIntegrationReport,
   ToolInstall
 } from "./api.ts";
@@ -52,9 +53,9 @@ import {
   basketSummary,
   clearBasket,
   editionGroups,
+  editionOptions,
   editionSummary,
   evidenceSummary,
-  filterTools,
   historyActionText,
   historyClearLabel,
   historyExportDone,
@@ -65,9 +66,17 @@ import {
   historyTimestamp,
   historyUnavailableText,
   findItem,
+  compareInstalledVersions,
+  installedGroupNote,
+  installedFilterCounts,
+  installedFilterOptions,
+  installedGroups,
+  installedStatus,
+  versionChannel,
+  versionChannelCounts,
+  installedVersionNotes,
   installOutcomeNote,
   installPlanNote,
-  flattenTools,
   installGuidance,
   itemSpec,
   lifecycleAvailabilityNote,
@@ -99,16 +108,33 @@ import {
   platformFamily,
   preflightIndex,
   preflightNote,
+  preflightRiskNote,
   preflightSummary,
   projectActionable,
   projectDiffNote,
   projectRequestLabel,
   projectRootHint,
   projectSummaryText,
+  TOOL_CATALOG,
+  TOOL_CATEGORY_LABEL,
+  TOOL_CATEGORY_ORDER,
+  browseNote,
+  catalogGroups,
+  catalogNote,
+  filterCatalog,
+  filterRemoteVersions,
+  isPrereleaseVersion,
+  ltsRule,
+  majorVersion,
   registryMatches,
+  registryMatchNote,
+  registryMatchReason,
   registrySummary,
   removeItem,
-  scopeNote,
+  replaceItem,
+  basketScopeConflicts,
+  basketScopeNote,
+  scopeConflictNotes,
   sourceLabel,
   sourcesNote,
   setItemScope,
@@ -122,8 +148,12 @@ import {
   shellRepairGuide,
   shellRepairNote,
   shellSummary,
-  warningHeadline
+  warningHeadline,
+  warningSummary,
+  toolBriefs
 } from "./viewModel.ts";
+import { VIEW_META } from "./appTypes.ts";
+import { isThemeMode, nextThemeMode, resolveTheme } from "./theme.ts";
 
 const tools: ToolInstall[] = [
   {
@@ -247,45 +277,189 @@ test("warningHeadline keeps the first line and truncates long output", () => {
   assert.ok(headline.endsWith("…"));
 });
 
-test("flattenTools emits one row per version, sorted by tool then version", () => {
-  const rows = flattenTools(tools);
+test("warningSummary 把已知告警翻成结论 + 后果", () => {
+  const update = warningSummary("new mise version 2026.12.5 available, currently on 2026.12.4");
+  assert.equal(update.kind, "mise-update");
+  assert.equal(update.title, "mise 有新版本 2026.12.5");
+  assert.ok(update.note.includes("2026.12.4"));
 
-  assert.deepEqual(
-    rows.map((row) => `${row.tool}@${row.version.version}`),
-    ["bun@1.3.0", "bun@1.4.5", "node@24.21.0"]
+  const path = warningSummary(
+    "mise tool paths are not first in PATH. These paths take precedence:\nC:\\a\\bin\nC:\\b\\bin\nC:\\c\\bin"
   );
-  assert.equal(rows[0].version.installPath, null);
+  assert.equal(path.kind, "path-order");
+  assert.equal(path.title, "PATH 顺序有冲突");
+  // 数的是「排在 shims 之前的目录数」，不是总行数
+  assert.ok(path.note.includes("3 个目录"));
+
+  // 未知告警不猜含义：只截首行，指向诊断页
+  const other = warningSummary("something unexpected\nmore detail");
+  assert.equal(other.kind, "other");
+  assert.equal(other.title, "something unexpected");
+  assert.ok(other.note.includes("诊断页"));
+
+  const long = warningSummary("y".repeat(80));
+  assert.equal(long.title.length, 45);
+  assert.ok(long.title.endsWith("…"));
 });
 
-test("filterTools matches tool name, version and source path", () => {
-  const rows = flattenTools(tools);
+test("toolBriefs 取激活版本，没有激活时退回已安装版本", () => {
+  const briefs = toolBriefs(tools);
 
-  assert.equal(filterTools(rows, "").length, 3);
+  // node：24.21.0 已安装且激活
+  assert.deepEqual(briefs[0], { tool: "node", version: "24.21.0", versionCount: 1, active: true });
+
+  // bun：两个版本都不激活，退回第一个已安装的 1.4.5（不是未安装的 1.3.0）
+  assert.deepEqual(briefs[1], { tool: "bun", version: "1.4.5", versionCount: 2, active: false });
+
+  // 截断只影响条数，不影响内容
+  assert.equal(toolBriefs(tools, 1).length, 1);
+});
+
+test("installedGroups 按工具分组，激活版本排最前，其余按版本号倒序", () => {
+  const groups = installedGroups(tools);
+
+  assert.deepEqual(groups.map((group) => group.tool), ["bun", "node"]);
   assert.deepEqual(
-    filterTools(rows, "BUN").map((row) => row.version.version),
-    ["1.3.0", "1.4.5"]
+    groups[0].versions.map((version) => version.version),
+    ["1.4.5", "1.3.0"]
+  );
+  assert.equal(groups[0].activeCount, 0);
+  assert.equal(groups[1].activeCount, 1);
+
+  // 同名工具的不同版本必须在同一组里，不能拆成两条
+  assert.equal(groups[0].versions.length, 2);
+});
+
+test("installedGroups 的查询命中工具名时保留该工具全部版本", () => {
+  assert.equal(installedGroups(tools, "").length, 2);
+  assert.deepEqual(
+    installedGroups(tools, "BUN").map((group) => group.versions.length),
+    [2]
   );
   assert.deepEqual(
-    filterTools(rows, "24.21").map((row) => row.tool),
+    installedGroups(tools, "24.21").map((group) => group.tool),
     ["node"]
   );
-  assert.equal(filterTools(rows, "config.toml").length, 1);
-  assert.equal(filterTools(rows, "  ").length, 3);
-  assert.equal(filterTools(rows, "python").length, 0);
+  assert.deepEqual(
+    installedGroups(tools, "config.toml").map((group) => group.tool),
+    ["node"]
+  );
+  assert.equal(installedGroups(tools, "python").length, 0);
+  assert.equal(installedGroups(tools, "  ").length, 2);
+});
+
+test("已安装页按工具用途分类，未收录的工具归入「其他」", () => {
+  // 夹具里 node / bun 都是「语言」；再补一个数据库工具与一个来源型工具
+  const mixed: ToolInstall[] = [
+    ...tools,
+    { name: "postgres", versions: [{ ...tools[0].versions[0], version: "17.2" }] },
+    { name: "github:owner/repo", versions: [{ ...tools[0].versions[0], version: "1.0.0" }] }
+  ];
+  const counts = installedFilterCounts(mixed);
+
+  assert.equal(counts.all, 4);
+  assert.equal(counts.runtime, 2);
+  assert.equal(counts.database, 1);
+  assert.equal(counts.other, 1);
+  assert.equal(counts.infra, 0);
+
+  assert.deepEqual(
+    installedGroups(mixed, "", "database").map((group) => group.tool),
+    ["postgres"]
+  );
+  assert.deepEqual(
+    installedGroups(mixed, "", "other").map((group) => group.tool),
+    ["github:owner/repo"]
+  );
+
+  // 命中分类后保留该工具的全部版本，不能只剩一行
+  assert.equal(installedGroups(mixed, "", "runtime")[0].versions.length, 2);
+
+  // 0 项的分类不占按钮位置；「全部」常驻
+  assert.deepEqual(
+    installedFilterOptions(counts).map((option) => `${option.label}${option.count}`),
+    ["全部4", "语言2", "数据1", "其他1"]
+  );
+});
+
+test("已安装页的分类与搜索叠加", () => {
+  assert.deepEqual(installedGroups(tools, "", "runtime").map((group) => group.tool), ["bun", "node"]);
+  assert.deepEqual(installedGroups(tools, "node", "runtime").map((group) => group.tool), ["node"]);
+  assert.deepEqual(installedGroups(tools, "node", "database"), []);
+  assert.deepEqual(installedGroups(tools, "bun", "runtime").map((group) => group.tool), ["bun"]);
+});
+
+test("compareInstalledVersions 让默认版本排最前，其余按版本号从新到旧", () => {
+  const bun = tools.find((tool) => tool.name === "bun")!.versions;
+  const sorted = [...bun].sort(compareInstalledVersions);
+  // 夹具里两行都不是默认：按版本号倒序
+  assert.deepEqual(sorted.map((entry) => entry.version), ["1.4.5", "1.3.0"]);
+
+  // 默认版本即使版本号更旧，也排最前
+  const older = { ...bun[1], active: true, installed: true };
+  const mixed = [...bun, older].sort(compareInstalledVersions);
+  assert.equal(mixed[0].version, "1.3.0");
+});
+
+test("installedStatus 把「默认 / 已安装 / 未安装」分成三档", () => {
+  const node = tools.find((tool) => tool.name === "node")!.versions[0];
+  const [bunInstalled, bunMissing] = tools.find((tool) => tool.name === "bun")!.versions;
+
+  assert.equal(installedStatus(node), "default");
+  assert.equal(installedStatus(bunInstalled), "installed");
+  assert.equal(installedStatus(bunMissing), "missing");
+});
+
+test("installedVersionNotes 只补「版本号看不出来」的信息", () => {
+  const node = tools.find((tool) => tool.name === "node")!.versions[0];
+  const [bunInstalled, bunMissing] = tools.find((tool) => tool.name === "bun")!.versions;
+
+  // 请求的是范围（24），版本号是 24.21.0：要说出来
+  assert.deepEqual(installedVersionNotes(node), [{ text: "配置请求 24", tone: "muted" }]);
+  // 已下载但没有任何配置引用：这是「为什么会有这个版本」的答案
+  assert.deepEqual(installedVersionNotes(bunInstalled), [{ text: "无配置引用", tone: "muted" }]);
+  // 未安装：先报状态，再给请求值
+  assert.deepEqual(installedVersionNotes(bunMissing), [
+    { text: "未安装", tone: "warning" },
+    { text: "配置请求 1.3", tone: "muted" }
+  ]);
+
+  // 请求值与版本号相同就不重复显示
+  assert.deepEqual(
+    installedVersionNotes({
+      ...node,
+      requestedVersion: "24.21.0",
+      source: { type: "mise.toml", path: "C:////mise////config////config.toml" }
+    }),
+    []
+  );
+  assert.deepEqual(installedVersionNotes({ ...node, requestedVersion: null }), []);
+});
+
+test("installedGroupNote 只在多版本时出现，并点明默认数量", () => {
+  // 分组按工具名排序：bun 在前
+  const [bun, node] = installedGroups(tools);
+  // 单版本卡片只有一行，不必再写「1 个版本」
+  assert.equal(installedGroupNote(node), null);
+  assert.equal(installedGroupNote(bun), "2 个版本 · 未设置默认");
+  assert.equal(installedGroupNote({ ...bun, activeCount: 1 }), "2 个版本 · 1 个默认");
 });
 
 function item(tool: string, version: string | null, extra: Partial<BasketItem> = {}): BasketItem {
   return { tool, version, edition: null, scope: "global", sources: ["tools"], ...extra };
 }
 
-test("SCOPE_LABEL covers both scopes and scopeNote states the config impact", () => {
+test("SCOPE_LABEL 只说结果，basketScopeNote 只讲一次配置影响", () => {
   assert.deepEqual(SCOPES, ["global", "installOnly"]);
-  assert.deepEqual(Object.keys(SCOPE_LABEL).sort(), ["global", "installOnly"]);
+  assert.deepEqual(SCOPE_LABEL, { global: "设为默认", installOnly: "仅安装" });
 
-  assert.match(scopeNote("global", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /写入全局配置/);
-  assert.match(scopeNote("global", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /mise\\config/);
-  assert.match(scopeNote("global", null), /未报告配置目录/);
-  assert.match(scopeNote("installOnly", "C:\\Users\\dev\\AppData\\Local\\mise\\config"), /不修改任何配置文件/);
+  const withDir = basketScopeNote("C:/Users/dev/AppData/Local/mise/config");
+  assert.match(withDir, /写入全局配置/);
+  assert.match(withDir, /mise\/config/);
+  // 配置目录未知时不给假路径，也不写「未报告」这类内部措辞
+  const noDir = basketScopeNote(null);
+  assert.doesNotMatch(noDir, /（/);
+  assert.match(noDir, /关掉就只下载/);
 });
 
 test("basketKey and itemSpec distinguish version and edition", () => {
@@ -297,6 +471,8 @@ test("basketKey and itemSpec distinguish version and edition", () => {
   assert.equal(itemSpec(item("node", "24.21.0")), "node@24.21.0");
   assert.equal(itemSpec(item("node", null)), "node@latest");
   assert.equal(itemSpec(item("java", "25", { edition: "temurin" })), "java@25（temurin）");
+  // 版本号已经带发行版前缀时不重复
+  assert.equal(itemSpec(item("java", "temurin-25.0.4", { edition: "temurin" })), "java@temurin-25.0.4");
 });
 
 test("addItem merges sources for the same tool, version and edition", () => {
@@ -357,13 +533,68 @@ test("removeItem, setItemScope and clearBasket target one key", () => {
   assert.equal(clearBasket(removed).items.length, 0);
 });
 
-test("basketSummary reports the scope split so config writes stay visible", () => {
+test("replaceItem swaps the spec atomically and keeps scope and sources", () => {
+  let basket = addItem(EMPTY_BASKET, item("python", null, { sources: ["tools"] }));
+  basket = setItemScope(basket, "python@latest", "installOnly");
+
+  const replaced = replaceItem(basket, "python@latest", {
+    tool: "python",
+    version: "3.13.1",
+    edition: "cpython",
+    scope: "global",
+    sources: ["tools"]
+  });
+
+  assert.equal(replaced.items.length, 1, "改版本不能变成两项");
+  const next = findItem(replaced, { tool: "python", version: "3.13.1", edition: "cpython" });
+  assert.equal(next?.scope, "installOnly", "改版本不应顺手改范围");
+  assert.deepEqual(next?.sources, ["tools"]);
+});
+
+test("replaceItem falls back to adding when the old key is gone", () => {
+  const replaced = replaceItem(EMPTY_BASKET, "node@20", item("node", "22"));
+  assert.equal(replaced.items.length, 1);
+  assert.equal(replaced.items[0].version, "22");
+});
+
+test("basketSummary 只说项数与默认项数，不复述安装动作", () => {
   assert.equal(basketSummary(EMPTY_BASKET), "还没有选择工具");
 
   let basket = addItem(EMPTY_BASKET, item("node", "24"));
-  basket = addItem(basket, item("bun", "1.4.5", { scope: "installOnly" }));
+  assert.equal(basketSummary(basket), "1 项 · 全部设为默认");
 
-  assert.equal(basketSummary(basket), "2 个工具 · 1 个写入全局配置 · 1 个仅安装");
+  basket = addItem(basket, item("bun", "1.4.5", { scope: "installOnly" }));
+  assert.equal(basketSummary(basket), "2 项 · 1 项设为默认");
+
+  basket = setItemScope(basket, basketKey(item("node", "24")), "installOnly");
+  assert.equal(basketSummary(basket), "2 项 · 全部仅安装");
+});
+
+test("basketScopeConflicts 只挑同工具多版本都设为默认的情况，并指出最后生效项", () => {
+  // 同工具两个版本都设为默认：冲突，最后一项赢
+  let basket = addItem(EMPTY_BASKET, item("node", "24"));
+  basket = addItem(basket, item("node", "22"));
+  const conflicts = basketScopeConflicts(basket);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0].tool, "node");
+  assert.equal(conflicts[0].keys.length, 2);
+  // 清单按工具 + 版本升序排列，最后一项即最后执行、最终生效
+  assert.equal(conflicts[0].winnerKey, "node@24");
+  assert.equal(conflicts[0].winnerSpec, "node@24");
+
+  const lines = scopeConflictNotes(conflicts);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /node 有 2 个版本都设为默认/);
+  assert.match(lines[0], /只有最后一项生效/);
+
+  // 其中一个改成仅安装就不再冲突
+  const resolved = setItemScope(basket, "node@24", "installOnly");
+  assert.deepEqual(basketScopeConflicts(resolved), []);
+
+  // 不同工具各一个默认，不算冲突
+  let spread = addItem(EMPTY_BASKET, item("node", "24"));
+  spread = addItem(spread, item("bun", "1.4.5"));
+  assert.deepEqual(basketScopeConflicts(spread), []);
 });
 
 // ---------------------------------------------------------------------------
@@ -414,6 +645,86 @@ test("editionGroups compares versions numerically so 10 ranks above 9", () => {
   );
 });
 
+test("versionChannel 只对规则明确的工具给 LTS，其余只分稳定与预发布", () => {
+  // Node：偶数主版本是 LTS
+  assert.equal(versionChannel("node", "24.21.0"), "lts");
+  assert.equal(versionChannel("node", "25.1.0"), "stable");
+  assert.equal(versionChannel("node", "27.0.0-alpha.0.0.0"), "prerelease");
+  assert.equal(versionChannel("node", "18.20.4"), "lts");
+
+  // Java：8 / 11 / 17 / 21 / 25；带发行版前缀与旧式 1.8 都要认
+  assert.equal(versionChannel("java", "temurin-21.0.5+11"), "lts");
+  assert.equal(versionChannel("java", "temurin-22.0.1+9"), "stable");
+  assert.equal(versionChannel("java", "1.8.0_292"), "lts");
+  assert.equal(versionChannel("java", "17.0.13+11"), "lts");
+  assert.equal(versionChannel("java", "19.0.2+7"), "stable");
+
+  // .NET：偶数主版本是 LTS
+  assert.equal(versionChannel("dotnet", "8.0.404"), "lts");
+  assert.equal(versionChannel("dotnet", "9.0.100"), "stable");
+
+  // 没有 LTS 约定的工具不硬造：只区分稳定与预发布
+  assert.equal(ltsRule("python"), null);
+  assert.equal(versionChannel("python", "3.12.0"), "stable");
+  assert.equal(versionChannel("python", "3.14.0a1"), "prerelease");
+  assert.equal(versionChannel("go", "1.24rc1"), "prerelease");
+  assert.equal(versionChannel("go", "1.23.4"), "stable");
+  assert.equal(versionChannel("rust", "1.83.0"), "stable");
+});
+
+test("majorVersion 处理旧式 Java 与发行版前缀", () => {
+  assert.equal(majorVersion("1.8.0_292"), 8);
+  assert.equal(majorVersion("temurin-21.0.5+11"), 21);
+  assert.equal(majorVersion("24.21.0"), 24);
+  assert.equal(majorVersion("nightly"), null);
+});
+
+test("isPrereleaseVersion 认得出常见预发布写法", () => {
+  for (const version of ["1.0.0-alpha.1", "2.0.0-beta2", "3.0.0-rc1", "nightly-2024-01-01", "3.14.0a1", "1.24rc1"]) {
+    assert.equal(isPrereleaseVersion(version), true, version);
+  }
+  for (const version of ["1.0.0", "24.21.0", "temurin-21.0.5+11", "3.12.0"]) {
+    assert.equal(isPrereleaseVersion(version), false, version);
+  }
+});
+
+test("versionChannelCounts 与 filterRemoteVersions 让筛选和计数一致", () => {
+  const versions: RemoteVersion[] = [
+    { version: "24.21.0", edition: null, createdAt: null },
+    { version: "25.1.0", edition: null, createdAt: null },
+    { version: "27.0.0-alpha.1", edition: null, createdAt: null }
+  ];
+
+  assert.deepEqual(versionChannelCounts(versions, "node"), { all: 3, stable: 2, lts: 1 });
+
+  // LTS 按主版本折叠：同一条线的多个补丁只留最新，计数也是线数
+  const line: RemoteVersion[] = [
+    { version: "24.21.0", edition: null, createdAt: null },
+    { version: "24.9.0", edition: null, createdAt: null },
+    { version: "22.20.0", edition: null, createdAt: null },
+    { version: "25.1.0", edition: null, createdAt: null }
+  ];
+  assert.deepEqual(versionChannelCounts(line, "node"), { all: 4, stable: 4, lts: 2 });
+  assert.deepEqual(
+    filterRemoteVersions(line, "node", "lts").map((entry) => entry.version),
+    ["24.21.0", "22.20.0"]
+  );
+  assert.deepEqual(
+    filterRemoteVersions(versions, "node", "lts").map((entry) => entry.version),
+    ["24.21.0"]
+  );
+  // 稳定版包含 LTS，只排除预发布
+  assert.deepEqual(
+    filterRemoteVersions(versions, "node", "stable").map((entry) => entry.version),
+    ["24.21.0", "25.1.0"]
+  );
+  assert.equal(filterRemoteVersions(versions, "node", "all").length, 3);
+
+  // 没有 LTS 规则时 lts 为空，stable 仍然排除预发布
+  assert.deepEqual(filterRemoteVersions(versions, "python", "lts"), []);
+  assert.equal(filterRemoteVersions(versions, "python", "stable").length, 2);
+});
+
 test("editionSummary states how many editions exist instead of hiding it", () => {
   assert.equal(editionSummary([]), "尚未加载可安装版本");
   assert.equal(
@@ -428,6 +739,21 @@ test("editionSummary states how many editions exist instead of hiding it", () =>
       ])
     ),
     "该工具有 2 个发行版：cpython、pypy3.10；选一个后才会列出对应版本。"
+  );
+});
+
+test("editionOptions ranks editions by version count and keeps the default last", () => {
+  const groups = editionGroups([
+    { version: "3.12.0", edition: "cpython", createdAt: null },
+    { version: "3.11.0", edition: "cpython", createdAt: null },
+    { version: "3.10.0", edition: "cpython", createdAt: null },
+    { version: "24.1.0", edition: "graalpy", createdAt: null },
+    { version: "3.14.0", edition: null, createdAt: null }
+  ]);
+
+  assert.deepEqual(
+    editionOptions(groups).map((group) => group.edition),
+    ["cpython", "graalpy", null]
   );
 });
 
@@ -500,7 +826,7 @@ test("preflightNote says a fresh tool will be downloaded", () => {
   const note = preflightNote(
     preflightItem({ tool: "bun", kind: "new", reason: "toolNotInstalled", installedVersions: [], relatedVersion: null })
   );
-  assert.match(note, /本机还没有 bun/);
+  assert.match(note, /本机未安装 bun/);
 });
 
 test("preflightNote distinguishes configured-but-not-downloaded from reuse", () => {
@@ -546,7 +872,7 @@ test("preflightNote explains edition conflicts and unknown editions", () => {
     })
   );
   assert.match(differs, /同版本已有其他发行版/);
-  assert.match(differs, /并存两个实现/);
+  assert.match(differs, /并存两个发行版/);
 
   const unknown = preflightNote(
     preflightItem({
@@ -598,18 +924,30 @@ test("preflightSummary counts kinds and separates downloads from config writes",
     ])
   );
 
-  assert.match(summary, /共 4 项/);
   assert.match(summary, /复用 1/);
   assert.match(summary, /新装 1/);
   assert.match(summary, /升级 1/);
   assert.match(summary, /需确认 1/);
-  assert.match(summary, /需要下载 2 项/);
-  assert.match(summary, /写入全局配置 3 项/);
+  // 只报「下载几项」这一个后果；写配置次数由每项的开关表达
+  assert.match(summary, /下载 2 项/);
+  assert.doesNotMatch(summary, /写入全局配置/);
 });
 
 test("preflightSummary says the basket is empty instead of reporting zeros", () => {
   assert.match(preflightSummary(EMPTY_PREFLIGHT), /清单为空/);
   assert.equal(EMPTY_PREFLIGHT.summary.total, 0);
+});
+
+test("preflightRiskNote surfaces the verify count and the reasons", () => {
+  assert.equal(preflightRiskNote(EMPTY_PREFLIGHT), null, "没有需确认项时不应出现风险条");
+
+  const risky = report([
+    preflightItem({ tool: "python", version: null, kind: "verify", reason: "versionUnspecified" }),
+    preflightItem({ tool: "node", version: "24.21.0" })
+  ]);
+  const note = preflightRiskNote(risky);
+  assert.match(note ?? "", /需确认 1 项/);
+  assert.match(note ?? "", /版本未指定/);
 });
 
 test("preflightIndex keeps different editions of the same version apart", () => {
@@ -721,11 +1059,11 @@ test("batchPlanNote states counts, downloads and config writes", () => {
   ]);
   const note = batchPlanNote(plan);
 
-  assert.ok(note.includes("共 2 项"), note);
+  assert.ok(note.startsWith("2 项"), note);
   assert.ok(note.includes("升级 1"), note);
   assert.ok(note.includes("新装 1"), note);
-  assert.ok(note.includes("需要下载 2 项"), note);
-  assert.ok(note.includes("写入全局配置 2 项"), note);
+  assert.ok(note.includes("下载 2 项"), note);
+  assert.ok(note.includes("写入配置 2 项"), note);
 });
 
 test("batchConfirmNote never hides the verify requirement inside 'start'", () => {
@@ -865,6 +1203,77 @@ test("installGuidance spells out the permission and terminal consequences", () =
   assert.match(installGuidance("windows").note, /新开一个终端/);
 });
 
+const registryTool = (short: string): RegistryTool => ({
+  short,
+  description: null,
+  backends: ["core"],
+  bins: [short],
+  aliases: []
+});
+
+test("TOOL_CATALOG 没有重复项，且覆盖全部分类", () => {
+  assert.equal(TOOL_CATALOG.length, 80);
+  assert.equal(new Set(TOOL_CATALOG.map((entry) => entry.tool)).size, 80);
+  for (const category of TOOL_CATEGORY_ORDER) {
+    assert.ok(
+      TOOL_CATALOG.some((entry) => entry.category === category),
+      `分类 ${category} 没有工具`
+    );
+    assert.ok(TOOL_CATEGORY_LABEL[category]);
+  }
+});
+
+test("catalogGroups 按目录顺序分组，并跳过 registry 里不存在的工具", () => {
+  // 只有 5 个真实存在的工具；bun 故意不给，验证「目录有、registry 没有」时不补造
+  const fixture = ["jq", "node", "postgres", "pnpm", "terraform"].map(registryTool);
+  const groups = catalogGroups(fixture);
+
+  assert.deepEqual(
+    groups.map((group) => group.category),
+    ["runtime", "package", "cli", "database", "infra"]
+  );
+  // 组内按目录顺序：node 排第一，而不是按字母
+  assert.deepEqual(groups[0].tools.map((tool) => tool.short), ["node"]);
+  assert.deepEqual(groups[1].tools.map((tool) => tool.short), ["pnpm"]);
+  assert.deepEqual(groups[2].tools.map((tool) => tool.short), ["jq"]);
+  assert.deepEqual(groups[3].tools.map((tool) => tool.short), ["postgres"]);
+  assert.deepEqual(groups[4].tools.map((tool) => tool.short), ["terraform"]);
+
+  // registry 为空时返回空数组，不抛错
+  assert.deepEqual(catalogGroups([]), []);
+});
+
+test("filterCatalog 的 all 按分类顺序展开", () => {
+  const fixture = ["jq", "node", "bun", "pnpm", "postgres", "terraform"].map(registryTool);
+  const groups = catalogGroups(fixture);
+
+  // 「全部」按分类顺序展开：语言 → 工具链 → 实用工具 → 数据 → 基础设施
+  assert.deepEqual(
+    filterCatalog(groups, "all").map((tool) => tool.short),
+    ["node", "bun", "pnpm", "jq", "postgres", "terraform"]
+  );
+  assert.deepEqual(
+    filterCatalog(groups, "runtime").map((tool) => tool.short),
+    ["node", "bun"]
+  );
+  assert.deepEqual(filterCatalog(groups, "database").map((tool) => tool.short), ["postgres"]);
+  assert.deepEqual(filterCatalog([], "runtime"), []);
+});
+
+test("catalogNote 与 browseNote 说清精选和全量的关系", () => {
+  assert.match(catalogNote(80, 1084), /精选 80 个/);
+  assert.match(catalogNote(80, 1084), /1084/);
+  assert.match(catalogNote(80, 1084), /搜索/);
+  // 首启只显示前 24 条：要说清精选总数与已显示数
+  assert.match(catalogNote(80, 1084, 24), /先显示 24 个/);
+  assert.doesNotMatch(catalogNote(80, 1084, 80), /先显示/);
+
+  assert.match(browseNote(40, 1084), /1084/);
+  assert.match(browseNote(40, 1084), /已显示 40 个/);
+  // 全部显示完就不再提示「已显示」
+  assert.doesNotMatch(browseNote(1084, 1084), /已显示/);
+});
+
 test("registryMatches ranks exact and prefix hits above incidental matches", () => {
   const prefix = registryMatches(registry, "node");
   assert.equal(prefix[0].short, "node", "完全命中排第一");
@@ -881,6 +1290,20 @@ test("registryMatches searches aliases and bins so users can type what they know
 test("registryMatches treats an empty query as a plain alphabetical slice", () => {
   const all = registryMatches(registry, "", 3);
   assert.deepEqual(all.map((tool) => tool.short), ["bun", "node", "nodejs"]);
+});
+
+test("registryMatchReason explains alias and bin hits instead of leaving them unexplained", () => {
+  const temurin = registry.find((tool) => tool.short === "temurin")!;
+
+  assert.equal(registryMatchReason(temurin, ""), null, "空查询不解释");
+  assert.deepEqual(registryMatchReason(temurin, "temu"), { kind: "name", value: "temurin" });
+  assert.deepEqual(registryMatchReason(temurin, "jdk"), { kind: "alias", value: "jdk" });
+  assert.deepEqual(registryMatchReason(temurin, "java"), { kind: "bin", value: "java" });
+  assert.equal(registryMatchReason(temurin, "zzz"), null);
+
+  assert.equal(registryMatchNote({ kind: "name", value: "temurin" }), null);
+  assert.match(registryMatchNote({ kind: "alias", value: "jdk" }) ?? "", /别名 jdk/);
+  assert.match(registryMatchNote({ kind: "bin", value: "java" }) ?? "", /可执行文件 java/);
 });
 
 test("registrySummary states how many matches are hidden", () => {
@@ -991,15 +1414,15 @@ test("组合按钮文案写明带入几项，不写成安装", () => {
 });
 
 test("首启组合入口必须说明「组合只是起点」与「还要自己确认安装」", () => {
-  assert.match(ONBOARDING_PRESET_INTRO, /或者从推荐组合开始/);
-  assert.match(ONBOARDING_PRESET_INTRO, /组合只是起点/);
+  assert.match(ONBOARDING_PRESET_INTRO, /或从组合模板开始/);
+  assert.match(ONBOARDING_PRESET_INTRO, /只是起点/);
   assert.match(ONBOARDING_PRESET_INTRO, /确认安装/);
   assert.doesNotMatch(ONBOARDING_PRESET_INTRO, /建议安装|必须|一键装好|完成度/);
 });
 
 test("组合读不出来时只留一句说明，不阻塞首启", () => {
-  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /推荐组合暂时读不出来/);
-  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /不影响挑单个工具/);
+  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /组合模板暂时不可用/);
+  assert.match(ONBOARDING_PRESET_UNAVAILABLE, /不影响单独选择工具/);
 });
 
 test("首启完成页说明带入了哪一组、几项，并要求自己确认安装", () => {
@@ -1078,15 +1501,15 @@ test("projectDiffNote names both requested and active versions on a mismatch", (
     projectDiff({ state: "mismatch", reason: "otherVersionActive", activeVersion: "22.5.0" })
   );
   assert.match(note, /项目要求 24/);
-  assert.match(note, /当前激活的是 22\.5\.0/);
+  assert.match(note, /当前激活 22\.5\.0/);
 });
 
 test("projectDiffNote explains installed-but-not-active without inventing a version", () => {
   const note = projectDiffNote(
     projectDiff({ state: "mismatch", reason: "notActivated", activeVersion: null })
   );
-  assert.match(note, /已装 24\.21\.0/);
-  assert.match(note, /没有激活/);
+  assert.match(note, /已安装 24\.21\.0/);
+  assert.match(note, /未激活/);
   assert.match(note, /mise use/);
 });
 
@@ -1094,12 +1517,12 @@ test("projectDiffNote reports missing tools and undownloaded versions differentl
   const missing = projectDiffNote(
     projectDiff({ tool: "gradle", state: "missing", reason: "notInstalled", installedVersions: [], activeVersion: null })
   );
-  assert.match(missing, /本机还没有 gradle/);
+  assert.match(missing, /本机未安装 gradle/);
 
   const notDownloaded = projectDiffNote(
     projectDiff({ state: "missing", reason: "notDownloaded", installedVersions: [], activeVersion: null })
   );
-  assert.match(notDownloaded, /没有下载到本机/);
+  assert.match(notDownloaded, /本机未下载/);
 });
 
 test("projectDiffNote refuses to guess for aliases and unreadable values", () => {
@@ -1118,7 +1541,7 @@ test("projectDiffNote refuses to guess for aliases and unreadable values", () =>
       command: null
     })
   );
-  assert.match(unsupported, /无法解析成版本字符串/);
+  assert.match(unsupported, /无法解析为版本字符串/);
   assert.match(unsupported, /python = \["3\.12", "3\.13"\]/);
 });
 
@@ -1248,7 +1671,7 @@ test("shellEvidenceSummary counts evidence kinds and repeats the conclusion", ()
   assert.match(summary, /共 4 条证据/);
   assert.match(summary, /activate 状态 1/);
   assert.match(summary, /paths 对照 1/);
-  assert.match(summary, /结论为Shims 模式/);
+  assert.match(summary, /结论为 Shims 模式/);
 
   const unknown = shellEvidenceSummary({
     shell: null,
@@ -1535,12 +1958,12 @@ test("不同发行版是不同清单项，不被静默合并", () => {
 });
 
 test("来源码转成人话，未知来源原样保留", () => {
-  assert.equal(sourceLabel("tools"), "工具页");
+  assert.equal(sourceLabel("tools"), "安装页");
   assert.equal(sourceLabel("onboarding"), "首启引导");
-  assert.equal(sourceLabel("preset:java-backend"), "推荐组合 · java-backend");
+  assert.equal(sourceLabel("preset:java-backend"), "组合模板 · java-backend");
   assert.equal(sourceLabel("   "), "未知来源");
   assert.equal(sourceLabel("elsewhere"), "elsewhere");
-  assert.equal(sourcesNote(["tools", "preset:web-frontend"]), "工具页 · 推荐组合 · web-frontend");
+  assert.equal(sourcesNote(["tools", "preset:web-frontend"]), "安装页 · 组合模板 · web-frontend");
   assert.equal(sourcesNote([]), "—");
 });
 
@@ -1572,7 +1995,32 @@ test("formatBytes 用 MB 表达下载体积，异常值不装作知道", () => {
 test("首启已装状态的引导句只讲状态与下一步", () => {
   const lead = onboardingReadyLead("2026.12.4");
   assert.match(lead, /2026\.12\.4/);
-  assert.match(lead, /挑工具/);
+  assert.match(lead, /选择工具/);
   // 不再复述「本应用不代理 mise」这类解释——它属于 `?` 提示（ADR-0035）
   assert.doesNotMatch(lead, /不代理|CLI|调用/);
+});
+
+test("页面 lead 只说做什么：不超过 20 字，且不泄漏里程碑编号", () => {
+  for (const [view, meta] of Object.entries(VIEW_META)) {
+    assert.ok(meta.lead.length <= 20, `${view} 的 lead 超过 20 字：${meta.lead}`);
+    assert.doesNotMatch(meta.lead, /M\d/, `${view} 的 lead 出现里程碑编号：${meta.lead}`);
+    assert.doesNotMatch(meta.lead, /批量安装/, `${view} 的 lead 使用了废弃术语「批量安装」`);
+  }
+});
+
+test("主题模式循环：跟随系统 → 浅色 → 深色 → 跟随系统", () => {
+  assert.equal(nextThemeMode("system"), "light");
+  assert.equal(nextThemeMode("light"), "dark");
+  assert.equal(nextThemeMode("dark"), "system");
+});
+
+test("resolveTheme 只在跟随系统时采用系统偏好", () => {
+  assert.equal(resolveTheme("system", true), "dark");
+  assert.equal(resolveTheme("system", false), "light");
+  assert.equal(resolveTheme("light", true), "light", "显式浅色不被系统偏好覆盖");
+  assert.equal(resolveTheme("dark", false), "dark", "显式深色不被系统偏好覆盖");
+
+  assert.equal(isThemeMode("light"), true);
+  assert.equal(isThemeMode("auto"), false);
+  assert.equal(isThemeMode(null), false);
 });

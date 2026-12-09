@@ -4,10 +4,13 @@ import { PREFLIGHT_LABEL, installOutcomeNote, installPlanNote, preflightNote } f
 
 export function InstallPanelView({
   panel,
+  confirmLabel = "确认安装",
   onConfirm,
   onCancel
 }: {
   panel: InstallPanel;
+  /** 确认按钮文案：安装用「确认安装」，切换默认版本用「确认切换」。 */
+  confirmLabel?: string;
   onConfirm: (plan: InstallPlan, key: string) => void;
   onCancel: () => void;
 }) {
@@ -15,7 +18,7 @@ export function InstallPanelView({
 
   return (
     <div className="install-panel" data-install-panel={panel.status}>
-      {panel.status === "planning" && <p className="muted">正在生成安装计划…</p>}
+      {panel.status === "planning" && <p className="muted">正在生成计划…</p>}
 
       {plan && (
         <>
@@ -37,7 +40,7 @@ export function InstallPanelView({
             data-install-confirm
             onClick={() => onConfirm(panel.plan, panel.key)}
           >
-            确认安装
+            {confirmLabel}
           </button>
         </div>
       )}

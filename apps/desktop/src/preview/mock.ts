@@ -597,6 +597,18 @@ const PRESET_SAMPLE = {
   issues: []
 };
 
+/** 示例 registry：覆盖「名字命中」「别名命中」「可执行文件命中」三种情况。 */
+const REGISTRY_SAMPLE = [
+  { short: "node", description: "Node.js", backends: ["core"], bins: ["node"], aliases: ["nodejs"] },
+  { short: "pnpm", description: "Node package manager", backends: ["core"], bins: ["pnpm", "pnpm.exe"], aliases: [] },
+  { short: "python", description: "Python language", backends: ["core"], bins: ["python"], aliases: ["py"] },
+  { short: "pulumi", description: "Infrastructure as code", backends: ["core"], bins: ["pulumi"], aliases: ["python-infra"] },
+  { short: "java", description: "Java runtime", backends: ["core"], bins: ["java"], aliases: ["jdk"] },
+  { short: "bun", description: "Fast all-in-one JavaScript runtime", backends: ["core"], bins: ["bun"], aliases: [] },
+  { short: "ripgrep", description: "Recursive search", backends: ["core"], bins: ["rg"], aliases: ["rg"] },
+  { short: "rust", description: "Rust toolchain", backends: ["core"], bins: ["rustc", "cargo"], aliases: [] }
+];
+
 type MockHandler = (args: Record<string, unknown>) => unknown;
 
 /**
@@ -608,6 +620,7 @@ type MockHandler = (args: Record<string, unknown>) => unknown;
 const handlers: Record<string, MockHandler> = {
   detect_mise: () => delay(info, 120),
   list_tools: () => delay(tools, 120),
+  list_registry: () => delay(REGISTRY_SAMPLE, 140),
   list_remote_versions: (args) => {
     const tool = typeof args.tool === "string" ? args.tool : "";
     // 没有示例数据的工具按真实失败路径返回，便于在预览里看到「重试」与原因。
@@ -618,6 +631,25 @@ const handlers: Record<string, MockHandler> = {
   },
   check_outdated: () => delay(outdatedList, 900),
   list_presets: () => delay(PRESET_SAMPLE, 140),
+  // 预览默认跳过首启：这里要看的是工作台三页，不是引导层。
+  load_ui_state: () =>
+    delay(
+      {
+        path: "C:////Users////you////AppData////Roaming////mise-ui////ui-state.json",
+        state: { schemaVersion: 1, onboardingDone: true },
+        recovered: false
+      },
+      60
+    ),
+  mark_onboarding_done: () =>
+    delay(
+      {
+        path: "C:////Users////you////AppData////Roaming////mise-ui////ui-state.json",
+        state: { schemaVersion: 1, onboardingDone: true },
+        recovered: false
+      },
+      40
+    ),
   detect_install_method: () => delay(installMethodReport, 120),
   detect_shell_integration: () => delay(shellIntegrationReport, 120),
   // 一键安装（M6-03）：预览里只给一个计划，不真的下载；执行返回成功占位。

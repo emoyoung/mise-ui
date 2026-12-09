@@ -18,7 +18,7 @@ import { OnboardingPick } from "./OnboardingPick";
 
 const ONBOARDING_STEPS: { key: OnboardingStep; label: string }[] = [
   { key: "detect", label: "检测" },
-  { key: "pick", label: "挑选" },
+  { key: "pick", label: "选择" },
   { key: "done", label: "完成" }
 ];
 
@@ -190,11 +190,12 @@ export function OnboardingOverlay({
                       data-onb-manual
                       onClick={() => setShowCommand((prev) => !prev)}
                     >
-                      复制命令自己装
-                      <Hint label="这条命令做什么">{MISE_MANUAL_HINT}</Hint>
+                      复制安装命令
                     </button>
+                    {/* Hint 自带 <button>，绝不能嵌在上面的按钮里（非法 HTML，读屏也不可靠）。 */}
+                    <Hint label="安装命令" placement="below">{MISE_MANUAL_HINT}</Hint>
                     <button className="btn ghost" data-onb-later onClick={onClose}>
-                      稍后再说
+                      稍后
                     </button>
                   </div>
 
@@ -208,7 +209,7 @@ export function OnboardingOverlay({
                           {copied ? "已复制" : "复制"}
                         </button>
                         <button className="btn ghost" onClick={onRetryDetect}>
-                          装好了，重新检测
+                          已安装，重新检测
                         </button>
                       </div>
                     </>
@@ -226,7 +227,7 @@ export function OnboardingOverlay({
                   </p>
                   <div className="onb-actions">
                     <button className="btn primary" data-onb-next onClick={() => onStep("pick")}>
-                      挑选工具
+                      选择工具
                     </button>
                     <button className="btn ghost" data-onb-skip onClick={onClose}>
                       跳过
@@ -266,7 +267,7 @@ export function OnboardingOverlay({
                   </button>
                 )}
                 <button className="btn" data-onb-browse onClick={onOpenTools}>
-                  继续挑工具
+                  继续选择
                 </button>
                 <button className="btn ghost" data-onb-finish onClick={onClose}>
                   进入工作台
