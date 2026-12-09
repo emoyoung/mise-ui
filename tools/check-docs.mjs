@@ -86,6 +86,17 @@ function checkLinks(file) {
 }
 
 const markdownFiles = ["README.md", "AGENTS.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "CHANGELOG.md", ...walk(join(root, "docs"))];
+
+// 冲突标记只在文件开头出现，且一定是 <<<<<<< / ||||||| / >>>>>>> 三者之一。
+// 不检查单独的 =======，因为 7 个等号同时是合法的 setext 一级标题下划线。
+const conflictMarker = /^(?:<<<<<<<|>>>>>>>|\|\|\|\|\|\|\|)(?: |$)/m;
+for (const file of markdownFiles) {
+  if (!existsSync(file)) continue;
+  if (conflictMarker.test(readFileSync(file, "utf8"))) {
+    errors.push(`${file}: unresolved merge conflict marker`);
+  }
+}
+
 for (const file of markdownFiles) {
   if (existsSync(file)) checkLinks(file);
 }

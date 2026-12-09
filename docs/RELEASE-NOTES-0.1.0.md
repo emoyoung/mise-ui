@@ -25,7 +25,7 @@ mise 的非官方 Windows 桌面界面。不替代 mise，只把「检测 mise �
 
 ## 已知问题
 
-1. **安装包未受信任签名**：v0.1.0 使用自签名证书，SmartScreen 会拦截首次运行。签名存在且带 DigiCert 时间戳，但证书链不受信任，这是刻意的取舍（ADR-0026）。受信任分发要等 SignPath 或购买证书。
+1. **安装包未受信任签名**：v0.1.0 使用自签名证书（`CN=mise-ui self-signed`，指纹 `C8377B34B7C3CCB951B816B9E78936E0BAA8E13D`，有效期至 2027-12-08），SmartScreen 会拦截首次运行。签名存在且带 DigiCert 时间戳，但证书链不受信任——这是 ADR-0026 的刻意取舍：它保证的是「更新包能被验签、能验证回滚」，**不是**「用户不会被警告」。下载后请先核对 SHA256（见「当前进度」）；首次运行可选「更多信息 → 仍要运行」。本项目 v0.1 不申请受信任签名（ADR-0033），这是明确接受的分发方式，不是待修的缺陷。
 2. **更新通道已接通，但未在真实发布上验证**：updater 插件、公钥与端点均已配置，本地端到端验证了「检查 → 下载 → 验签」（含签名与版本不匹配时被拒绝的反向用例）；`install()` 实际替换、失败回滚、GitHub 真实端点三件事要等正式发布才能验。
 3. **macOS / Linux 未在真机运行**：CI 只证明两边能编译链接。
 4. **安装方式判定的上限**：mise `doctor --json` 没有安装方式字段，判据是「可执行文件路径 + 自更新可用性」；装在非常规目录的包管理器安装会显示「不确定」。
@@ -37,13 +37,16 @@ mise 的非官方 Windows 桌面界面。不替代 mise，只把「检测 mise �
 ## 当前进度
 
 - 版本号统一为 `0.1.0`（`package.json` / `tauri.conf.json` / `Cargo.toml`）。
-- 安装包：`mise-ui_0.1.0_x64-setup.exe`，2.89 MiB，`Get-AuthenticodeSignature` → `Status=UnknownError`（自签名预期）、`SignerCertificate` 为本项目自签名证书、`TimeStamperCertificate` 为 DigiCert TSA。
+- 安装包：`mise-ui_0.1.0_x64-setup.exe`，4,148,296 字节（约 3.96 MiB）。
+  - SHA256：`43d1d36b2a4445c8b3a62f99a0dc62cd03521b5e2817713be89047ac993bfcca`
+  - `Get-AuthenticodeSignature` → `Status=UnknownError`（自签名预期）、`SignerCertificate` 指纹 `C8377B34B7C3CCB951B816B9E78936E0BAA8E13D`、`TimeStamperCertificate` 为 DigiCert TSA。
+  - 校验命令：`Get-FileHash .\mise-ui_0.1.0_x64-setup.exe -Algorithm SHA256`
 - 草稿发布：`v0.1.0`（**draft**，未公开），已挂上该安装包。
 
 ## 发布前必须完成
 
 - [x] 补 `timestampUrl` 并确认 `TimeStamperCertificate` 非空
-- [ ] 决定是否等待 SignPath；等待则已知问题第 1 条可移除
+- [x] 签名路线已定（2026-12-09）：**自签名发布，不申请 SignPath，也不购买证书**（ADR-0033）。SmartScreen 拦截作为已知问题保留，信任依据改为 SHA256 + 证书指纹，发布流程不含任何需要外部审批的环节
 - [x] 装 updater 插件、生成 `latest.json`（本地端到端已验证检查 / 下载 / 验签与防篡改拒绝）
 - [ ] 正式发布后用真实端点验证「验签 → 安装 → 回滚」
 - [ ] 干净 Windows（只装 mise）上做 smoke test：首启 → 只挑 node → 安装 → `node -v`
