@@ -7,6 +7,7 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 ### Added
 
 - 一键安装 mise：从 GitHub 官方发布下载 zip，校验 SHA-256 后解压到 `%LOCALAPPDATA%\mise\bin` 并加入用户 PATH。装完是独立安装，之后可用 `mise self-update` 升级；已有 mise 时不会覆盖。**推荐方式不再是 WinGet**——WinGet 装的 mise 只能 `winget upgrade`，无法自更新（ADR-0034）。
+- 文案瘦身（M6-04）：概览页移除整张「升级策略」卡片（4 行路径 + 说明），升级策略改为「安装方式」上的提示；工具页把「加入清单只记录不执行」收进标题提示；安装清单把预检依据与草稿路径说明收进提示。诊断页保留解释——它就是解释页。
 - 「?」提示（M6-01）：解释性文案收进悬停/聚焦气泡，页面正文只留「做什么」（ADR-0035）。
 - 首启重构（M6-02）：未装 mise 时只给三个选择——一键安装 / 复制命令自己装 / 稍后再说；已装时只显示一行状态与「挑选工具」。删除了「本应用不代理 mise」这类关系说明、原始检测报错与整块生命周期面板。
 

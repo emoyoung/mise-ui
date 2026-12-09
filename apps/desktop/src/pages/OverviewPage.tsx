@@ -1,6 +1,13 @@
 import type { ReadyState } from "../appTypes";
 import { METHOD_LABEL, methodNote, shellSummary, warningHeadline } from "../viewModel";
+import { Hint } from "../components/Hint";
 
+/**
+ * 概览（M6-04）：一屏只回答「mise 是什么状态、有几个工具、有没有要处理的告警」。
+ *
+ * 路径、目录、配置文件、升级策略的细节都在诊断页；这里最多给一句提示，
+ * 不再用整张卡片复述（ADR-0035）。
+ */
 export function OverviewPage({
   state,
   onOpenTools,
@@ -25,7 +32,10 @@ export function OverviewPage({
         <article className="stat">
           <span>安装方式</span>
           <b>{METHOD_LABEL[info.installMethod]}</b>
-          <small>{info.selfUpdateAvailable ? "允许自更新" : "自更新不可用"}</small>
+          <small>
+            {info.selfUpdateAvailable ? "允许自更新" : "自更新不可用"}
+            <Hint label="升级策略">{methodNote(info.installMethod, info.selfUpdateAvailable)}</Hint>
+          </small>
         </article>
         <article className="stat">
           <span>Shell 集成</span>
@@ -59,23 +69,6 @@ export function OverviewPage({
         </section>
       )}
 
-      <section className="card method-card">
-        <div className="card-head">
-          <div>
-            <span className="card-kicker">升级策略</span>
-            <h2>{METHOD_LABEL[info.installMethod]}</h2>
-          </div>
-          <span className="pill accent">只读</span>
-        </div>
-        <p>{methodNote(info.installMethod, info.selfUpdateAvailable)}</p>
-        <dl className="kv">
-          <div><dt>可执行文件</dt><dd title={info.binaryPath}>{info.binaryPath}</dd></div>
-          <div><dt>数据目录</dt><dd title={info.dataDir ?? ""}>{info.dataDir ?? "未报告"}</dd></div>
-          <div><dt>配置目录</dt><dd title={info.configDir ?? ""}>{info.configDir ?? "未报告"}</dd></div>
-          <div><dt>配置文件</dt><dd title={info.configFiles.join(" · ")}>{info.configFiles.length ? info.configFiles.join(" · ") : "未报告"}</dd></div>
-        </dl>
-      </section>
-
       <section className="card">
         <div className="card-head">
           <div>
@@ -101,4 +94,3 @@ export function OverviewPage({
     </>
   );
 }
-

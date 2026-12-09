@@ -3,6 +3,7 @@ import type { Basket, BasketItem } from "../api";
 import type { ReadyState } from "../appTypes";
 import { ToolDetailDrawer } from "../features/tools/ToolDetailDrawer";
 import { filterTools, findItem, flattenTools } from "../viewModel";
+import { Hint } from "../components/Hint";
 
 export function ToolsPage({
   state,
@@ -32,7 +33,12 @@ export function ToolsPage({
       <div className="card-head">
         <div>
           <span className="card-kicker">mise ls --json</span>
-          <h2>{rows.length} 个版本 / {tools.length} 个工具</h2>
+          <h2>
+            {rows.length} 个版本 / {tools.length} 个工具
+            <Hint label="清单怎么用">
+              加入清单只记录「工具 + 版本 + 发行版 + 范围」，不执行安装。点工具名可查看可安装版本，并把指定版本加入清单。
+            </Hint>
+          </h2>
         </div>
         <input
           className="search"
@@ -133,9 +139,6 @@ export function ToolsPage({
           有 {missingPath} 个版本没有安装路径：可能未安装，或 mise 未报告该字段。
         </p>
       )}
-      <p className="muted note-line">
-        加入清单只记录「工具 + 版本 + 发行版 + 范围」，不执行安装；点工具名可查看可安装版本并把指定版本加入清单。
-      </p>
 
       {detail && (
         <ToolDetailDrawer

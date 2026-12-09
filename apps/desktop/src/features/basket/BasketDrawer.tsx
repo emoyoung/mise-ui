@@ -20,6 +20,7 @@ import {
 } from "../../viewModel";
 import { BatchPanelView } from "../install/BatchPanelView";
 import { InstallPanelView } from "../install/InstallPanelView";
+import { Hint } from "../../components/Hint";
 import { useDialogFocus } from "../../focus";
 
 export function BasketDrawer({
@@ -282,14 +283,17 @@ export function BasketDrawer({
                 );
               })}
               <p className="muted note-line">
-                预检依据应用启动或上次「重新检测」时的 mise ls 快照，只计算不执行；安装需要单独确认计划。
+                只计算，不执行
+                <Hint label="预检依据什么">
+                  分类依据应用启动或上次「重新检测」时的 mise ls 快照；外部装/卸后结论会过期，需要重新检测。安装要单独确认计划。
+                </Hint>
               </p>
             </div>
           )}
 
           {state.status === "ready" && (
             <p className="muted note-line basket-path">
-              草稿保存在 <span className="mono">{state.path}</span>（仅本机，不上传）。
+              草稿：<span className="mono">{state.path}</span>
             </p>
           )}
         </div>
