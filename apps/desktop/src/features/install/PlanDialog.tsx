@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { errorText, installItem, planInstall, type BasketItem, type InstallPlan } from "../../api";
+import {
+  errorText,
+  installItem,
+  planInstall,
+  type BasketItem,
+  type InstallPlan,
+  type SourceRow
+} from "../../api";
 import type { InstallPanel } from "../../appTypes";
-import { basketKey } from "../../viewModel";
+import { basketKey, toolSourceNote } from "../../viewModel";
 import { InstallPanelView } from "./InstallPanelView";
 import { useDialogFocus } from "../../focus";
 
@@ -16,12 +23,15 @@ import { useDialogFocus } from "../../focus";
 export function PlanDialog({
   item,
   kind,
+  rows,
   onClose,
   onDone
 }: {
   item: BasketItem;
   /** install = 安装某个版本；default = 把已安装的版本设为默认。 */
   kind: "install" | "default";
+  /** 网络设置里的覆盖表：用于在计划里显示「下载源」。 */
+  rows: SourceRow[];
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -99,6 +109,7 @@ export function PlanDialog({
         <InstallPanelView
           panel={panel}
           confirmLabel={kind === "default" ? "确认切换" : "确认安装"}
+          sourceNote={toolSourceNote(rows, item.tool)}
           onConfirm={(plan, panelKey) => void confirm(plan, panelKey)}
           onCancel={() => {
             if (panel.status === "done") onDone();

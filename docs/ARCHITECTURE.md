@@ -54,7 +54,9 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 │ - 预检分类（复用/新装/升级）                  │
 │ - 进程执行、流式日志、取消                    │
 │ - 安装方式检测与更新命令                      │
-│ - mise 一键安装（下载/哈希/解压/PATH）        │
+│ - mise 一键安装（CDN/GitHub 下载/哈希/解压/PATH）│
+│ - 网络配置（代理/镜像/按工具覆盖）            │
+│ - 应用数据路径与 mise 位置                    │
 │ - 配置范围与路径校验                          │
 └───────────────┬──────────────────────────────┘
                 │ 进程调用（参数数组，不经过 shell）
@@ -64,6 +66,48 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 ```
 
 前端**不得**直接 spawn 进程、读写任意文件或拼 shell；所有系统能力通过 Tauri 命令暴露，命令参数在 Rust 侧校验。
+
+### 数据边界（M10 / ADR-0043）
+
+应用数据只有一个入口，避免「每加一个文件就多一个路径约定」：
+
+```text
+<Tauri app_data_dir>（identifier: dev.miseui.app）
+├── config/                 # 可备份的设置
+│   ├── basket.json         # 安装清单草稿
+│   ├── network.json        # 代理 / 镜像 / 按工具覆盖
+│   └── mise.json           # mise 本体位置与 MISE_DATA_DIR
+└── state/                  # 运行记录，可丢弃
+    ├── ui-state.json       # 首启引导是否完成
+    ├── history.sqlite3     # 操作历史（含 -wal / -shm）
+    └── history-export.md
+```
+
+- `mise-core::paths::AppPaths` 是唯一拼路径的地方；命令层通过 `app_paths(&app)` 取它，不再各自 `join`。
+- 0.1.x 的文件在启动时 `migrate_legacy()`：不覆盖、不删除、幂等；SQLite 的 `-wal` / `-shm` 一起搬。
+- **不在这里的东西**：mise 本体与工具。它们的位置在 `config/mise.json`，只用于注入子进程环境变量，卸载本应用不碰。
+
+mise 位置解析优先级：`MISE_UI_MISE_BIN`（仅调试）→ `installRoot/mise/bin/mise`（文件存在才命中）→ `PATH`。这样「设置里指定了位置」与「实际用的那个」不会各说各话。
+
+### 网络边界（M8 / ADR-0041）
+
+网络配置不改写 mise 的配置文件，而是由 `mise-core` 在**每次 spawn 子进程时**注入环境变量：
+
+```text
+network.json（应用数据目录）
+   │ 启动时读取一次 → 全局 RwLock
+   ▼
+binary::run / stream::Runner::spawn
+   │ apply_active(&mut Command)
+   ▼
+mise 子进程：HTTPS_PROXY / MISE_NODE_MIRROR_URL / MISE_GO_DOWNLOAD_MIRROR /
+            MISE_URL_REPLACEMENTS / RUSTUP_DIST_SERVER / RUSTUP_UPDATE_ROOT
+```
+
+- 本应用自己的下载（mise 本体、连通性探测）走 `network::proxy_url()`，不依赖进程环境里的代理。
+- `ProxyMode::None` 会 `env_remove` 代理变量，避免「用户关掉了代理、curl 却仍从环境里捡到一个坏代理」。
+- mise 本体：`mise.jdx.dev/VERSION` → `SHASUMS256.txt` → zip；失败回退 GitHub Release。两条通道都校验 SHA-256。
+- 工具镜像的能力差异写在 `network::TOOL_SPECS`，界面只渲染这张表，不另写一份规则。
 
 ## mise 是契约，不是库
 
@@ -270,7 +314,7 @@ mise-core::basket  判重键、归一、原子写入（tmp + rename）、损坏�
 
 约定（ADR-0012 / ADR-0014）：
 
-- 路径：Tauri `app_data_dir()`（Windows 为 `%APPDATA%\dev.miseui.app\basket.json`），核心层不猜目录，路径随结果返回并展示在界面上。
+- 路径：`AppPaths::basket()`，即应用数据根下的 `config/basket.json`（见「数据边界」）；核心层不猜目录，路径随结果返回并展示在界面上。
 - 读取：文件不存在 → 空清单；JSON 损坏 → 返回 `kind: "corrupt"`，**保留原文件**；界面进入 blocked 态并停用全部写入入口，直到用户「重新读取」成功。
 - 写入：前端即时更新 → 保存串行化（按点击顺序）→ 成功后以 Rust 回传的归一结果覆盖本地状态；失败则回读磁盘，磁盘是唯一事实。
 - 读取时机：只在应用加载时读取；外部修改需重新读取或重启。

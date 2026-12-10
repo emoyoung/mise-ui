@@ -2,6 +2,7 @@ import type { ReadyState } from "../appTypes";
 import {
   METHOD_LABEL,
   fileName,
+  isAdvisoryWarning,
   methodNote,
   shellSummary,
   toolBriefs,
@@ -51,7 +52,10 @@ export function OverviewPage({
 
   const briefs = toolBriefs(tools, TOOL_LIMIT);
   const hiddenCount = Math.max(0, tools.length - briefs.length);
-  const todos = info.warnings.map(warningSummary);
+  // PATH 顺序是提示不是故障（M7-23）：它描述当前进程，GUI 启动时常由启动器造成。
+  const todos = info.warnings
+    .map(warningSummary)
+    .filter((todo) => !isAdvisoryWarning(todo.kind));
   const todoCount = todos.length + (basketCount > 0 ? 1 : 0) + (toolsError ? 1 : 0);
 
   return (

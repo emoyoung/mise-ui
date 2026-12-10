@@ -729,6 +729,8 @@ export function isMiseMissing(error: unknown): boolean {
 export interface MiseDownloadPlan {
   version: string;
   asset: { name: string; url: string; sha256: string; bytes: number };
+  /** 实际使用的下载通道：官方 CDN 或 GitHub Release。 */
+  source: "cdn" | "github";
   installRoot: string;
   binDir: string;
   exePath: string;
@@ -749,10 +751,220 @@ export type MiseInstallEvent =
     }
   | { phase: "failed"; message: string };
 
-export function planMiseDownload(): Promise<MiseDownloadPlan> {
-  return invoke<MiseDownloadPlan>("plan_mise_download");
+/**
+ * `installRoot` 是一次性的覆盖；null / 省略时用已保存的位置，再退回平台默认。
+ * 只有用户在向导里显式填过才传，避免把默认路径固化进配置。
+ */
+export function planMiseDownload(installRoot?: string | null): Promise<MiseDownloadPlan> {
+  return invoke<MiseDownloadPlan>("plan_mise_download", { installRoot: installRoot ?? null });
 }
 
-export function installMiseFromGithub(confirmed: boolean): Promise<void> {
-  return invoke<void>("install_mise_from_github", { confirmed });
+export function installMiseFromGithub(
+  confirmed: boolean,
+  installRoot?: string | null,
+  dataDir?: string | null
+): Promise<void> {
+  return invoke<void>("install_mise_from_github", {
+    confirmed,
+    installRoot: installRoot ?? null,
+    dataDir: dataDir ?? null
+  });
+}
+
+
+// ---------------------------------------------------------------------------
+// 网络配置（M8-01）
+// ---------------------------------------------------------------------------
+
+export type ProxyMode = "system" | "none" | "custom";
+export type SourceMode = "direct" | "mirror";
+export type OverrideMode = "inherit" | "direct" | "mirror" | "custom";
+
+export interface ProxyConfig {
+  mode: ProxyMode;
+  /** `http://` 或 `https://`；不支持 socks。 */
+  url: string;
+  noProxy: string;
+}
+
+export interface SourceConfig {
+  mode: SourceMode;
+  /** 第三方 GitHub 加速前缀；空串表示不使用。 */
+  githubPrefix: string;
+}
+
+export interface ToolOverride {
+  mode: OverrideMode;
+  url: string;
+}
+
+export interface NetworkConfig {
+  schemaVersion: number;
+  proxy: ProxyConfig;
+  source: SourceConfig;
+  /** 键是工具 id（node / go / python / rust / github），未出现即跟随全局。 */
+  overrides: Record<string, ToolOverride>;
+}
+
+export interface SourceRow {
+  id: string;
+  label: string;
+  mechanism: string;
+  /** 是否支持镜像；false 时界面只显示「仅代理」。 */
+  supported: boolean;
+  effective: string;
+  url: string | null;
+  note: string;
+}
+
+export interface NetworkView {
+  config: NetworkConfig;
+  rows: SourceRow[];
+  /** `network.json` 的完整路径，界面要说明「设置存在哪里」。 */
+  path: string;
+  /** 文件损坏后按默认值恢复；界面必须提示，不能假装没发生。 */
+  recovered: boolean;
+}
+
+export interface ProbeResult {
+  id: string;
+  label: string;
+  url: string;
+  group: "current" | "mirror";
+  ok: boolean;
+  status: number | null;
+  ms: number;
+  error: string | null;
+}
+
+export const EMPTY_NETWORK_CONFIG: NetworkConfig = {
+  schemaVersion: 1,
+  proxy: { mode: "system", url: "", noProxy: "localhost,127.0.0.1,::1" },
+  source: { mode: "direct", githubPrefix: "" },
+  overrides: {}
+};
+
+export function getNetworkConfig(): Promise<NetworkView> {
+  return invoke<NetworkView>("get_network_config");
+}
+
+/** 只算不存：用于「改选项时实时看每个工具会走哪个源」。 */
+export function previewNetwork(config: NetworkConfig): Promise<SourceRow[]> {
+  return invoke<SourceRow[]>("preview_network", { config });
+}
+
+export function saveNetworkConfig(config: NetworkConfig): Promise<NetworkView> {
+  return invoke<NetworkView>("save_network_config", { config });
+}
+
+/** 连通性探测：会访问网络，只能由用户点击触发。 */
+export function probeNetwork(config: NetworkConfig): Promise<ProbeResult[]> {
+  return invoke<ProbeResult[]>("probe_network", { config });
+}
+
+// ---------------------------------------------------------------------------
+// 卸载（M9-01）
+// ---------------------------------------------------------------------------
+
+export interface UninstallPlan {
+  tool: string;
+  /** `null` = 卸载该工具的全部已安装版本。 */
+  version: string | null;
+  spec: string;
+  args: string[];
+  display: string;
+  /** 将删除的安装目录（来自快照，仅用于展示）。 */
+  installPaths: string[];
+  /** 是否包含当前默认版本。 */
+  active: boolean;
+  /** 声明了该版本的全局配置文件；`null` = 全局配置没有声明。 */
+  globalConfig: string | null;
+  canRemoveConfig: boolean;
+  removeConfig: boolean;
+  configArgs: string[] | null;
+  configDisplay: string | null;
+  /** 配置里写的原始请求（`22` / `latest`），`unuse` 按它匹配。 */
+  requestedVersion: string | null;
+  /** 仍请求该版本的其他配置（项目、config.override.toml 等）：只提示，不改。 */
+  otherSources: string[];
+}
+
+export interface UninstallOutcome {
+  status: "succeeded" | "failed";
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+}
+
+export interface UninstallResult {
+  plan: UninstallPlan;
+  outcome: UninstallOutcome;
+  configOutcome: UninstallOutcome | null;
+}
+
+export function planUninstall(
+  tool: string,
+  version: string | null,
+  removeConfig: boolean
+): Promise<UninstallPlan> {
+  return invoke<UninstallPlan>("plan_uninstall", { tool, version, removeConfig });
+}
+
+export function executeUninstall(plan: UninstallPlan, confirmed: boolean): Promise<UninstallResult> {
+  return invoke<UninstallResult>("execute_uninstall", { plan, confirmed });
+}
+
+
+// ---------------------------------------------------------------------------
+// 位置：应用数据与 mise 目录（M10）
+// ---------------------------------------------------------------------------
+
+export interface MiseLocation {
+  schemaVersion: number;
+  /** 一键安装的解压根；空 = 平台默认。 */
+  installRoot: string;
+  /** 工具与下载数据目录（MISE_DATA_DIR）；空 = 跟随 mise 自身。 */
+  dataDir: string;
+}
+
+export interface Migration {
+  from: string;
+  to: string;
+}
+
+export interface SettingsView {
+  location: MiseLocation;
+  locationPath: string;
+  /** 本应用的数据根；配置文件在 config/，运行记录在 state/。 */
+  dataRoot: string;
+  configDir: string;
+  stateDir: string;
+  /** 老版本文件刚被搬进子目录的记录（通常为空）。 */
+  migrations: Migration[];
+  /** 迁移失败的文件：界面必须提示。 */
+  migrationFailures: string[];
+  /** mise.json 损坏后按默认值恢复。 */
+  recovered: boolean;
+  /** 平台默认解压根，作为输入框占位；空 = 当前平台不支持一键安装。 */
+  defaultInstallRoot: string;
+}
+
+export const EMPTY_MISE_LOCATION: MiseLocation = {
+  schemaVersion: 1,
+  installRoot: "",
+  dataDir: ""
+};
+
+export function getSettings(): Promise<SettingsView> {
+  return invoke<SettingsView>("get_settings");
+}
+
+export function saveMiseLocation(location: MiseLocation): Promise<SettingsView> {
+  return invoke<SettingsView>("save_mise_location", { location });
+}
+
+/** 在文件管理器里打开一个已存在的绝对路径。 */
+export function revealPath(path: string): Promise<void> {
+  return invoke<void>("reveal_path", { path });
 }

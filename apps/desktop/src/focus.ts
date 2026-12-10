@@ -57,6 +57,20 @@ export type DialogFocusOptions = {
 };
 
 /**
+ * 当前打开的面板栈（后进先出）。
+ *
+ * 抽屉上再叠计划弹层时会出现两个面板同时激活：两者都在 `document` 捕获阶段
+ * 监听 Escape，一次按键会把两层一起关掉。键盘只应该由**最上层**处理。
+ * 用模块级栈而不是让每个调用方互相传「上层是否打开」——那样每新增一层
+ * 都要改所有调用点，且容易漏（清单抽屉 + 计划弹层也有同样的组合）。
+ */
+const panelStack: symbol[] = [];
+
+function isTopmost(token: symbol): boolean {
+  return panelStack[panelStack.length - 1] === token;
+}
+
+/**
  * `active` 为真期间启用焦点管理；转回 false 时恢复背景与焦点。
  */
 export function useDialogFocus(
@@ -71,6 +85,8 @@ export function useDialogFocus(
     if (!active) return;
     const panel = panelRef.current;
     if (!panel) return;
+    const token = Symbol("dialog");
+    panelStack.push(token);
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const touched = inertOutside(panel);
 
@@ -80,6 +96,10 @@ export function useDialogFocus(
     focusPanel();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // 只处理最上层：下层面板可能已被上层遮住并设为 inert，它的
+      // Escape / Tab 处理必须让位。
+      if (!isTopmost(token)) return;
+
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -115,6 +135,8 @@ export function useDialogFocus(
     document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
+      const index = panelStack.indexOf(token);
+      if (index >= 0) panelStack.splice(index, 1);
       for (const element of touched) element.removeAttribute("inert");
       // 触发按钮可能已被卸载（如页面切换），此时不做无意义的聚焦。
       if (previous?.isConnected) previous.focus({ preventScroll: true });

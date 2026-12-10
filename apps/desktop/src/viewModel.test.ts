@@ -54,6 +54,7 @@ import {
   clearBasket,
   editionGroups,
   editionOptions,
+  environmentIssues,
   evidenceSummary,
   historyActionText,
   historyClearLabel,
@@ -61,7 +62,6 @@ import {
   historyKindLabel,
   historyOutcomeLabel,
   historyOutcomeTone,
-  historySummaryText,
   historyTimestamp,
   historyUnavailableText,
   findItem,
@@ -74,6 +74,7 @@ import {
   versionChannel,
   versionChannelCounts,
   installedVersionNotes,
+  isAdvisoryWarning,
   installOutcomeNote,
   installPlanNote,
   installGuidance,
@@ -91,6 +92,7 @@ import {
   ONBOARDING_PRESET_UNAVAILABLE,
   onboardingPresetNote,
   onboardingPresets,
+  parentPath,
   presetBringInLabel,
   PRESETS_UNVERIFIED_NOTE,
   PRESET_CATEGORY_LABEL,
@@ -138,18 +140,23 @@ import {
   sourcesNote,
   setItemScope,
   SHELL_EVIDENCE_KIND_LABEL,
+  SHELL_MODE_DOT,
   SHELL_MODE_LABEL,
-  SHELL_MODE_PILL,
-  SHELL_MODE_TONE,
   shellEvidenceSummary,
   shellFamily,
+  shellModeBrief,
   shellModeNote,
+  shellNameValue,
   shellRepairGuide,
   shellRepairNote,
   shellSummary,
   warningHeadline,
   warningSummary,
-  toolBriefs
+  warningCounts,
+  toolBriefs,
+  toolSourceNote,
+  updatePathNote,
+  looksLikeNetworkError
 } from "./viewModel.ts";
 import { VIEW_META } from "./appTypes.ts";
 import { isThemeMode, nextThemeMode, resolveTheme } from "./theme.ts";
@@ -215,6 +222,24 @@ test("methodNote only allows self-update for standalone installs", () => {
   assert.match(methodNote("standalone", true), /允许 mise self-update/);
   assert.match(methodNote("standalone", false), /未识别安装方式/);
   assert.match(methodNote("unknown", false), /不猜测更新命令/);
+});
+
+test("updatePathNote 只给更新路径，一句话一个结论", () => {
+  assert.equal(updatePathNote("winget", true), "由 WinGet 更新");
+  assert.equal(updatePathNote("scoop", true), "由 Scoop 更新");
+  assert.equal(updatePathNote("homebrew", true), "由 Homebrew 更新");
+  assert.equal(updatePathNote("standalone", true), "由 self-update 更新");
+  assert.match(updatePathNote("standalone", false), /手动更新/);
+  assert.match(updatePathNote("unknown", false), /手动更新/);
+});
+
+test("parentPath 取可打开的目录，没有分隔符时返回空串", () => {
+  assert.equal(
+    parentPath("C:\\Users\\me\\AppData\\Local\\mise\\bin\\mise.EXE"),
+    "C:\\Users\\me\\AppData\\Local\\mise\\bin"
+  );
+  assert.equal(parentPath("/usr/local/bin/mise"), "/usr/local/bin");
+  assert.equal(parentPath("mise"), "");
 });
 
 test("EVIDENCE_KIND_LABEL names every evidence source", () => {
@@ -286,9 +311,10 @@ test("warningSummary 把已知告警翻成结论 + 后果", () => {
     "mise tool paths are not first in PATH. These paths take precedence:\nC:\\a\\bin\nC:\\b\\bin\nC:\\c\\bin"
   );
   assert.equal(path.kind, "path-order");
-  assert.equal(path.title, "PATH 顺序有冲突");
+  assert.equal(path.title, "PATH 顺序提示");
   // 数的是「排在 shims 之前的目录数」，不是总行数
   assert.ok(path.note.includes("3 个目录"));
+  assert.ok(path.note.includes("不代表你的终端"));
 
   // 未知告警不猜含义：只截首行，指向诊断页
   const other = warningSummary("something unexpected\nmore detail");
@@ -299,6 +325,63 @@ test("warningSummary 把已知告警翻成结论 + 后果", () => {
   const long = warningSummary("y".repeat(80));
   assert.equal(long.title.length, 45);
   assert.ok(long.title.endsWith("…"));
+});
+
+test("warningSummary 去掉 mise 的日志级别前缀，但不改写正文", () => {
+  const warning = warningSummary("mise WARN shims are not on PATH: C:\\a\\bin");
+  assert.equal(warning.kind, "other");
+  assert.match(warning.title, /^shims are not on PATH/);
+  assert.doesNotMatch(warning.title, /WARN/);
+});
+
+test("environmentIssues 只收确定的问题，并把动作指向对应证据", () => {
+  const issues = environmentIssues(
+    [
+      "new mise version 2026.12.5 available, currently on 2026.12.4",
+      "mise tool paths are not first in PATH. These paths take precedence:\nC:\\a\\bin",
+      "something unexpected"
+    ],
+    "neither"
+  );
+
+  assert.equal(issues.length, 3);
+  // shell 影响面最大，排在最前；PATH 顺序是提示，不进列表；其后按 doctor 给出的顺序
+  assert.deepEqual(issues.map((issue) => issue.target), ["shell", "update", "warnings"]);
+  assert.equal(issues[0].title, "shell 未生效");
+  assert.equal(issues[0].action, "查看修复");
+  assert.match(issues[1].note, /更新方式/);
+  assert.equal(issues[2].action, "查看告警");
+});
+
+test("PATH 顺序是提示而不是故障", () => {
+  assert.equal(isAdvisoryWarning("path-order"), true);
+  assert.equal(isAdvisoryWarning("mise-update"), false);
+  assert.equal(isAdvisoryWarning("other"), false);
+
+  // 只有顺序提示时，「需要处理」应为空——它描述当前进程，不是命令被遮蔽
+  const issues = environmentIssues(
+    ["mise tool paths are not first in PATH. These paths take precedence:\nC:\\a\\bin"],
+    "activated"
+  );
+  assert.deepEqual(issues, []);
+});
+
+test("warningCounts 把告警与顺序提示分开计数", () => {
+  assert.deepEqual(
+    warningCounts([
+      "new mise version 2026.12.5 available, currently on 2026.12.4",
+      "mise tool paths are not first in PATH. These paths take precedence:\nC:\\a\\bin",
+      "something unexpected"
+    ]),
+    { issues: 2, advisories: 1 }
+  );
+  assert.deepEqual(warningCounts([]), { issues: 0, advisories: 0 });
+});
+
+test("environmentIssues 不把 shimsOnly 或读取中当成故障", () => {
+  assert.deepEqual(environmentIssues([], "shimsOnly"), []);
+  assert.deepEqual(environmentIssues([], "activated"), []);
+  assert.deepEqual(environmentIssues([], null), []);
 });
 
 test("toolBriefs 取激活版本，没有激活时退回已安装版本", () => {
@@ -440,8 +523,8 @@ test("installedGroupNote 只在多版本时出现，并点明默认数量", () =
   const [bun, node] = installedGroups(tools);
   // 单版本卡片只有一行，不必再写「1 个版本」
   assert.equal(installedGroupNote(node), null);
-  assert.equal(installedGroupNote(bun), "2 个版本 · 未设置默认");
-  assert.equal(installedGroupNote({ ...bun, activeCount: 1 }), "2 个版本 · 1 个默认");
+  assert.equal(installedGroupNote(bun), "2 个版本 · 未设默认");
+  assert.equal(installedGroupNote({ ...bun, activeCount: 1 }), "2 个版本");
 });
 
 function item(tool: string, version: string | null, extra: Partial<BasketItem> = {}): BasketItem {
@@ -1601,14 +1684,15 @@ const shellShimsOnly: ShellIntegrationReport = {
   ]
 };
 
-test("shell mode labels cover all four states with distinct pills and tones", () => {
+test("shell mode labels cover all four states with distinct text", () => {
   const modes = ["activated", "shimsOnly", "neither", "unknown"] as const;
   assert.equal(new Set(modes.map((mode) => SHELL_MODE_LABEL[mode])).size, 4);
-  assert.equal(new Set(modes.map((mode) => SHELL_MODE_PILL[mode])).size, 4);
-  assert.equal(SHELL_MODE_TONE.activated, "green");
-  assert.equal(SHELL_MODE_TONE.neither, "amber");
+  // 状态点只强调两种确定结论：已生效 / 未生效；其余保持中性
+  assert.equal(SHELL_MODE_DOT.activated, "green");
+  assert.equal(SHELL_MODE_DOT.neither, "amber");
+  assert.equal(SHELL_MODE_DOT.shimsOnly, "");
   // `unknown` 保持中性：它表达「信息不足」，不是错误。
-  assert.equal(SHELL_MODE_TONE.unknown, "out");
+  assert.equal(SHELL_MODE_DOT.unknown, "");
 });
 
 test("shellModeNote says what each mode means instead of only naming it", () => {
@@ -1624,6 +1708,23 @@ test("shellModeNote says what each mode means instead of only naming it", () => 
   const unknown = shellModeNote("unknown", null);
   assert.match(unknown, /不判定状态/);
   assert.match(unknown, /activated/);
+});
+
+test("shellNameValue 不把 (unknown) 当 shell 名", () => {
+  assert.equal(shellNameValue("pwsh"), "pwsh");
+  assert.equal(shellNameValue("(unknown)"), "未报告");
+  assert.equal(shellNameValue(null), "未报告");
+  assert.equal(shellNameValue("   "), "未报告");
+});
+
+test("shellModeBrief 一行只讲后果，不复述状态名", () => {
+  assert.match(shellModeBrief("activated"), /可直接使用/);
+  assert.match(shellModeBrief("shimsOnly"), /shims 转发/);
+  assert.match(shellModeBrief("neither"), /找不到/);
+  assert.match(shellModeBrief("unknown"), /信息不足/);
+  // 事实行的值已经写了状态名，后果句里再写一遍就是重复
+  assert.doesNotMatch(shellModeBrief("activated"), /已启用/);
+  assert.doesNotMatch(shellModeBrief("neither"), /未激活/);
 });
 
 test("shell evidence kinds have their own labels so sources stay distinguishable", () => {
@@ -1737,13 +1838,6 @@ test("historyActionText shows tool, version and edition without inventing values
 test("historyTimestamp renders UTC explicitly and keeps unknown input", () => {
   assert.equal(historyTimestamp("2026-12-08T08:00:00Z"), "2026-12-08 08:00:00 UTC");
   assert.equal(historyTimestamp("not a timestamp"), "not a timestamp");
-});
-
-test("historySummaryText distinguishes a capped list from the full list", () => {
-  assert.equal(historySummaryText(0, 0), "共 0 条记录。");
-  assert.match(historySummaryText(3, 3), /^共 3 条记录。$/);
-  assert.match(historySummaryText(42, 20), /共 42 条记录/);
-  assert.match(historySummaryText(42, 20), /最近 20 条/);
 });
 
 test("history empty, unavailable and export copy carry the required warnings", () => {
@@ -1990,4 +2084,45 @@ test("resolveTheme 只在跟随系统时采用系统偏好", () => {
   assert.equal(isThemeMode("light"), true);
   assert.equal(isThemeMode("auto"), false);
   assert.equal(isThemeMode(null), false);
+});
+
+test("looksLikeNetworkError 只对网络类错误给镜像建议", () => {
+  // 真的网络问题：给出「启用国内镜像」才是帮忙。
+  assert.equal(looksLikeNetworkError("error sending request for url (https://api.github.com/)"), true);
+  assert.equal(looksLikeNetworkError("tcp connect error: 由于目标计算机积极拒绝，无法连接。"), true);
+  assert.equal(looksLikeNetworkError("GitHub 返回 HTTP 502"), true);
+  assert.equal(looksLikeNetworkError("request timed out after 30s"), true);
+
+  // 不是网络问题：版本不存在、校验失败、权限不足都不该建议换源。
+  assert.equal(looksLikeNetworkError("mise ERROR no version found for node@99"), false);
+  assert.equal(looksLikeNetworkError("SHA-256 校验失败，文件已删除"), false);
+  assert.equal(looksLikeNetworkError("拒绝访问：需要管理员权限"), false);
+});
+
+test("toolSourceNote 说明这次从哪下载，并对未知工具保持诚实", () => {
+  const row = (id: string, effective: string, url: string | null) => ({
+    id,
+    label: id,
+    mechanism: "x",
+    supported: true,
+    effective,
+    url,
+    note: ""
+  });
+  const rows = [
+    row("node", "国内镜像 · npmmirror", "https://npmmirror.com/mirrors/node/"),
+    row("go", "国内镜像 · 阿里云", "https://mirrors.aliyun.com/golang"),
+    row("github", "官方源", null),
+    row("java", "仅代理", null)
+  ];
+
+  // 预设名已经包含域名时不再重复。
+  assert.equal(toolSourceNote(rows, "node"), "国内镜像 · npmmirror");
+  // 预设名与域名不同源时补上域名，便于核对。
+  assert.equal(toolSourceNote(rows, "go"), "国内镜像 · 阿里云（mirrors.aliyun.com）");
+  // 能力表里没有的工具退回 GitHub 行，并说明「未单独配置」。
+  assert.equal(toolSourceNote(rows, "bun"), "官方源（未单独配置）");
+  assert.equal(toolSourceNote(rows, "java"), "仅代理");
+  // 设置还没读到时宁可不显示，也不猜。
+  assert.equal(toolSourceNote([], "node"), null);
 });

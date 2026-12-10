@@ -61,6 +61,21 @@
   color: var(--foreground);
 }
 
+/* 破坏性动作：只给「确认卸载」这类不可撤销的一步用。
+   列表里的入口仍是 ghost，避免整页都是红字。 */
+.btn.danger {
+  border-color: color-mix(in oklch, var(--destructive) 34%, transparent);
+  background: var(--destructive-surface);
+  color: var(--destructive);
+  font-weight: var(--weight-semibold);
+}
+
+.btn.danger:hover {
+  border-color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive-surface) 82%, var(--destructive));
+  color: var(--destructive);
+}
+
 .btn.sm {
   height: var(--control-sm);
   padding: 0 var(--space-2);
@@ -430,7 +445,95 @@
   padding-top: var(--space-4);
 }
 
-/* ============ 概览：环境卡（M7-20） ============ */.env-ident {
+/* 多个面板纵向排列：间距由容器统一给，不在每个面板上加 margin。 */
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ============ 事实行（诊断页，M7-22） ============ */
+/*
+ * 一行回答一个问题：左边标签 + 值 + 一句后果，右边最多一个动作。
+ * 证据不进这一行——放进了行下方的 `.fact-detail`（折叠），
+ * 否则「结论」和「依据」会再次混成一段。
+ */
+.fact-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+}
+
+.fact-list > .fact:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.fact-main {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  min-width: 0;
+}
+
+.fact-label {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.fact-value {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.fact-note {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.fact-action {
+  flex: none;
+}
+
+/* 证据折叠区：与值列对齐，缩进 = 标签列 + 列间距。 */
+.fact-detail.warning-details {
+  margin: var(--space-2) 0 var(--space-3) calc(80px + var(--space-3));
+}
+
+/* 展开中的交互块（计划、下载说明、错误）：整宽内嵌面板，与行分离。 */
+.fact-expand {
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+}
+
+/* ============ 概览：环境卡（M7-20） ============ */
+.env-ident {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -607,6 +710,39 @@
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   line-height: var(--leading-relaxed);
+}
+
+/*
+ * 静态问题行（诊断页）：带一个动作，但整行不可点。
+ * 不用 `.is-link` 的 hover 底，避免看起来像能跳到别处；
+ * 行之间用分隔线，而不是 2px 间隙。
+ */
+.todo-list.is-static {
+  margin-inline: 0;
+  gap: 0;
+}
+
+.todo-list.is-static > .todo-item {
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+}
+
+.todo-list.is-static > .todo-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.todo-list.is-static > .todo-item:last-child {
+  padding-bottom: 0;
+}
+
+.todo-list.is-static > .todo-item > .dot {
+  margin-top: 0;
+}
+
+.todo-list.is-static .btn {
+  flex: none;
 }
 
 /* ============ 键值表 ============ */
@@ -1733,6 +1869,30 @@ td.path,
   display: flex;
   flex: none;
   align-items: center;
+  gap: var(--space-1);
+}
+
+/*
+ * 卸载入口平时是 muted，悬停才显出破坏性：它不该和「设为默认」抢注意力。
+ * 必须带上 `.btn.ghost`：单写 `.card-version-remove` 的优先级低于 `.btn.ghost`，
+ * 颜色会被覆盖回前景色，两个按钮看起来一模一样。
+ */
+.btn.ghost.card-version-remove {
+  color: var(--muted-foreground);
+}
+
+.btn.ghost.card-version-remove:hover {
+  background: var(--destructive-surface);
+  color: var(--destructive);
+}
+
+/* 当前生效版本的禁用删除：不要 `.btn:disabled` 的浅底，那在深色下是一块亮斑。 */
+.btn.ghost.card-version-remove:disabled,
+.btn.ghost.card-version-remove:disabled:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--faint);
+  opacity: 1;
 }
 
 /* 「默认」是状态，不是按钮：不加边框、不加底色，只用一个点标明在生效。 */
@@ -1756,8 +1916,23 @@ td.path,
 
 .tool-card-foot {
   display: flex;
+  gap: var(--space-2);
   justify-content: flex-end;
   margin-top: auto;
+}
+
+/*
+ * 卡脚的卸载删的是**整个工具**（多版本时是全部版本），不是卡片里那一行。
+ * 平时 muted，悬停才显出破坏性——它不该和「管理版本」抢注意力。
+ */
+.tool-card-foot .card-uninstall {
+  margin-right: auto;
+  color: var(--muted-foreground);
+}
+
+.tool-card-foot .card-uninstall:hover {
+  background: var(--destructive-surface);
+  color: var(--destructive);
 }
 
 /*
@@ -2284,4 +2459,364 @@ td.path,
   margin-top: var(--space-2);
   color: var(--foreground);
   font-size: var(--text-xs);
+}
+
+/* ============ 设置：网络与下载源（M8-01） ============ */
+/*
+ * 设置页由若干 `.panel` 组成：代理 / 下载源 / 连通性。
+ * 「按工具覆盖」不做成单独区块，而是并进下载源列表——每个工具一行，
+ * 左边是它，右边是它的源。这样「不同工具支持不同镜像」是**看见**的，
+ * 不是读一段说明才知道。
+ */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-top: var(--space-2);
+}
+
+.settings-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-label {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.settings-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.settings-fields .field .input {
+  width: 100%;
+}
+
+.settings-footnote {
+  margin-top: var(--space-3);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+/* 下载源列表：一行一个工具，右侧是覆盖选择与实际生效结果。 */
+.source-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.source-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.source-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.source-name {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.source-mech {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.source-effective {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-custom {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.source-note {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+/* 连通性：两段（当前配置 / 国内镜像），每行一个地址。 */
+.probe-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.probe-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.probe-title {
+  margin-bottom: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.probe-row {
+  display: grid;
+  grid-template-columns: 8px 96px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 4px 0;
+  font-size: var(--text-xs);
+}
+
+.probe-name {
+  color: var(--foreground);
+}
+
+.probe-url {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.probe-result {
+  color: var(--muted-foreground);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 保存条跟在内容末尾，不做吸底：吸底会盖住最后一两行，而设置页并不长。 */
+.settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.settings-path {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-path code {
+  font-family: var(--font-mono);
+}
+
+.settings-notice {
+  color: var(--success);
+  font-size: var(--text-xs);
+}
+
+/* 设置页在窄窗下把「说明 / 控件」改成上下两行，避免分段控件被挤扁。 */
+@media (max-width: 900px) {
+  .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source-control {
+    align-items: stretch;
+  }
+
+  .source-effective {
+    text-align: left;
+  }
+}
+
+/* ============ 网络帮助（M8-02） ============ */
+/*
+ * 出现在下载失败的位置，不单独占一页：用户是在「装到一半失败」时遇到它，
+ * 不是在读设置说明时遇到它。两个动作对应两条修复路径——换源重试、去配代理。
+ */
+.network-help {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--warning-surface);
+}
+
+.network-help-text {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.network-help-text > .dot {
+  flex: none;
+  margin-top: 6px;
+}
+
+.network-help-text > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.network-help-title {
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.network-help-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+  word-break: break-word;
+}
+
+.network-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ============ 下载源标注（M8-03） ============ */
+/*
+ * 计划与批量进度里显示「这次从哪下载」。用户不需要记住设置页里选了什么，
+ * 也不需要在失败后猜是镜像还是官方源的问题。
+ */
+.install-source {
+  margin-top: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.batch-plan-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.batch-plan-source {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+/* ============ 卸载确认（M9-01） ============ */
+/*
+ * 「同时从全局配置移除」是一个真决策，不是细节：不勾选，工具会以「未安装」
+ * 留在列表里，下次安装又回来。所以用一行可点的标签 + 一句后果说明，
+ * 不把它塞进 `?` 提示。
+ */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.check-row input {
+  flex: none;
+}
+
+/* ============ 一键安装：安装位置（M10-02） ============ */
+/*
+ * 默认折叠：多数人不需要改位置。展开后是一个输入框 + 两个动作，
+ * 不把「路径」塞进主流程——计划里该先看到的是「版本、体积、目标」。
+ */
+.install-path {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.install-path-input {
+  width: 100%;
+}
+
+/* 纯文字动作：比 ghost 按钮更轻，用于「展开一个可选设置」这种不改变状态的入口。 */
+.text-link {
+  align-self: flex-start;
+  padding: 0;
+  color: var(--primary);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.text-link:hover {
+  text-decoration: underline;
 }

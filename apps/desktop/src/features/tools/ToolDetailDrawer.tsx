@@ -21,7 +21,9 @@ import {
   type VersionFilter
 } from "../../viewModel";
 import { useDialogFocus } from "../../focus";
+import { NetworkHelp } from "../../components/NetworkHelp";
 import { SelectMenu } from "../../components/SelectMenu";
+import { UninstallDialog } from "../install/UninstallDialog";
 
 /** 一次渲染多少条可安装版本；「再加载」每次追加这么多（M7-05）。 */
 const REMOTE_ROW_LIMIT = 40;
@@ -51,6 +53,10 @@ export function ToolDetailDrawer({
   writable,
   onAdd,
   onSetDefault,
+  onInstallVersion,
+  onChanged,
+  onOpenSettings,
+  onEnableMirror,
   onClose
 }: {
   name: string;
@@ -60,6 +66,14 @@ export function ToolDetailDrawer({
   onAdd: (item: BasketItem) => void;
   /** 把已安装的版本设为全局默认；缺省时只显示状态。 */
   onSetDefault?: (item: BasketItem) => void;
+  /** 配置请求了但本机没装的版本 → 安装它。 */
+  onInstallVersion?: (item: BasketItem) => void;
+  /** 卸载成功后通知外壳：关闭抽屉时重新读取快照。 */
+  onChanged?: () => void;
+  /** 下载失败时跳转到网络设置。 */
+  onOpenSettings?: () => void;
+  /** 切到国内镜像并重试（由外壳实现并落盘）。 */
+  onEnableMirror?: () => Promise<void>;
   onClose: () => void;
 }) {
   const [remote, setRemote] = useState<RemoteState>({ status: "idle" });
@@ -70,8 +84,24 @@ export function ToolDetailDrawer({
   /** 版本通道筛选：全部 / 稳定版 / LTS（M7-19）。 */
   const [channel, setChannel] = useState<VersionFilter>("all");
   const [limit, setLimit] = useState(REMOTE_ROW_LIMIT);
+  /*
+   * 已安装版本用本地副本：卸载一个版本后不能立刻让外壳重读快照——那会让整页
+   * 进入 loading，本抽屉连同结果面板一起卸载。改动先在本地生效，关闭抽屉时再同步。
+   */
+  const [installedVersions, setInstalledVersions] = useState(versions);
+  const [removing, setRemoving] = useState<ToolVersion | null>(null);
+  const [changed, setChanged] = useState(false);
   const panelRef = useRef<HTMLElement | null>(null);
-  useDialogFocus(panelRef, { onEscape: onClose });
+
+  /** 关闭抽屉：有卸载改动才让外壳重读快照。 */
+  const close = () => {
+    if (changed) onChanged?.();
+    onClose();
+  };
+
+  // 卸载弹层打开时让位：两个 dialog 都在 document 捕获阶段监听 Escape，
+  // 同时激活会一次关掉两层。
+  useDialogFocus(panelRef, { active: removing === null, onEscape: close });
 
   const load = useCallback(async () => {
     setRemote({ status: "loading" });
@@ -114,22 +144,22 @@ export function ToolDetailDrawer({
 
   const rows = matched.slice(0, limit);
   const total = activeGroup ? activeGroup.versions.length : 0;
-  const installed = versions.length > 0;
+  const installed = installedVersions.length > 0;
 
   /** 远端列表里标出「这个版本本机已经有」——否则用户分不清哪个要装、哪个只需激活。 */
   const installedMap = useMemo(() => {
     const map = new Map<string, ToolVersion>();
-    for (const version of versions) {
+    for (const version of installedVersions) {
       map.set(`${version.version}#${version.edition ?? ""}`, version);
     }
     return map;
-  }, [versions]);
+  }, [installedVersions]);
 
   return (
     <div
       className="overlay side"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) close();
       }}
     >
       <aside
@@ -152,49 +182,99 @@ export function ToolDetailDrawer({
                 : "本机尚未安装。可安装版本按需加载。"}
             </div>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭工具详情">×</button>
+          <button className="icon-btn" onClick={close} aria-label="关闭工具详情">×</button>
         </div>
 
         <div className="drawer-body">
           {installed && (
-            <section className="detail-section">
+            <section className="detail-section" data-installed-section>
               <div className="detail-head">
-                <h3>已安装</h3>
-                <span className="muted">来自 mise ls --json</span>
+                <h3>已安装版本</h3>
+                <span className="muted">
+                  {installedVersions.filter((item) => item.installed).length} 个 · 切换会先展示计划
+                </span>
               </div>
               <ul className="version-list">
-                {[...versions].sort(compareInstalledVersions).map((version) => {
+                {[...installedVersions].sort(compareInstalledVersions).map((version) => {
                   const spec = { tool: name, version: version.version, edition: version.edition };
                   const status = installedStatus(version);
+                  const isActive = status === "default";
                   return (
-                    <li className="version-row" key={`${version.version}-${version.edition ?? ""}`}>
+                    <li
+                      className={`version-row${isActive ? " is-active" : ""}`}
+                      key={`${version.version}-${version.edition ?? ""}`}
+                      data-installed-row={`${name}@${version.version}`}
+                      data-installed-status={status}
+                    >
                       <div className="version-body">
                         <div className="version-main">
-                          <span className="mono strong">{version.version}</span>
+                          {/*
+                           * 路径只在 title 里：这一行要回答「删哪个、切哪个」，
+                           * 一条被省略号截断的安装路径不参与这个决定，却把行撑成两行。
+                           */}
+                          <span className="mono strong" title={version.installPath ?? undefined}>
+                            {version.version}
+                          </span>
+                          {isActive && <span className="installed-default">使用中</span>}
                           {status === "missing" && <span className="pill amber">未安装</span>}
                         </div>
-                        {version.installPath && (
-                          <span className="version-path" title={version.installPath}>
-                            {version.installPath}
-                          </span>
-                        )}
                       </div>
                       {/* 已安装的版本不进清单：清单只用于安装，切换默认版本走计划确认。 */}
-                      {status === "default" ? (
-                        <span className="installed-default">默认</span>
-                      ) : status === "installed" && onSetDefault ? (
-                        <button
-                          className="btn sm ghost"
-                          data-set-default={`${name}@${version.version}`}
-                          onClick={() => onSetDefault({ ...spec, scope: "global", sources: ["tools"] })}
-                        >
-                          设为默认
-                        </button>
-                      ) : null}
+                      <div className="version-actions">
+                        {isActive ? null : status === "installed" ? (
+                          onSetDefault && (
+                            <button
+                              className="btn sm"
+                              data-set-default={`${name}@${version.version}`}
+                              onClick={() =>
+                                onSetDefault({ ...spec, scope: "global", sources: ["tools"] })
+                              }
+                            >
+                              设为默认
+                            </button>
+                          )
+                        ) : onInstallVersion ? (
+                          <button
+                            className="btn sm"
+                            data-install-version={`${name}@${version.version}`}
+                            onClick={() =>
+                              onInstallVersion({ ...spec, scope: "global", sources: ["tools"] })
+                            }
+                          >
+                            安装
+                          </button>
+                        ) : null}
+                        {status !== "missing" &&
+                          (isActive ? (
+                            // 当前生效的版本不提供删除：删掉它等于让工具立刻失效。
+                            // 想删就先切到另一个版本；要删整个工具，用卡片上的「卸载」。
+                            <button
+                              className="btn sm ghost card-version-remove"
+                              disabled
+                              title="当前生效的版本不能删除；先把其他版本设为默认"
+                            >
+                              删除
+                            </button>
+                          ) : (
+                            <button
+                              className="btn sm ghost card-version-remove"
+                              data-uninstall={`${name}@${version.version}`}
+                              onClick={() => setRemoving(version)}
+                            >
+                              删除
+                            </button>
+                          ))}
+                      </div>
                     </li>
                   );
                 })}
               </ul>
+              {installedVersions.filter((item) => item.installed).length > 1 &&
+                installedVersions.some((item) => item.active) && (
+                  <p className="muted note-line">
+                    当前生效的版本不能删除；先把其他版本设为默认，再删它。
+                  </p>
+                )}
             </section>
           )}
 
@@ -220,6 +300,18 @@ export function ToolDetailDrawer({
             {remote.status === "error" && (
               <>
                 <p className="error-text">{remote.message}</p>
+                <NetworkHelp
+                  message={remote.message}
+                  onOpenSettings={onOpenSettings}
+                  onEnableMirror={
+                    onEnableMirror
+                      ? async () => {
+                          await onEnableMirror();
+                          await load();
+                        }
+                      : undefined
+                  }
+                />
                 <button className="btn" onClick={() => void load()}>重试</button>
               </>
             )}
@@ -397,6 +489,34 @@ export function ToolDetailDrawer({
           <span className="muted">加入清单只记录选择，安装前会展示计划。</span>
         </div>
       </aside>
+
+      {/*
+       * 卸载弹层挂在抽屉内：位置仍是 `position: fixed`（这里没有 transform 祖先），
+       * 视觉上盖住整页。抽屉的焦点管理在弹层打开时已让位（active=false），
+       * 弹层自己会把 aside 设为 inert。
+       */}
+      {removing && (
+        <UninstallDialog
+          key={`${removing.version}-${removing.edition ?? ""}`}
+          tool={name}
+          version={removing.version}
+          onClose={() => setRemoving(null)}
+          onDone={() => {
+            const target = removing;
+            // 先只改本地列表：让外壳立刻重读快照会让本抽屉（连同结果面板）卸载。
+            setInstalledVersions((prev) =>
+              prev.filter(
+                (item) =>
+                  !(
+                    item.version === target.version &&
+                    (item.edition ?? null) === (target.edition ?? null)
+                  )
+              )
+            );
+            setChanged(true);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -3,6 +3,22 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use mise_core::location::{self, MiseLocation};
+use mise_core::network::{self, NetworkConfig, ProbeResult, SourceRow};
+use mise_core::paths::AppPaths;
+
+/// 应用数据根：所有持久化文件的唯一入口（M10-01）。
+///
+/// 目录由 Tauri 按 `identifier` 解析，三平台各有默认值且升级不变：
+/// Windows `%APPDATA%\dev.miseui.app`、macOS `~/Library/Application Support/dev.miseui.app`、
+/// Linux `~/.local/share/dev.miseui.app`。
+fn app_paths(app: &AppHandle) -> Result<AppPaths, String> {
+    app.path()
+        .app_data_dir()
+        .map(AppPaths::new)
+        .map_err(|error| format!("无法定位应用数据目录：{error}"))
+}
+
 #[tauri::command]
 fn detect_mise() -> Result<mise_core::MiseInfo, String> {
     mise_core::detect_mise().map_err(|error| error.to_string())
@@ -71,13 +87,12 @@ struct BasketFailure {
 }
 
 fn draft_path(app: &AppHandle) -> Result<PathBuf, BasketFailure> {
-    app.path()
-        .app_data_dir()
-        .map(|dir| mise_core::basket::draft_path(&dir))
-        .map_err(|error| BasketFailure {
+    app_paths(app)
+        .map(|paths| paths.basket())
+        .map_err(|message| BasketFailure {
             path: String::new(),
             kind: "path",
-            message: format!("could not resolve the application data directory: {error}"),
+            message,
         })
 }
 
@@ -133,10 +148,7 @@ struct UiStateDraft {
 }
 
 fn ui_state_path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_data_dir()
-        .map(|dir| mise_core::ui_state::state_path(&dir))
-        .map_err(|error| format!("could not resolve the application data directory: {error}"))
+    app_paths(app).map(|paths| paths.ui_state())
 }
 
 /// 读取首启状态。文件不存在或损坏都按「未完成引导」返回，不阻塞应用。
@@ -346,13 +358,12 @@ struct HistoryFailure {
 }
 
 fn history_path(app: &AppHandle) -> Result<PathBuf, HistoryFailure> {
-    app.path()
-        .app_data_dir()
-        .map(|dir| mise_core::history::library_path(&dir))
-        .map_err(|error| HistoryFailure {
+    app_paths(app)
+        .map(|paths| paths.history())
+        .map_err(|message| HistoryFailure {
             path: String::new(),
             kind: "path",
-            message: format!("could not resolve the application data directory: {error}"),
+            message,
         })
 }
 
@@ -420,14 +431,12 @@ fn clear_history(app: AppHandle) -> Result<HistoryView, HistoryFailure> {
 fn export_history(app: AppHandle) -> Result<HistoryExport, HistoryFailure> {
     let path = history_path(&app)?;
     let history = mise_core::History::open(&path).map_err(|error| history_failure(&path, error))?;
-    let export_path = app
-        .path()
-        .app_data_dir()
-        .map(|dir| dir.join("history-export.md"))
-        .map_err(|error| HistoryFailure {
+    let export_path = app_paths(&app)
+        .map(|paths| paths.history_export())
+        .map_err(|message| HistoryFailure {
             path: String::new(),
             kind: "path",
-            message: format!("could not resolve the application data directory: {error}"),
+            message,
         })?;
     let count = history
         .export_markdown(&export_path)
@@ -546,13 +555,37 @@ fn scan_project(
 /// 一键安装 mise（M6-03 / ADR-0034）：生成计划。
 ///
 /// 会访问 GitHub 取最新版本，因此在阻塞线程上跑，不占 IPC 线程。
+/// 一键安装的目标根目录。
+///
+/// 优先级：本次显式传入 > 已保存的设置 > 平台默认（Windows `%LOCALAPPDATA%`）。
+/// 显式传入也做一次校验：向导里的输入框不能绕过 `location::validate` 的绝对路径要求。
+fn resolve_install_root(explicit: Option<&str>) -> Result<PathBuf, String> {
+    if let Some(value) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
+        let probe = MiseLocation {
+            install_root: value.to_string(),
+            ..Default::default()
+        };
+        location::validate(&probe)?;
+        return Ok(PathBuf::from(value));
+    }
+    let saved = location::active();
+    let saved_root = saved.install_root.trim();
+    if !saved_root.is_empty() {
+        return Ok(PathBuf::from(saved_root));
+    }
+    std::env::var("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .map_err(|_| "读不到 LOCALAPPDATA：一键安装目前只支持 Windows".to_string())
+}
+
 #[tauri::command]
-async fn plan_mise_download() -> Result<mise_core::mise_install::DownloadPlan, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let local_appdata = std::env::var("LOCALAPPDATA")
-            .map_err(|_| "读不到 LOCALAPPDATA：一键安装目前只支持 Windows".to_string())?;
+async fn plan_mise_download(
+    install_root: Option<String>,
+) -> Result<mise_core::mise_install::DownloadPlan, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = resolve_install_root(install_root.as_deref())?;
         let current_path = mise_core::mise_install::read_user_path().map_err(|e| e.to_string())?;
-        mise_core::mise_install::plan(std::path::Path::new(&local_appdata), &current_path)
+        mise_core::mise_install::plan_in(&root, Some(&root), &current_path)
             .map_err(|e| e.to_string())
     })
     .await
@@ -565,7 +598,12 @@ async fn plan_mise_download() -> Result<mise_core::mise_install::DownloadPlan, S
 /// `{ "phase": "download" | "extract" | "path" | "done" | "failed", ... }`。
 /// 必须显式 `confirmed`：这是会写用户环境变量的操作，与其它写入类操作同一套规矩。
 #[tauri::command]
-fn install_mise_from_github(app: AppHandle, confirmed: bool) -> Result<(), String> {
+fn install_mise_from_github(
+    app: AppHandle,
+    confirmed: bool,
+    install_root: Option<String>,
+    data_dir: Option<String>,
+) -> Result<(), String> {
     if !confirmed {
         return Err("需要显式确认后才能安装".to_string());
     }
@@ -578,14 +616,34 @@ fn install_mise_from_github(app: AppHandle, confirmed: bool) -> Result<(), Strin
             }
         };
 
+        let explicit_root = install_root
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let explicit_data = data_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+
+        // 参数在下载前校验：位置不合法时不该先花几分钟下载再失败。
+        let probe = MiseLocation {
+            install_root: explicit_root.clone().unwrap_or_default(),
+            data_dir: explicit_data.clone().unwrap_or_default(),
+            ..Default::default()
+        };
+        if let Err(message) = location::validate(&probe) {
+            emit(serde_json::json!({ "phase": "failed", "message": message }));
+            return;
+        }
+
         let result = (|| -> Result<serde_json::Value, String> {
-            let local_appdata = std::env::var("LOCALAPPDATA")
-                .map_err(|_| "读不到 LOCALAPPDATA：一键安装目前只支持 Windows".to_string())?;
+            let root = resolve_install_root(install_root.as_deref())?;
             let current_path =
                 mise_core::mise_install::read_user_path().map_err(|e| e.to_string())?;
-            let plan =
-                mise_core::mise_install::plan(std::path::Path::new(&local_appdata), &current_path)
-                    .map_err(|e| e.to_string())?;
+            let plan = mise_core::mise_install::plan_in(&root, Some(&root), &current_path)
+                .map_err(|e| e.to_string())?;
 
             if let Some(reason) = plan.blocked_reason() {
                 return Err(reason);
@@ -613,11 +671,40 @@ fn install_mise_from_github(app: AppHandle, confirmed: bool) -> Result<(), Strin
             let path_changed = mise_core::mise_install::append_user_path(&plan.bin_dir)
                 .map_err(|e| e.to_string())?;
 
+            // 只有用户显式指定过位置才写进配置：平台默认值不固化，未来默认位置
+            // 变化时才能跟随（也避免把 `C://Users//<name>` 这类本机路径写进配置）。
+            let mut location_saved = false;
+            if explicit_root.is_some() || explicit_data.is_some() {
+                match app_paths(&app) {
+                    Ok(paths) => {
+                        let mut saved = location::active();
+                        if let Some(value) = explicit_root.as_deref() {
+                            saved.install_root = value.to_string();
+                        }
+                        if let Some(value) = explicit_data.as_deref() {
+                            saved.data_dir = value.to_string();
+                        }
+                        let path = paths.location();
+                        match location::save(&path, &saved) {
+                            Ok(()) => {
+                                location::set_active(saved);
+                                location_saved = true;
+                            }
+                            // 安装已经成功，保存失败不该让结果变成失败；下次检测会
+                            // 回到 PATH，界面能看出位置没记住。
+                            Err(error) => eprintln!("could not persist install root: {error}"),
+                        }
+                    }
+                    Err(error) => eprintln!("{error}"),
+                }
+            }
+
             Ok(serde_json::json!({
                 "version": plan.version,
                 "exePath": plan.exe_path.to_string_lossy(),
                 "binDir": plan.bin_dir.to_string_lossy(),
                 "pathChanged": path_changed,
+                "locationSaved": location_saved,
             }))
         })();
 
@@ -630,6 +717,221 @@ fn install_mise_from_github(app: AppHandle, confirmed: bool) -> Result<(), Strin
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// 卸载（M9-01）
+// ---------------------------------------------------------------------------
+
+/// 生成卸载计划。只读：读一次 `mise ls` 与 `mise doctor`，不执行删除。
+#[tauri::command]
+fn plan_uninstall(
+    tool: String,
+    version: Option<String>,
+    remove_config: bool,
+) -> Result<mise_core::UninstallPlan, String> {
+    let info = mise_core::detect_mise().map_err(|error| error.to_string())?;
+    let tools = mise_core::list_tools().map_err(|error| error.to_string())?;
+    mise_core::uninstall::plan(&tool, version.as_deref(), &tools, &info, remove_config)
+        .map_err(|error| error.to_string())
+}
+
+/// 执行卸载。必须显式确认；执行前重新取快照并重算计划，不信任界面上的旧路径。
+#[tauri::command]
+fn execute_uninstall(
+    plan: mise_core::UninstallPlan,
+    confirmed: bool,
+) -> Result<mise_core::UninstallResult, String> {
+    if !confirmed {
+        return Err("卸载需要显式确认".to_string());
+    }
+    let info = mise_core::detect_mise().map_err(|error| error.to_string())?;
+    let tools = mise_core::list_tools().map_err(|error| error.to_string())?;
+    let fresh = mise_core::uninstall::plan(
+        &plan.tool,
+        plan.version.as_deref(),
+        &tools,
+        &info,
+        plan.remove_config,
+    )
+    .map_err(|error| error.to_string())?;
+    mise_core::uninstall::execute(&fresh, true).map_err(|error| error.to_string())
+}
+
+// ---------------------------------------------------------------------------
+// 位置：应用数据与 mise 目录（M10）
+// ---------------------------------------------------------------------------
+
+/// 设置页需要的全部位置事实。
+///
+/// `dataRoot` 是**本应用**的数据目录；mise 的数据目录不在这里——它属于 mise，
+/// 由 `MiseInfo.dataDir` 展示（可能来自系统环境变量或 mise 配置）。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsView {
+    location: MiseLocation,
+    /// `config/mise.json` 的完整路径。
+    location_path: String,
+    data_root: String,
+    config_dir: String,
+    state_dir: String,
+    /// 平台默认的解压根（Windows `%LOCALAPPDATA%`）。输入框用它当占位提示；
+    /// 为空说明当前平台不支持一键安装。
+    default_install_root: String,
+    /// 老版本数据迁移结果。启动时已迁移过，通常为空；非空说明本次刚搬完。
+    migrations: Vec<mise_core::paths::Migration>,
+    /// 迁移失败的文件：界面必须提示，不能让人以为数据丢了。
+    migration_failures: Vec<String>,
+    /// `mise.json` 损坏后按默认值恢复。
+    recovered: bool,
+}
+
+fn settings_view(
+    app: &AppHandle,
+    location: MiseLocation,
+    recovered: bool,
+) -> Result<SettingsView, String> {
+    let paths = app_paths(app)?;
+    // 幂等：启动时已经搬过，这里再扫一次是为了覆盖「启动时迁移失败、之后权限恢复」
+    // 以及「旧版本残留文件在运行期间被放回来」的情况。
+    let migration = paths.migrate_legacy();
+    let _ = paths.ensure_dirs();
+    Ok(SettingsView {
+        location,
+        location_path: paths.location().to_string_lossy().to_string(),
+        data_root: paths.root().to_string_lossy().to_string(),
+        config_dir: paths.config_dir().to_string_lossy().to_string(),
+        state_dir: paths.state_dir().to_string_lossy().to_string(),
+        default_install_root: std::env::var("LOCALAPPDATA").unwrap_or_default(),
+        migrations: migration.moved,
+        migration_failures: migration
+            .failed
+            .into_iter()
+            .map(|item| format!("{}：{}", item.from, item.message))
+            .collect(),
+        recovered,
+    })
+}
+
+#[tauri::command]
+fn get_settings(app: AppHandle) -> Result<SettingsView, String> {
+    let loaded = location::load(&app_paths(&app)?.location()).map_err(|error| error.to_string())?;
+    settings_view(&app, loaded.location, loaded.recovered)
+}
+
+/// 保存 mise 位置。只写我们的 `config/mise.json`，**不写** mise 自己的配置文件。
+#[tauri::command]
+fn save_mise_location(app: AppHandle, location: MiseLocation) -> Result<SettingsView, String> {
+    let path = app_paths(&app)?.location();
+    location::save(&path, &location).map_err(|error| error.to_string())?;
+    // 立刻生效：后续的 mise 调用都读新位置，不需要重启。
+    location::set_active(location.clone());
+    settings_view(&app, location, false)
+}
+
+/// 在文件管理器里打开一个已存在的绝对路径。
+///
+/// 不用 shell 拼接：Windows 用 `explorer.exe <path>` 的参数形式，macOS `open`，
+/// Linux `xdg-open`。先检查存在性——`explorer` 对不存在的路径会打开「此电脑」，
+/// 用户会以为按钮坏了。
+#[tauri::command]
+fn reveal_path(path: String) -> Result<(), String> {
+    let target = PathBuf::from(path.trim());
+    if !target.is_absolute() {
+        return Err("只能打开绝对路径".to_string());
+    }
+    if !target.exists() {
+        return Err(format!("路径不存在：{}", target.display()));
+    }
+
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let mut command = std::process::Command::new("explorer.exe");
+        command.arg(&target);
+        command
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = std::process::Command::new("open");
+        command.arg(&target);
+        command
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(&target);
+        command
+    };
+
+    // 文件管理器是异步的：不等待退出（explorer 的退出码没有意义）。
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("无法打开文件管理器：{error}"))
+}
+
+// ---------------------------------------------------------------------------
+// 网络配置（M8-01）
+// ---------------------------------------------------------------------------
+
+/// 设置页需要的全部事实：配置、每个工具的覆盖结论、文件路径、是否从损坏中恢复。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NetworkView {
+    config: NetworkConfig,
+    rows: Vec<SourceRow>,
+    path: String,
+    recovered: bool,
+}
+
+fn network_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app_paths(app).map(|paths| paths.network())
+}
+
+fn network_view(
+    app: &AppHandle,
+    config: &NetworkConfig,
+    recovered: bool,
+) -> Result<NetworkView, String> {
+    Ok(NetworkView {
+        config: config.clone(),
+        rows: network::plan(config),
+        path: network_path(app)?.to_string_lossy().to_string(),
+        recovered,
+    })
+}
+
+#[tauri::command]
+fn get_network_config(app: AppHandle) -> Result<NetworkView, String> {
+    let loaded = network::load(&network_path(&app)?).map_err(|error| error.to_string())?;
+    network_view(&app, &loaded.config, loaded.recovered)
+}
+
+/// 只算不存：界面在用户改选项时实时预览「每个工具会走哪个源」。
+#[tauri::command]
+fn preview_network(config: NetworkConfig) -> Result<Vec<SourceRow>, String> {
+    network::validate(&config)?;
+    Ok(network::plan(&config))
+}
+
+#[tauri::command]
+fn save_network_config(app: AppHandle, config: NetworkConfig) -> Result<NetworkView, String> {
+    let path = network_path(&app)?;
+    network::save(&path, &config).map_err(|error| error.to_string())?;
+    // 立刻生效：后续的 mise 调用都会读到新配置，不需要重启应用。
+    network::set_active(config.clone());
+    network_view(&app, &config, false)
+}
+
+/// 连通性探测。会访问网络，只能由用户点击触发；探测用的是**草稿**配置，
+/// 这样「先测再保存」和「保存后测」结论一致。
+#[tauri::command]
+async fn probe_network(config: NetworkConfig) -> Vec<ProbeResult> {
+    // reqwest 的 blocking 客户端会自建 runtime，直接在 async 上下文里用会卡死
+    // （Tauri 的 async 命令就跑在 async runtime 上）。放到 blocking 线程池里执行。
+    tauri::async_runtime::spawn_blocking(move || network::probe(&config))
+        .await
+        .unwrap_or_default()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -637,6 +939,38 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BatchRunner::default())
         .manage(LifecycleRunner::default())
+        .setup(|app| {
+            if let Ok(dir) = app.path().app_data_dir() {
+                let paths = AppPaths::new(dir);
+
+                // 0.1.x 把文件直接摊在根目录下。升级后第一次启动必须搬进
+                // config/ 与 state/，否则用户会以为清单和设置丢了。
+                let migration = paths.migrate_legacy();
+                if !migration.is_empty() {
+                    eprintln!(
+                        "app data migration: {} moved, {} failed",
+                        migration.moved.len(),
+                        migration.failed.len()
+                    );
+                }
+                if let Err(error) = paths.ensure_dirs() {
+                    // 目录建不出来时不要阻塞启动：只读页面仍可用，写入会各自报错。
+                    eprintln!("could not create app data dirs: {error}");
+                }
+
+                // 网络与 mise 位置各读一次并放进全局状态：所有 mise 子进程都从这里取。
+                // 读失败不阻塞启动——最坏情况是「设置没生效」，用户仍能在设置页里看到并重存。
+                match network::load(&paths.network()) {
+                    Ok(loaded) => network::set_active(loaded.config),
+                    Err(error) => eprintln!("could not load network config: {error}"),
+                }
+                match location::load(&paths.location()) {
+                    Ok(loaded) => location::set_active(loaded.location),
+                    Err(error) => eprintln!("could not load mise location: {error}"),
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             detect_mise,
             list_tools,
@@ -665,7 +999,16 @@ pub fn run() {
             execute_lifecycle,
             cancel_lifecycle,
             plan_mise_download,
-            install_mise_from_github
+            install_mise_from_github,
+            get_network_config,
+            preview_network,
+            save_network_config,
+            probe_network,
+            plan_uninstall,
+            execute_uninstall,
+            get_settings,
+            save_mise_location,
+            reveal_path
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");

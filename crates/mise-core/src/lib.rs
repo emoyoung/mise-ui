@@ -19,13 +19,17 @@ pub mod history;
 pub mod install;
 pub mod install_method;
 pub mod lifecycle;
+pub mod location;
 pub mod mise_install;
+pub mod network;
+pub mod paths;
 pub mod preflight;
 pub mod presets;
 pub mod project;
 pub mod shell_integration;
 pub mod stream;
 pub mod ui_state;
+pub mod uninstall;
 
 use std::fmt;
 
@@ -40,10 +44,16 @@ pub use lifecycle::{
     Elevation, LifecycleAction, LifecycleOutcome, LifecyclePlan, LifecycleResult, LifecycleStatus,
     LifecycleStrategy, Platform, Probe,
 };
+pub use location::MiseLocation;
 pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
 };
+pub use network::{
+    NetworkConfig, OverrideMode, ProxyConfig, ProxyMode, SourceConfig, SourceMode, SourceRow,
+    ToolOverride, ToolSpec,
+};
+pub use paths::{AppPaths, MigrationReport};
 pub use preflight::{
     PreflightItem, PreflightKind, PreflightReason, PreflightReport, PreflightSummary,
 };
@@ -57,6 +67,7 @@ pub use project::{
 pub use shell_integration::{ShellEvidence, ShellEvidenceKind, ShellIntegrationReport, ShellMode};
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;
+pub use uninstall::{UninstallOutcome, UninstallPlan, UninstallResult, UninstallStatus};
 
 /// 远端版本查询的上限： 会走网络，没有上限就会无限等。
 const REMOTE_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);

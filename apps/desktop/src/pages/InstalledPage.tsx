@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Basket, BasketItem } from "../api";
 import type { ReadyState } from "../appTypes";
 import { ToolDetailDrawer } from "../features/tools/ToolDetailDrawer";
+import { UninstallDialog } from "../features/install/UninstallDialog";
 import {
   installedFilterCounts,
   installedFilterOptions,
@@ -31,7 +32,10 @@ export function InstalledPage({
   onSetDefault,
   onInstallVersion,
   onAddToBasket,
-  onBrowseRegistry
+  onBrowseRegistry,
+  onReload,
+  onOpenSettings,
+  onEnableMirror
 }: {
   state: ReadyState;
   basket: Basket;
@@ -42,10 +46,19 @@ export function InstalledPage({
   onInstallVersion: (item: BasketItem) => void;
   onAddToBasket: (item: BasketItem) => void;
   onBrowseRegistry: () => void;
+  /** 卸载成功后重新读取快照。 */
+  onReload: () => void;
+  onOpenSettings?: () => void;
+  onEnableMirror?: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<InstalledFilter>("all");
   const [detail, setDetail] = useState<string | null>(null);
+  // `version: null` = 卸载该工具的全部版本。
+  const [uninstall, setUninstall] = useState<{ tool: string; version: string | null } | null>(null);
+  // 卸载成功后才刷新：刷新会让 state 进入 loading，本页（连同弹层）会短暂卸载，
+  // 结果面板就看不到了。改为关闭弹层时再刷新。
+  const uninstallChanged = useRef(false);
 
   const groups = useMemo(
     () => installedGroups(state.tools, query, filter),
@@ -116,95 +129,126 @@ export function InstalledPage({
 
       {groups.length > 0 && (
         <div className="tool-grid">
-          {groups.map((group) => (
-            <article className="tool-card" key={group.tool} data-tool-group={group.tool}>
-              <div className="tool-card-head">
-                <ToolIcon tool={group.tool} />
-                <div className="tool-card-title">
-                  <span className="tool-name" title={group.tool}>{group.tool}</span>
-                  {toolDescription(descriptions, group.tool) && (
-                    <span className="tool-desc" title={toolDescription(descriptions, group.tool) ?? undefined}>
-                      {toolDescription(descriptions, group.tool)}
-                    </span>
+          {groups.map((group) => {
+            const installedCount = group.versions.filter((item) => item.installed).length;
+            /*
+             * 卡片只回答「现在用的是哪个」。多版本的全貌在「管理版本」里——
+             * 在卡片里铺开每一行，每行都带「设为默认 / 卸载」，一张卡就成了版本表格，
+             * 扫一眼说不出结论。优先级：默认 → 已安装 → 配置声明的那个。
+             */
+            const effective =
+              group.versions.find((item) => installedStatus(item) === "default") ??
+              group.versions.find((item) => item.installed) ??
+              group.versions[0];
+            const status = installedStatus(effective);
+            const notes = installedVersionNotes(effective);
+            const spec = {
+              tool: group.tool,
+              version: effective.version,
+              edition: effective.edition
+            };
+            return (
+              <article className="tool-card" key={group.tool} data-tool-group={group.tool}>
+                <div className="tool-card-head">
+                  <ToolIcon tool={group.tool} />
+                  <div className="tool-card-title">
+                    <span className="tool-name" title={group.tool}>{group.tool}</span>
+                    {toolDescription(descriptions, group.tool) && (
+                      <span className="tool-desc" title={toolDescription(descriptions, group.tool) ?? undefined}>
+                        {toolDescription(descriptions, group.tool)}
+                      </span>
+                    )}
+                  </div>
+                  {installedGroupNote(group) && (
+                    <span className="tool-card-meta">{installedGroupNote(group)}</span>
                   )}
                 </div>
-                {installedGroupNote(group) && (
-                  <span className="tool-card-meta">{installedGroupNote(group)}</span>
-                )}
-              </div>
 
-              <ul className="card-versions">
-                {group.versions.map((version) => {
-                  const status = installedStatus(version);
-                  const notes = installedVersionNotes(version);
-                  const spec = { tool: group.tool, version: version.version, edition: version.edition };
-                  return (
-                    <li
-                      className={`card-version${status === "default" ? " is-default" : ""}`}
-                      key={`${version.version}-${version.edition ?? ""}`}
-                      data-installed-version={`${group.tool}@${version.version}`}
-                      data-installed-status={status}
-                    >
-                      <div className="card-version-main">
-                        <span
-                          className="card-version-name mono"
-                          title={version.installPath ?? version.version}
-                        >
-                          {version.version}
-                        </span>
-                        {notes.length > 0 && (
-                          <span className="card-version-notes">
-                            {notes.map((note) => (
-                              <span className={`installed-note ${note.tone}`} key={note.text}>
-                                {note.text}
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                      </div>
-
-                      <span className="card-version-action">
-                        {status === "default" ? (
-                          <span className="installed-default">默认</span>
-                        ) : status === "installed" ? (
-                          <button
-                            className="btn sm ghost"
-                            data-set-default={`${group.tool}@${version.version}`}
-                            onClick={() =>
-                              onSetDefault({ ...spec, scope: "global", sources: ["installed"] })
-                            }
-                          >
-                            设为默认
-                          </button>
-                        ) : (
-                          <button
-                            className="btn sm"
-                            data-install-version={`${group.tool}@${version.version}`}
-                            onClick={() =>
-                              onInstallVersion({ ...spec, scope: "global", sources: ["installed"] })
-                            }
-                          >
-                            安装
-                          </button>
-                        )}
+                <ul className="card-versions">
+                  <li
+                    className={`card-version${status === "default" ? " is-default" : ""}`}
+                    data-installed-version={`${group.tool}@${effective.version}`}
+                    data-installed-status={status}
+                  >
+                    <div className="card-version-main">
+                      <span
+                        className="card-version-name mono"
+                        title={effective.installPath ?? effective.version}
+                      >
+                        {effective.version}
                       </span>
-                    </li>
-                  );
-                })}
-              </ul>
+                      {notes.length > 0 && (
+                        <span className="card-version-notes">
+                          {notes.map((note) => (
+                            <span className={`installed-note ${note.tone}`} key={note.text}>
+                              {note.text}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </div>
 
-              <div className="tool-card-foot">
-                <button
-                  className="btn sm ghost"
-                  data-tool-detail-open={group.tool}
-                  onClick={() => setDetail(group.tool)}
-                >
-                  管理版本 ›
-                </button>
-              </div>
-            </article>
-          ))}
+                    <span className="card-version-action">
+                      {status === "default" ? (
+                        <span className="installed-default">默认</span>
+                      ) : status === "installed" ? (
+                        // 没有默认版本时卡片仍要能读：写「未设默认」，切换去管理里做。
+                        <span className="muted">未设默认</span>
+                      ) : (
+                        <button
+                          className="btn sm"
+                          data-install-version={`${group.tool}@${effective.version}`}
+                          onClick={() =>
+                            onInstallVersion({ ...spec, scope: "global", sources: ["installed"] })
+                          }
+                        >
+                          安装
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                </ul>
+
+                <div className="tool-card-foot">
+                  {installedCount > 0 && (
+                    <button
+                      className="btn sm ghost card-uninstall"
+                      data-uninstall-all={group.tool}
+                      onClick={() => setUninstall({ tool: group.tool, version: null })}
+                    >
+                      {installedCount > 1 ? "卸载全部" : "卸载"}
+                    </button>
+                  )}
+                  <button
+                    className="btn sm ghost"
+                    data-tool-detail-open={group.tool}
+                    onClick={() => setDetail(group.tool)}
+                  >
+                    管理版本 ›
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
+      )}
+
+      {uninstall && (
+        <UninstallDialog
+          key={`${uninstall.tool}:${uninstall.version ?? "all"}`}
+          tool={uninstall.tool}
+          version={uninstall.version}
+          onClose={() => {
+            setUninstall(null);
+            if (uninstallChanged.current) {
+              uninstallChanged.current = false;
+              onReload();
+            }
+          }}
+          onDone={() => {
+            uninstallChanged.current = true;
+          }}
+        />
       )}
 
       {detail && (
@@ -216,6 +260,10 @@ export function InstalledPage({
           writable={basketWritable}
           onAdd={onAddToBasket}
           onSetDefault={onSetDefault}
+          onInstallVersion={onInstallVersion}
+          onChanged={onReload}
+          onOpenSettings={onOpenSettings}
+          onEnableMirror={onEnableMirror}
           onClose={() => setDetail(null)}
         />
       )}

@@ -1,6 +1,6 @@
 # 设计系统
 
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件；不符合的实现会被 `node tools/check-design.mjs` 拦截。
 
 ## 0. 一句话
@@ -214,23 +214,62 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - **mise 运行时**：`.env-ident`（26px 等宽版本号 + 12px 平台）+ `.env-chips`（安装方式带 `?` 提示、自更新）+ `.env-checks`（三行状态点）+ `.env-facts`（配置文件名、数据目录，只显示最后一段，整条路径在 `title`）。
 - 双栏 `.overview-body` 用 `align-items: stretch`，两栏底边对齐；页脚 `.panel-foot` 用 `margin-top: auto` 贴底，不画分隔线。
 
+### 诊断页（事实行与证据折叠）
+
+诊断页按「有没有事 → 环境是什么 → 更新谁 → 检查与记录」排序，整页是 `.panel-stack` 里的若干 `.panel`。**不再一卡一数据源，也不逐卡写能力说明**（ADR-0044）。
+
+- **需要处理**：`.todo-list.is-static` + `.todo-item`。只放确定的问题（doctor 告警、shell 完全未生效）；`.todo-title` 写结论、`.todo-note` 写后果，右侧一个 `.btn.sm.ghost`。没有问题时用 `.todo-empty` + 绿点 + 「环境正常」。
+- **环境**：`.fact-list > .fact`。一行一个问题：`.fact-label`（12px 辅助色，80px 列）、`.fact-value`（13px medium，可含 6px 状态点）、`.fact-note`（12px 辅助色，一句后果）、`.fact-action`（至多一个动作）。
+  - 证据放 `.fact-detail`（`<details>` + `.warning-details`，缩进对齐值列），默认收起；首屏只留结论。
+  - 计划、下载说明、错误这类交互展开用 `.fact-expand`（整宽内嵌面板）；不要把长文本塞回事实行。
+  - 行内动作要给结果，不是解释：如「打开目录」调 `reveal_path`。
+- **更新**：两行——`mise 本体` 与 `本应用`；先把「更新谁」分开，再给各自的动作。不要用两张标题近似的卡片。
+- **工具版本 / 操作历史**：检查结果必须给出口（去安装页升级）；历史默认 5 条，可展开到最近 20 条。
+- 只读边界（不写 mise 配置、不改 shell profile）写在面板头的 `?` 里一次，不在每块重复。
+- 事实行不做整行点击；要可点就用 `.todo-item.is-link`（概览）。
+
 ### 已安装工具卡片
 
 `.tool-grid`（`repeat(auto-fill, minmax(340px, 1fr))`，900px 内容区正好两列）+ `.tool-card`（`--card`、1px 边框、`--radius-lg`、16px 内边距、纵向 flex）。
 
-- **卡头** `.tool-card-head`：`.tool-icon`（28px 方底 + 16px 单色 SVG）+ `.tool-card-title`（`.tool-name` 15px semibold + `.tool-desc` 12px muted 单行省略）+ `.tool-card-meta`（12px muted，**只有多版本才出现**：`2 个版本 · 1 个默认`）。
+- **卡头** `.tool-card-head`：`.tool-icon`（28px 方底 + 16px 单色 SVG）+ `.tool-card-title`（`.tool-name` 15px semibold + `.tool-desc` 12px muted 单行省略）+ `.tool-card-meta`（12px muted，**只有多版本才出现**：`3 个版本`；未设默认时写 `3 个版本 · 未设默认`）。
   - 图标来自 `features/tools/toolIcons.ts`（simple-icons v15，CC0）：**一律单色**，品牌色会让整页变成调色盘，也破坏「强调色只有一处」；未收录的工具用 `.tool-icon-text` 首字母标记，两者共用同一个方底，左轴不会错位。
   - 描述来自 `mise registry --json`（`useToolDescriptions`，整个会话缓存一次）；没有描述就不占位、不写「暂无描述」。
   - 版本号保持等宽 13px——工具名与版本号都用等宽时，扫视分不出谁是主体。
-- **卡身** `.card-versions`：内嵌 `--background` 面板 + 1px 边框 + `--radius-md`，一行一个版本，行间发丝线。默认行 `.is-default` 用 `--accent` 表面 + 加粗 + `.installed-default`（6px `--success` 点 + 「默认」）。**不要**给整行铺彩色底——那会变成第二个强调色。
-- **卡脚** `.tool-card-foot`：`margin-top: auto` + 右对齐「管理版本 ›」（`.btn.sm.ghost`），同一行卡片高度不一时按钮仍贴底。
+- **卡身** `.card-versions`：内嵌 `--background` 面板 + 1px 边框 + `--radius-md`，**只放当前生效的那一个版本**：
+  - 取哪一行：默认 → 已安装 → 配置声明的那个（`installedStatus`）。卡片回答的是「现在用的是哪个」，不是「一共有哪些」。
+  - 默认行 `.is-default` 用 `--accent` 表面 + 加粗 + `.installed-default`（6px `--success` 点 + 「默认」）；没有默认时右侧写 muted「未设默认」，不在这里放「设为默认」按钮；未安装（配置请求但没装）才用 `.btn.sm`「安装」。
+  - **不要**在卡片里铺开多行版本、每行带「设为默认 / 卸载」——一张卡会变成版本表格，扫一眼说不出结论，也把「管理版本」架空。多版本的全貌在工具详情（见「工具详情与版本筛选」）。
+- **卡脚** `.tool-card-foot`：`margin-top: auto`；左侧「卸载 / 卸载全部」（`.btn.sm.ghost.card-uninstall`，`margin-right: auto`）是**工具级**动作，右侧「管理版本 ›」进详情。同一行卡片高度不一时按钮仍贴底。
 - 文案只写例外：请求值与版本号相同就不显示「配置请求」；本页不逐行写「已安装」；已下载但没有配置引用才写「无配置引用」；未安装用 `--warning` 文字 + `.btn.sm`「安装」。
 - 版本号本身已含发行版前缀，**不再单独显示发行版徽标**；安装路径不进卡片（`title` 给全文，完整路径在工具详情里）。
 - 顶部工具栏 `.installed-toolbar`：`.seg` 分类筛选 + `?` 提示 + 右侧 `.search`。分类与安装页同一套（`语言 / 工具链 / 实用工具 / 数据 / 基础设施`），精选目录外的工具归「其他」；**0 项的分类不出现**（`全部 7 / 语言 4 / 工具链 2 / 其他 1`），不做「数据 0」这种按钮。筛选作用在**工具**上，命中后仍显示该工具的全部版本。
   - 不用 mise 的内部状态分档（多版本 / 无配置引用 / 未安装）：那是实现细节，本机 7 个工具里往往只有 1 个或 0 个，点进去不是空页就是单项。用户在这一页的分类诉求是「装了哪些语言、哪些工具链」。
 - 这一页**不出现「加入清单」**——清单只承载安装，已安装版本进清单只会变成零收益的「复用」项（ADR-0039）。
 
+### 卸载确认（已安装页）
+
+- **入口分两层**：
+  - **工具级**：卡片脚「卸载 / 卸载全部」——删的是整个工具（多版本时含全部版本），所以按钮在卡片上。
+  - **版本级**：工具详情的「已安装版本」每行末尾 `.btn.sm.ghost.card-version-remove`「删除」——平时 muted，悬停才用 `--destructive` + `--destructive-surface`。它不该和「设为默认」抢注意力。
+  - **当前生效的版本不提供删除**：按钮 `disabled` + `title`「当前生效的版本不能删除；先把其他版本设为默认」，并在列表下写一句同样的说明。删掉正在用的版本等于让工具立刻失效；要移除工具请用卡片脚的「卸载」。
+  - 删除按钮的 `muted` 必须写成 `.btn.ghost.card-version-remove`：单类名的优先级低于 `.btn.ghost`，颜色会被覆盖回前景色，与「设为默认」看起来一模一样。禁用态同理要覆盖 `.btn:disabled` 的浅底，否则深色下是一块亮斑。
+- **弹层**：复用 `.overlay.center` + `.card.plan-dialog`。标题写动作（`卸载 node@22.11.0` / `卸载 node 的全部版本`），正文依次是命令、将删除的安装目录、默认版本警告、配置选项、其他配置警告（项目 / `config.override.toml`）。
+- **配置选项** `.check-row`：一行 checkbox + 「同时从全局配置移除（node@22）」；下面一句后果说明「不移除的话，会以未安装留在列表里，下次安装会重新下载」。版本级默认不勾，工具级（全部版本）默认勾选（ADR-0042）。
+- **确认按钮**用 `.btn.danger`（`--destructive-surface` 底 + `--destructive` 文字 + 同色描边），整页只有这一处红色动作；取消仍是 `.btn`。
+- **结果**：成功 `install-ok` +「已卸载 …，并从全局配置移除」；第二步失败时保留「已卸载」并在下面用 `.warning` 写配置失败原因；输出尾部进 `.install-output`。
+- 卸载成功后**不要立刻刷新页面**：`state` 进入 loading 会让本页连同弹层卸载，用户看不到结果。关闭弹层时再刷新（`InstalledPage` 用 ref 记录是否有变更）。
+
 ### 工具详情与版本筛选
+
+`.drawer` 内分两段：**已安装版本**（管理）与**可安装版本**（挑选）。
+
+**已安装版本**（`data-installed-section`）
+
+- 一行一个版本：版本号 + `使用中`（`.installed-default` 绿点）/ `未安装`（`.pill.amber`）；安装路径只放 `title`，不占一行——这一行要回答「切哪个、删哪个」，被省略号截断的路径不参与决定。
+- 动作：未生效的写「设为默认」（`.btn.sm`，带边框）→ 走计划确认；生效的写不写按钮、只留禁用「删除」；未安装的给「安装」。
+- 删除在抽屉内打开 `UninstallDialog`（叠在抽屉之上，位置仍是 `fixed`）；卸载成功后**只更新抽屉内的本地列表**，关闭抽屉时才让外壳重读快照——立刻重读会让整页 loading、抽屉与结果面板一起卸载。
+- 关闭抽屉、遮罩、× 都走同一个 `close()`：有卸载改动才 `onChanged()`。两个 dialog 的 Escape 由 `focus.ts` 的面板栈裁决，只有最上层响应。
 
 `.drawer` 内的「可安装版本」区块：发行版下拉 → `.version-filters`（`.seg` 通道 + `.search` 过滤）→ `.version-list`。
 
@@ -256,6 +295,47 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - 分类名与顺序：语言 → 工具链 → 实用工具 → 数据 → 基础设施，按「装一个项目时的决策顺序」排，不按字母、不按软件品类平铺。
 - 精选目录在 `viewModel.ts` 的 `TOOL_CATALOG`（80 个）；registry 有 1084 个，其余靠搜索与「浏览全部」到达。
 
+### 设置页（位置与网络）
+
+页面由若干 `.panel` 组成（位置 / 代理 / 下载源 / 连通性），外层 `.settings` 只管纵向间距；**不吸底**保存条——设置页不长，吸底会盖住最后一两行。
+
+**位置面板**（`data-settings-location`，放在最前——它比网络更基础）：
+
+- 三块：应用数据（只读）、mise 本体位置（输入）、工具安装位置（输入）。
+- 应用数据：`.settings-ident` 里三行——`.settings-label` 14 medium、路径 `.settings-note.mono`、一句「配置在 `config/`，历史在 `state/`」；右侧 `.btn.sm.ghost`「打开目录」。路径用 mono，方便与文件管理器对照；**不要**做成可编辑输入框，用户改不了（改 `identifier` 等于换目录）。
+- 两个位置输入用 `.settings-fields`（2 列）里的 `.field` + `.input`，`placeholder` 写默认值：
+  - 本体位置：`%LOCALAPPDATA%` 的真实值（后端给 `defaultInstallRoot`）；
+  - 工具安装位置：`跟随 mise（<当前 data 目录>）`，没有 mise 时写「跟随 mise 自身」。
+- hint 必须说清后果：「留空 = 用 PATH / 跟随 mise」「填写后只影响本应用」「不写 mise 配置」。
+- 面板底部 `.settings-actions`：左「设置保存在 `<path>`」，右「保存位置」。**独立保存**，不与网络共用一个按钮——位置影响检测与安装，改动需要单独确认。
+- 迁移提示用 `.note-line`（不是警告）：搬走旧文件不是错误；迁移失败才用 `.warning` 并列出文件。
+
+- **一行一个设置**：`.settings-row`（左 `.settings-ident`：`.settings-label` 14 medium + `.settings-note` 12 muted；右 `.seg` 分段控件）。窄窗（≤900px）改上下两行，避免分段控件被挤扁。
+- **下载源列表** `.source-list > .source-row`（`grid-template-columns: minmax(0, 1fr) 200px`）：
+  - 左：`.source-name` 14 medium + `.source-mech` 12 mono muted（写清机制名，如 `MISE_NODE_MIRROR_URL`，便于核对）；
+  - 右：`SelectMenu` + `.source-effective`（实际生效结果，右对齐 12 muted）；
+  - 选「自定义地址」时在下一行展开 `.source-custom` 输入框（`grid-column: 1 / -1`）。
+  - **只有 `supported` 的工具才给选择器**；Java 这类没有镜像机制的工具显示 `.pill.out`「仅代理」+ 一行 `.source-note` 说明原因。不要给不支持的项一个禁用的下拉——那会让人以为是没配置好。
+- **连通性** `.probe-group` + `.probe-row`（`grid-template-columns: 8px 96px minmax(0, 1fr) auto`）：状态点 + 名称 + mono URL + 状态码与耗时；分「当前配置」「国内镜像」两段，前者回答能不能用，后者回答要不要切。
+- 页脚 `.settings-actions`：左 `.settings-path`（12 muted，写配置文件完整路径），右 `.btn.primary`「保存」；未改动时禁用。
+- 侧栏「设置」放在最后并靠底（`.nav-group.is-tail { margin-top: auto }`）：它是全局配置，不属于任何一条任务流。
+
+### 下载源标注（计划与批量）
+
+- 单次计划：`.install-source`（12 muted）放在命令说明下方，文案「下载源：国内镜像 · npmmirror」。**必须能在确认前看到**，不能只在设置页里存在。
+- 批量计划行：`.batch-plan-row` 内用 `.batch-plan-body` 纵向排「命令 + 下载源」，不要把源塞进同一行——长命令会被挤成两行，源也被推到边上。
+- 「复用」项不显示下载源：它不会下载，写了只会让人以为还要再下一遍。
+- 运行态同样显示（批量进度条上方、mise 一键安装的下载进度下方），因为「慢」发生在运行时，不是计划时。
+
+### 一键安装的位置选择（M10-02）
+
+计划态默认只显示「安装到 `<binDir>`」。位置是高级项，折叠在 `.text-link`「更改安装位置」后面：
+
+- 展开后 `.install-path`：两个 `.field` + `.input`（宽度 100%）——「安装位置」（本体解压根，`placeholder` 用当前计划的 `installRoot`）与「工具安装位置（可选）」（`placeholder` 写「跟随 mise 自身」）；下方两个动作「按此位置重新计算」「收起」。
+- 两个输入都**不预填**，避免用户以为必须改。只有本体位置影响计划（`binDir` / `alreadyInstalled`），所以「重新计算」只在它变化时启用；工具位置在安装前校验、成功后落盘。
+- 改完必须重新出计划：`binDir`、`alreadyInstalled` 都会变，不能只改显示。重新计算前按钮 `disabled`（值没变时）。
+- 只有用户显式填过才在安装成功后写入 `config/mise.json`；用默认路径装不落盘，未来平台默认变化才能跟随。
+
 ### 首次启动引导
 
 `.overlay.onboarding` + `.onb-card`（640px、圆角 `--radius-xl`、`--popover`、`--shadow-lg`、`max-height: 88vh`，内容区独立滚动）。
@@ -267,6 +347,7 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 ### 提示与空状态
 
+- **网络帮助（M8-02）**：`.network-help`（`--warning-surface` 底 + `--border` 描边 + `.dot.amber`）只出现在下载失败的错误旁边，标题「下载被网络中断」+ 原始错误 + 两个动作：`.btn.sm.primary`「启用国内镜像并重试」、`.btn.sm.ghost`「网络设置」。不要把它做成全局 toast——失败发生在具体位置，修复入口也应在那。
 - **「?」提示（M6-01 / ADR-0035）**：`.hint > .hint-btn + .hint-pop`。用于承载「原因、边界、免责、实现细节」这类**不是当前决策必需**的文字；正文只留状态、目标、体积与下一步。
   - 触发元素必须是 `<button>`（键盘可聚焦）；悬停、键盘聚焦、点击后保持聚焦都会显示，`Escape`、移出、失焦收起。
   - 气泡通过 portal 挂到 `body`、`position: fixed` 定位：**不能**用 `position: absolute` —— 祖先的 `overflow`（`.content`、`.stat small`、`.table-wrap`）会把它裁掉，`left: 50%` 在靠边时还会越出视口。

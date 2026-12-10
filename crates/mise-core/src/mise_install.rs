@@ -21,11 +21,21 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 
 /// GitHub Release API：只取最新一条，不带分页。
+#[cfg(windows)]
 const RELEASE_API: &str = "https://api.github.com/repos/jdx/mise/releases/latest";
+/// mise 官方 CDN。它同时提供 `VERSION`、`SHASUMS256.txt` 与 release 归档，
+/// 因此国内网络可以完全绕开 GitHub（`mise.jdx.dev` 是官方第一方域名）。
+#[cfg(windows)]
+const CDN_BASE: &str = "https://mise.jdx.dev";
+#[cfg(windows)]
+const CDN_VERSION_URL: &str = "https://mise.jdx.dev/VERSION";
+#[cfg(windows)]
 const USER_AGENT: &str = "mise-ui/0.1.0 (+https://github.com/emoyoung/mise-ui)";
 
 /// 安装后必须存在的两个可执行文件（zip 内的条目名）。
+#[cfg(windows)]
 const ENTRY_EXE: &str = "mise/bin/mise.exe";
+#[cfg(windows)]
 const ENTRY_SHIM: &str = "mise/bin/mise-shim.exe";
 
 /// 一个可下载的官方产物。
@@ -64,6 +74,9 @@ pub struct DownloadPlan {
     pub path_contains_bin: bool,
     /// 用户级 PATH 的当前原文，用于界面展示与合并。
     pub current_path: String,
+    /// 实际使用的下载通道：`cdn`（官方 CDN）或 `github`（GitHub Release）。
+    /// 界面要显示它——「为什么这次没走 GitHub」是可解释性的一部分。
+    pub source: &'static str,
 }
 
 impl DownloadPlan {
@@ -157,11 +170,12 @@ pub fn parse_release(json: &serde_json::Value) -> Result<MiseRelease, Error> {
     Ok(MiseRelease { version, assets })
 }
 
-/// zip 内的 `mise/bin/...` 解压到 `%LOCALAPPDATA%`，因此 bin 目录是它的子路径。
-pub fn paths_for(local_appdata: &Path) -> (PathBuf, PathBuf, PathBuf) {
-    let bin_dir = local_appdata.join("mise").join("bin");
+/// zip 内的 `mise/bin/...` 解压到给定根目录，因此 bin 目录是它的子路径。
+/// 默认根是 `%LOCALAPPDATA%`，用户可在设置里换成任意绝对路径（M10-02）。
+pub fn paths_for(install_root: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let bin_dir = install_root.join("mise").join("bin");
     let exe_path = bin_dir.join("mise.exe");
-    (local_appdata.to_path_buf(), bin_dir, exe_path)
+    (install_root.to_path_buf(), bin_dir, exe_path)
 }
 
 /// 把 bin_dir 合并进 PATH 原文。
@@ -193,25 +207,13 @@ fn normalize(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// 从环境变量取代理。reqwest 0.13 不再自动读 `HTTP(S)_PROXY`，必须显式配置，
-/// 否则本机（需要代理才能访问 github.com）会以「error sending request」失败。
+/// 本应用自己的下载请求使用哪个代理。
+///
+/// reqwest 0.13 不再自动读 `HTTP(S)_PROXY`，必须显式配置。这里改为读网络配置：
+/// 「不使用代理」时不能再偷偷用系统变量，否则用户关不掉一个坏代理。
 #[cfg(windows)]
 fn env_proxy() -> Option<String> {
-    for key in [
-        "HTTPS_PROXY",
-        "https_proxy",
-        "ALL_PROXY",
-        "all_proxy",
-        "HTTP_PROXY",
-        "http_proxy",
-    ] {
-        if let Ok(value) = std::env::var(key) {
-            if !value.trim().is_empty() {
-                return Some(value);
-            }
-        }
-    }
-    None
+    crate::network::proxy_url()
 }
 
 /// 把 reqwest 的错误连同底层原因串成一行——只写「error sending request」等于没写。
@@ -240,6 +242,9 @@ fn build_client(timeout: std::time::Duration) -> Result<reqwest::blocking::Clien
             context: "配置代理".to_string(),
             message: format!("{proxy}: {e}"),
         })?);
+    } else if crate::network::active().proxy.mode == crate::network::ProxyMode::None {
+        // 用户显式关掉代理时，不能让底层客户端再去环境里捡一个。
+        builder = builder.no_proxy();
     }
     builder.build().map_err(|e| Error::Download {
         context: "创建下载客户端".to_string(),
@@ -247,21 +252,133 @@ fn build_client(timeout: std::time::Duration) -> Result<reqwest::blocking::Clien
     })
 }
 
-/// 拉取官方最新 release。
+/// GitHub 加速前缀（仅在国内镜像模式下生效）。空串表示不使用。
 #[cfg(windows)]
-pub fn fetch_latest_release(timeout_secs: u64) -> Result<MiseRelease, Error> {
+fn github_prefix() -> String {
+    let config = crate::network::active();
+    if config.source.mode != crate::network::SourceMode::Mirror {
+        return String::new();
+    }
+    let prefix = config.source.github_prefix.trim();
+    if prefix.is_empty() {
+        String::new()
+    } else if prefix.ends_with('/') {
+        prefix.to_string()
+    } else {
+        format!("{prefix}/")
+    }
+}
+
+/// 给 GitHub 地址套上加速前缀。前缀为空时原样返回。
+#[cfg(windows)]
+fn via_prefix(url: &str, prefix: &str) -> String {
+    if prefix.is_empty() {
+        url.to_string()
+    } else {
+        format!("{prefix}{url}")
+    }
+}
+
+/// 解析 `SHASUMS256.txt`：格式是 `{64 位十六进制}  ./{文件名}`。
+///
+/// 官方 CDN 的校验文件不带 `sha256:` 前缀，与 GitHub API 的 `digest` 字段不同，
+/// 因此不能复用同一套解析。
+pub fn parse_shasums(text: &str, file_name: &str) -> Option<String> {
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        let hash = parts.next()?;
+        let name = parts.next().unwrap_or("").trim_start_matches("./");
+        if name == file_name && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+/// 从官方 CDN 取最新版本：`VERSION` → `SHASUMS256.txt` → 组装资产。
+///
+/// 这条通道不需要 GitHub API，也不需要 GitHub 下载；校验和仍来自官方域名。
+#[cfg(windows)]
+pub fn fetch_cdn_release(timeout_secs: u64) -> Result<MiseRelease, Error> {
     let client = build_client(std::time::Duration::from_secs(timeout_secs))?;
 
     let response = client
-        .get(RELEASE_API)
+        .get(CDN_VERSION_URL)
         .send()
         .map_err(|e| Error::Download {
-            context: "查询 mise 最新版本".to_string(),
-            message: format!(
-                "{}（若本机访问 github.com 需代理，请设置 HTTPS_PROXY）",
-                describe(&e)
-            ),
+            context: "查询 mise 最新版本（官方 CDN）".to_string(),
+            message: describe(&e),
         })?;
+    if !response.status().is_success() {
+        return Err(Error::Download {
+            context: "查询 mise 最新版本（官方 CDN）".to_string(),
+            message: format!("HTTP {}", response.status().as_u16()),
+        });
+    }
+    let version = response.text().unwrap_or_default().trim().to_string();
+    if version.is_empty()
+        || !version.chars().all(|c| c.is_ascii_digit() || c == '.')
+        || !version.contains('.')
+    {
+        return Err(Error::Download {
+            context: "查询 mise 最新版本（官方 CDN）".to_string(),
+            message: format!("VERSION 返回了无法识别的版本号：{version:?}"),
+        });
+    }
+
+    let arch = host_arch();
+    let name = format!("mise-v{version}-windows-{arch}.zip");
+    let sha_url = format!("{CDN_BASE}/v{version}/SHASUMS256.txt");
+    let sha_response = client.get(&sha_url).send().map_err(|e| Error::Download {
+        context: "读取 mise 校验和".to_string(),
+        message: describe(&e),
+    })?;
+    if !sha_response.status().is_success() {
+        return Err(Error::Download {
+            context: "读取 mise 校验和".to_string(),
+            message: format!("HTTP {}", sha_response.status().as_u16()),
+        });
+    }
+    let text = sha_response.text().unwrap_or_default();
+    let sha256 = parse_shasums(&text, &name).ok_or_else(|| Error::Download {
+        context: "读取 mise 校验和".to_string(),
+        message: format!("SHASUMS256.txt 里没有 {name}"),
+    })?;
+
+    let url = format!("{CDN_BASE}/v{version}/{name}");
+    // 体积只用于计划里的「下载 xx MB」；拿不到就退回 0，界面不显示体积而不是显示 0 B。
+    let bytes = client
+        .head(&url)
+        .send()
+        .ok()
+        .and_then(|response| response.content_length())
+        .unwrap_or(0);
+
+    Ok(MiseRelease {
+        version: version.clone(),
+        assets: vec![ReleaseAsset {
+            name: name.clone(),
+            url,
+            sha256,
+            bytes,
+        }],
+    })
+}
+
+/// 拉取官方最新 release（GitHub 通道，CDN 不可用时的回退）。
+#[cfg(windows)]
+pub fn fetch_latest_release(timeout_secs: u64) -> Result<MiseRelease, Error> {
+    let client = build_client(std::time::Duration::from_secs(timeout_secs))?;
+    let prefix = github_prefix();
+    let api = via_prefix(RELEASE_API, &prefix);
+
+    let response = client.get(&api).send().map_err(|e| Error::Download {
+        context: "查询 mise 最新版本".to_string(),
+        message: format!(
+            "{}（若本机访问 github.com 需代理，请在「设置 → 网络」配置代理或国内镜像）",
+            describe(&e)
+        ),
+    })?;
 
     let status = response.status();
     if !status.is_success() {
@@ -275,13 +392,48 @@ pub fn fetch_latest_release(timeout_secs: u64) -> Result<MiseRelease, Error> {
         context: "解析 mise release".to_string(),
         message: e.to_string(),
     })?;
-    parse_release(&json)
+    let mut release = parse_release(&json)?;
+    // 资产地址也指向 github.com，前缀必须一并套上，否则「查询走了代理、下载没走」。
+    if !prefix.is_empty() {
+        for asset in &mut release.assets {
+            asset.url = via_prefix(&asset.url, &prefix);
+        }
+    }
+    Ok(release)
 }
 
-/// 组装计划：查最新版本 → 选资产 → 算路径 → 判断是否已装 / PATH 是否已含。
+/// 组装计划：官方 CDN 优先 → GitHub 回退 → 选资产 → 算路径。
+///
+/// 先 CDN 的理由：`mise.jdx.dev` 是官方域名，不依赖 GitHub API 的可用性；
+/// 两条通道都返回官方校验和，回退不降低安全性。
 #[cfg(windows)]
 pub fn plan(local_appdata: &Path, current_path: &str) -> Result<DownloadPlan, Error> {
-    let release = fetch_latest_release(30)?;
+    plan_in(local_appdata, None, current_path)
+}
+
+/// 与 `plan` 相同，但可以指定解压根目录（M10-02）。
+///
+/// `install_root` 为空时用平台默认（`local_appdata`）。zip 内固定是
+/// `mise/bin/...`，所以换根目录只是换解压目标，bin 目录仍由 `paths_for` 推导。
+#[cfg(windows)]
+pub fn plan_in(
+    local_appdata: &Path,
+    install_root: Option<&Path>,
+    current_path: &str,
+) -> Result<DownloadPlan, Error> {
+    let (release, source) = match fetch_cdn_release(30) {
+        Ok(release) => (release, "cdn"),
+        Err(cdn_error) => match fetch_latest_release(30) {
+            Ok(release) => (release, "github"),
+            Err(github_error) => {
+                return Err(Error::Download {
+                    context: "查询 mise 最新版本".to_string(),
+                    message: format!("官方 CDN 失败：{cdn_error}；GitHub 也失败：{github_error}"),
+                })
+            }
+        },
+    };
+
     let asset = pick_asset(&release, host_arch()).ok_or_else(|| Error::Download {
         context: "选择 mise 产物".to_string(),
         message: format!(
@@ -290,7 +442,7 @@ pub fn plan(local_appdata: &Path, current_path: &str) -> Result<DownloadPlan, Er
             host_arch()
         ),
     })?;
-    let (install_root, bin_dir, exe_path) = paths_for(local_appdata);
+    let (install_root, bin_dir, exe_path) = paths_for(install_root.unwrap_or(local_appdata));
     let already_installed = exe_path.exists();
     let path_contains_bin = merge_path(current_path, &bin_dir.to_string_lossy()).is_none();
 
@@ -303,6 +455,7 @@ pub fn plan(local_appdata: &Path, current_path: &str) -> Result<DownloadPlan, Er
         already_installed,
         path_contains_bin,
         current_path: current_path.to_string(),
+        source,
     })
 }
 
@@ -419,6 +572,10 @@ fn fetch_with_curl(
     if let Some(proxy) = env_proxy() {
         command.arg("--proxy").arg(proxy);
     }
+
+    // 与 reqwest 通道使用同一套代理/镜像配置；`ProxyMode::None` 时这里会移除
+    // 继承来的代理变量，避免 curl 悄悄走一个用户已经关掉的代理。
+    crate::network::apply_active(&mut command);
 
     let output = command.output().map_err(|e| Error::Io {
         context: "运行 curl".to_string(),
@@ -578,6 +735,14 @@ mod unsupported {
         Err(reason())
     }
 
+    pub fn plan_in(
+        _local_appdata: &Path,
+        _install_root: Option<&Path>,
+        _current_path: &str,
+    ) -> Result<DownloadPlan, Error> {
+        Err(reason())
+    }
+
     pub fn download_and_verify(
         _asset: &ReleaseAsset,
         _dest: &Path,
@@ -592,7 +757,7 @@ mod unsupported {
 }
 
 #[cfg(not(windows))]
-pub use unsupported::{download_and_verify, extract_bin, fetch_latest_release, plan};
+pub use unsupported::{download_and_verify, extract_bin, fetch_latest_release, plan, plan_in};
 
 /// 读取用户级 PATH（`HKCU\Environment\Path`）。
 pub fn read_user_path() -> Result<String, Error> {
@@ -823,8 +988,38 @@ mod tests {
             already_installed: true,
             path_contains_bin: false,
             current_path: String::new(),
+            source: "github",
         };
         assert!(plan.blocked_reason().is_some());
+    }
+
+    #[test]
+    fn parses_official_shasums_file() {
+        // 真实格式：`{hash}  ./mise-v2026.12.4-windows-x64.zip`
+        let text = "4b031adf70667c5f4bb331bd28d590195ec6a07a693bb602782f9ce3a3187d87  ./mise-v2026.12.4-windows-x64.zip\n\
+                     aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  ./mise-v2026.12.4-linux-x64.tar.gz\n";
+        assert_eq!(
+            parse_shasums(text, "mise-v2026.12.4-windows-x64.zip").as_deref(),
+            Some("4b031adf70667c5f4bb331bd28d590195ec6a07a693bb602782f9ce3a3187d87")
+        );
+    }
+
+    #[test]
+    fn shasums_rejects_short_or_missing_entries() {
+        let text = "abc  ./mise-v1-windows-x64.zip\n";
+        assert!(parse_shasums(text, "mise-v1-windows-x64.zip").is_none());
+        assert!(parse_shasums(text, "mise-v2-windows-x64.zip").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "需要网络"]
+    fn cdn_release_exposes_version_and_checksum() {
+        let release = fetch_cdn_release(30).expect("官方 CDN 应返回版本");
+        assert!(release.version.split('.').count() >= 2);
+        let asset = pick_asset(&release, host_arch()).expect("应选中 windows zip");
+        assert_eq!(asset.sha256.len(), 64);
+        assert!(asset.url.starts_with("https://mise.jdx.dev/"));
     }
 
     /// 真实链路：查 release → 选 zip → 下载并校验 → 解压。
@@ -850,6 +1045,7 @@ mod tests {
             already_installed: false,
             path_contains_bin: false,
             current_path: String::new(),
+            source: "github",
         };
 
         let mut received = 0u64;
