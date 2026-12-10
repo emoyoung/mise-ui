@@ -21,15 +21,21 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 
 /// GitHub Release API：只取最新一条，不带分页。
+#[cfg(windows)]
 const RELEASE_API: &str = "https://api.github.com/repos/jdx/mise/releases/latest";
 /// mise 官方 CDN。它同时提供 `VERSION`、`SHASUMS256.txt` 与 release 归档，
 /// 因此国内网络可以完全绕开 GitHub（`mise.jdx.dev` 是官方第一方域名）。
+#[cfg(windows)]
 const CDN_BASE: &str = "https://mise.jdx.dev";
+#[cfg(windows)]
 const CDN_VERSION_URL: &str = "https://mise.jdx.dev/VERSION";
+#[cfg(windows)]
 const USER_AGENT: &str = "mise-ui/0.1.0 (+https://github.com/emoyoung/mise-ui)";
 
 /// 安装后必须存在的两个可执行文件（zip 内的条目名）。
+#[cfg(windows)]
 const ENTRY_EXE: &str = "mise/bin/mise.exe";
+#[cfg(windows)]
 const ENTRY_SHIM: &str = "mise/bin/mise-shim.exe";
 
 /// 一个可下载的官方产物。
@@ -1005,6 +1011,7 @@ mod tests {
         assert!(parse_shasums(text, "mise-v2-windows-x64.zip").is_none());
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "需要网络"]
     fn cdn_release_exposes_version_and_checksum() {
