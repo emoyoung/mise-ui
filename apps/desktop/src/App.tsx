@@ -632,6 +632,7 @@ export default function App() {
               state={state}
               platform={platformFamily(navigator.userAgent)}
               onRedetect={() => void load()}
+              onOpenInstall={browseTools}
             />
           )}
           {state.status === "ready" && view === "project" && (

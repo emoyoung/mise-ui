@@ -445,7 +445,95 @@
   padding-top: var(--space-4);
 }
 
-/* ============ 概览：环境卡（M7-20） ============ */.env-ident {
+/* 多个面板纵向排列：间距由容器统一给，不在每个面板上加 margin。 */
+.panel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* ============ 事实行（诊断页，M7-22） ============ */
+/*
+ * 一行回答一个问题：左边标签 + 值 + 一句后果，右边最多一个动作。
+ * 证据不进这一行——放进了行下方的 `.fact-detail`（折叠），
+ * 否则「结论」和「依据」会再次混成一段。
+ */
+.fact-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+}
+
+.fact-list > .fact:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.fact-main {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: 2px;
+  min-width: 0;
+}
+
+.fact-label {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.fact-value {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-snug);
+}
+
+.fact-note {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.fact-action {
+  flex: none;
+}
+
+/* 证据折叠区：与值列对齐，缩进 = 标签列 + 列间距。 */
+.fact-detail.warning-details {
+  margin: var(--space-2) 0 var(--space-3) calc(80px + var(--space-3));
+}
+
+/* 展开中的交互块（计划、下载说明、错误）：整宽内嵌面板，与行分离。 */
+.fact-expand {
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+}
+
+/* ============ 概览：环境卡（M7-20） ============ */
+.env-ident {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -622,6 +710,39 @@
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   line-height: var(--leading-relaxed);
+}
+
+/*
+ * 静态问题行（诊断页）：带一个动作，但整行不可点。
+ * 不用 `.is-link` 的 hover 底，避免看起来像能跳到别处；
+ * 行之间用分隔线，而不是 2px 间隙。
+ */
+.todo-list.is-static {
+  margin-inline: 0;
+  gap: 0;
+}
+
+.todo-list.is-static > .todo-item {
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid color-mix(in oklch, var(--border) 72%, transparent);
+}
+
+.todo-list.is-static > .todo-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.todo-list.is-static > .todo-item:last-child {
+  padding-bottom: 0;
+}
+
+.todo-list.is-static > .todo-item > .dot {
+  margin-top: 0;
+}
+
+.todo-list.is-static .btn {
+  flex: none;
 }
 
 /* ============ 键值表 ============ */

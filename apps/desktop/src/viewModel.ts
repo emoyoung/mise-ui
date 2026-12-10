@@ -112,8 +112,22 @@ export function methodNote(method: InstallMethod, selfUpdateAvailable: boolean):
   if (method === "winget") return "由 WinGet 管理；更新由 WinGet 完成，不使用 mise self-update。";
   if (method === "scoop") return "由 Scoop 管理；更新由 Scoop 完成。";
   if (method === "homebrew") return "由 Homebrew 管理；更新由 Homebrew 完成。";
-  if (selfUpdateAvailable) return "独立安装；允许 mise self-update，更新入口在诊断页「更新 mise 本身」。";
+  if (selfUpdateAvailable) return "独立安装；允许 mise self-update，由 mise 自己完成更新。";
   return "未识别安装方式；只展示只读信息，不猜测更新命令。";
+}
+
+/**
+ * 「更新走哪条路」的一句话（诊断页「更新」行）。
+ *
+ * 与 `methodNote` 的分工：`methodNote` 解释边界（为什么不能 self-update），
+ * 这里只给结论——一行里放不下第二句，解释留给展开区。
+ */
+export function updatePathNote(method: InstallMethod, selfUpdateAvailable: boolean): string {
+  if (method === "winget") return "由 WinGet 更新";
+  if (method === "scoop") return "由 Scoop 更新";
+  if (method === "homebrew") return "由 Homebrew 更新";
+  if (selfUpdateAvailable) return "由 self-update 更新";
+  return "安装方式未识别，只能手动更新";
 }
 
 export function shellSummary(activated: boolean, shimsOnPath: boolean): string {
@@ -137,20 +151,15 @@ export const SHELL_MODE_LABEL: Record<ShellMode, string> = {
   unknown: "无法判定"
 };
 
-/** 徽标文本：比标题短，放在卡片右上角。 */
-export const SHELL_MODE_PILL: Record<ShellMode, string> = {
-  activated: "已生效",
-  shimsOnly: "仅 shims",
-  neither: "未生效",
-  unknown: "信息不足"
-};
-
-/** 语气：已生效是成功色；未生效要提醒；`unknown` 保持中性（红色留给错误）。 */
-export const SHELL_MODE_TONE: Record<ShellMode, string> = {
+/**
+ * 状态点（事实行）：已生效绿、未生效黄；`shimsOnly` 与 `unknown` 保持中性。
+ * 不用徽章——行里已经把状态名写全，再放一个同义徽章就是重复。
+ */
+export const SHELL_MODE_DOT: Record<ShellMode, "" | "green" | "amber"> = {
   activated: "green",
-  shimsOnly: "accent",
+  shimsOnly: "",
   neither: "amber",
-  unknown: "out"
+  unknown: ""
 };
 
 /**
@@ -171,6 +180,30 @@ export function shellModeNote(mode: ShellMode, shell: string | null): string {
     case "unknown":
       return `doctor 没有给出足够信息（${shell ? `shell 报为 ${shell}，` : ""}activated / shims_on_path 缺失或与 paths 矛盾），因此不判定状态。`;
   }
+}
+
+/**
+ * 一行结论（诊断页事实行）：只写「这意味着什么」。
+ *
+ * 完整解释在 `shellModeNote`，进折叠区；事实行里第二句会把行撑成段落。
+ */
+export function shellModeBrief(mode: ShellMode): string {
+  switch (mode) {
+    case "activated":
+      return "安装的工具命令可直接使用";
+    case "shimsOnly":
+      return "命令靠 shims 转发";
+    case "neither":
+      return "工具命令可能找不到";
+    case "unknown":
+      return "信息不足，无法判定";
+  }
+}
+
+/** doctor 可能把未识别写成 `(unknown)`；界面统一显示「未报告」，不把占位符当值。 */
+export function shellNameValue(shell: string | null): string {
+  const name = (shell ?? "").trim();
+  return name && name !== "(unknown)" ? name : "未报告";
 }
 
 /** 证据来源的标签（M4-04）：四类证据各自可解释，不合并成一句结论。 */
@@ -318,6 +351,9 @@ export interface WarningSummary {
  * 原文是给终端看的：`mise tool paths are not first in PATH` 后面跟 40 行路径，
  * 直接摆到概览上，用户读到的是路径清单，读不出「这会影响什么」。已知两类给
  * 结论 + 后果；未知告警只截首行并指向诊断页——不替 mise 猜它想表达什么。
+ *
+ * PATH 顺序只描述当前进程（`isAdvisoryWarning`），所以 note 指向「你的终端」：
+ * 启动器带来的目录会遮蔽本应用进程里的命令，但不等于你日常终端里也一样。
  */
 export function warningSummary(warning: string): WarningSummary {
   const text = warning.trim();
@@ -337,19 +373,103 @@ export function warningSummary(warning: string): WarningSummary {
       .filter(Boolean);
     return {
       kind: "path-order",
-      title: "PATH 顺序有冲突",
+      title: "PATH 顺序提示",
       note:
         paths.length > 0
-          ? `有 ${paths.length} 个目录排在 mise 的 shims 之前，同名命令可能用到系统版本。`
-          : "有目录排在 mise 的 shims 之前，同名命令可能用到系统版本。"
+          ? `有 ${paths.length} 个目录排在 mise 的 shims 之前；这只说明启动本应用的进程 PATH，不代表你的终端。`
+          : "有目录排在 mise 的 shims 之前；这只说明启动本应用的进程 PATH，不代表你的终端。"
     };
   }
-  const [headline = ""] = text.split("\n");
+  const [raw = ""] = text.split("\n");
+  // `mise WARN ` / `mise ERROR ` 是日志前缀，不是信息；去掉前缀，正文仍是原文。
+  const headline = raw.replace(/^mise\s+(WARN|WARNING|ERROR|INFO)\s+/i, "").trim();
   return {
     kind: "other",
     title: headline.length > 44 ? `${headline.slice(0, 44)}…` : headline,
     note: "完整内容见诊断页。"
   };
+}
+
+/**
+ * PATH 顺序是「可能」不是「已发生」（M7-23）。
+ *
+ * `mise doctor` 只比较**当前进程** PATH 里 shims 的位置，并不知道用户的 shell
+ * 是否用 activate 在启动时重排 PATH。把它当故障，会让每个从图形界面启动的
+ * 应用都报一次假警：进程 PATH 里常带启动器的构建目录、node_modules 与自带运行时。
+ * 因此它只作为提示展示，不进「需要处理」。
+ */
+export function isAdvisoryWarning(kind: WarningKind): boolean {
+  return kind === "path-order";
+}
+
+/** 告警与提示分开计数：配置行不该把「顺序提示」写成「N 条告警」。 */
+export interface WarningCounts {
+  issues: number;
+  advisories: number;
+}
+
+export function warningCounts(warnings: string[]): WarningCounts {
+  let issues = 0;
+  let advisories = 0;
+  for (const warning of warnings) {
+    if (isAdvisoryWarning(warningSummary(warning).kind)) advisories += 1;
+    else issues += 1;
+  }
+  return { issues, advisories };
+}
+
+/**
+ * 诊断页「需要处理」的条目（M7-22）。
+ *
+ * 只收确定的问题：doctor 的实质告警、shell 完全未生效。
+ * PATH 顺序是提示（`isAdvisoryWarning`）；`shimsOnly` 能用，不算问题；
+ * 读取中或读取失败时不猜，避免把「未知」渲染成故障。
+ */
+export interface EnvironmentIssue {
+  kind: "shell" | WarningKind;
+  /** 一句结论。 */
+  title: string;
+  /** 一句后果。 */
+  note: string;
+  /** 行动作文案，2–4 字。 */
+  action: string;
+  /** 动作跳到哪块证据。 */
+  target: "shell" | "update" | "warnings";
+}
+
+export function environmentIssues(warnings: string[], shellMode: ShellMode | null): EnvironmentIssue[] {
+  const issues: EnvironmentIssue[] = [];
+  if (shellMode === "neither") {
+    issues.push({
+      kind: "shell",
+      title: "shell 未生效",
+      note: "终端里可能找不到 mise 装好的工具命令。",
+      action: "查看修复",
+      target: "shell"
+    });
+  }
+  for (const warning of warnings) {
+    const summary = warningSummary(warning);
+    if (isAdvisoryWarning(summary.kind)) continue;
+    if (summary.kind === "mise-update") {
+      issues.push({
+        kind: summary.kind,
+        title: summary.title,
+        note: "有新版本可用；更新方式取决于安装方式。",
+        action: "查看更新",
+        target: "update"
+      });
+      continue;
+    }
+    issues.push({
+      kind: summary.kind,
+      title: summary.title,
+      note: summary.kind === "other" ? "展开证据可看原文。" : summary.note,
+      action: "查看告警",
+      target: "warnings"
+    });
+  }
+  return issues;
 }
 
 /**
@@ -359,6 +479,13 @@ export function warningSummary(warning: string): WarningSummary {
 export function fileName(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts.length > 0 ? parts[parts.length - 1] : path;
+}
+
+/** 父目录：给「打开目录」用。没有分隔符时返回空串，让调用方禁用按钮而不是打开文件。 */
+export function parentPath(path: string): string {
+  const trimmed = path.replace(/[\\/]+$/, "");
+  const cut = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
+  return cut > 0 ? trimmed.slice(0, cut) : "";
 }
 
 /** 概览工具卡的展示数据：一个工具一行，只留「哪个版本在生效」。 */
@@ -1651,7 +1778,8 @@ export function registryMatchNote(
   return reason.kind === "alias" ? `匹配：别名 ${reason.value}` : `匹配：可执行文件 ${reason.value}`;
 }
 
-/** 挑选步骤的计数文案：说清「匹配到多少、只显示多少」，不让用户以为列表到底了。 */export function registrySummary(matched: number, shown: number, query: string): string {
+/** 挑选步骤的计数文案：说清「匹配到多少、只显示多少」，不让用户以为列表到底了。 */
+export function registrySummary(matched: number, shown: number, query: string): string {
   const needle = query.trim();
   if (needle === "") {
     return matched === 0
@@ -1953,12 +2081,6 @@ export function historyTimestamp(at: string): string {
 }
 
 /** 总条数 + 显示条数：说清「只看到最近 N 条」而不是让用户以为没有更早的记录。 */
-export function historySummaryText(total: number, shown: number): string {
-  if (total === 0) return "共 0 条记录。";
-  if (shown >= total) return `共 ${total} 条记录。`;
-  return `共 ${total} 条记录，当前显示最近 ${shown} 条。`;
-}
-
 /** 库损坏或读写失败时的标题文案；原因来自 Rust，原文展示不重写。 */
 export function historyUnavailableText(message: string): string {
   return `历史不可用：${message}`;

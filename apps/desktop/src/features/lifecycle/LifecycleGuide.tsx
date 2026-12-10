@@ -21,6 +21,11 @@ import {
 /**
  * mise 自身的安装（M4-02）与更新（M4-03）：计划 → 确认 → 执行 → 复检。
  *
+ * 两种形态（M7-22）：
+ * - `card`：首启「没装 mise」时用，带标题与背景说明；
+ * - `row`：诊断页用，一行「mise 本体 + 当前版本 + 更新路径 + 一个动作」，
+ *   计划、确认与输出放进行下方的展开块，不与其他功能抢版面。
+ *
  * 三条产品约束（改动前先读）：
  * 1. **计划先行**：命令、影响范围、权限、回滚、失败原因都先摆出来，确认后才执行（ADR-0018）；
  * 2. **不可用就不给按钮**：包管理器不在 PATH 或安装方式未识别时，只给手动说明与文档链接，
@@ -32,11 +37,19 @@ import {
 export function LifecycleGuide({
   action,
   platform,
-  onRedetect
+  onRedetect,
+  variant = "card",
+  currentVersion,
+  note
 }: {
   action: LifecycleAction;
   platform: string;
   onRedetect: () => void;
+  variant?: "card" | "row";
+  /** 行形态左侧的当前版本（来自 `info.version`），没有就不猜。 */
+  currentVersion?: string;
+  /** 行形态的后果句；不传时用 `只更新 mise 本身`。 */
+  note?: string;
 }) {
   type State =
     | { status: "idle" }
@@ -97,43 +110,28 @@ export function LifecycleGuide({
   }, []);
 
   const testId = action === "install" ? "install" : "update";
+  const compact = variant === "row";
 
-  return (
-    <section className="card lifecycle-card" data-lifecycle={testId}>
-      <div className="card-head">
-        <div>
-          <span className="card-kicker">
-            {action === "install" ? "mise install guide" : "mise lifecycle"}
-          </span>
-          <h2>{action === "install" ? "安装 mise 后继续" : "更新 mise 本身"}</h2>
-        </div>
-        <span className="pill accent">计划先行</span>
-      </div>
-
-      <p className="muted">
-        {action === "install"
-          ? "本应用不替你决定安装方式。先查看计划（命令、PATH、权限、失败原因），确认后执行。"
-          : "只更新 mise 自身，不影响已安装的工具版本；先查看计划，确认后执行。"}
-      </p>
-
-      {state.status === "idle" && (
-        <div className="actions">
-          <button className="btn primary" data-lifecycle-plan={testId} onClick={() => void planNow()}>
-            生成{action === "install" ? "安装" : "更新"}计划
-          </button>
-        </div>
+  /**
+   * 展开区：计划、执行、结果都走这一份。
+   * 行形态不再重复行内的按钮（错误重试、完成关闭由行自己给），所以用 `compact` 收掉。
+   */
+  const panels = (
+    <>
+      {state.status === "planning" && !compact && (
+        <p className="muted note-line">正在探测包管理器并生成计划…</p>
       )}
-
-      {state.status === "planning" && <p className="muted note-line">正在探测包管理器并生成计划…</p>}
 
       {state.status === "error" && (
         <>
           <p className="error-text">{state.message}</p>
-          <div className="actions">
-            <button className="btn" onClick={() => void planNow()}>
-              重新生成计划
-            </button>
-          </div>
+          {!compact && (
+            <div className="actions">
+              <button className="btn" onClick={() => void planNow()}>
+                重新生成计划
+              </button>
+            </div>
+          )}
         </>
       )}
 
@@ -154,6 +152,7 @@ export function LifecycleGuide({
               取消
             </button>
           </div>
+          {compact && <p className="muted note-line">复制命令不会执行；确认后才会运行。</p>}
         </div>
       )}
 
@@ -201,12 +200,83 @@ export function LifecycleGuide({
             <button className="btn" data-lifecycle-redetect onClick={onRedetect}>
               重新检测 mise
             </button>
-            <button className="btn ghost" onClick={() => setState({ status: "idle" })}>
-              关闭
-            </button>
+            {!compact && (
+              <button className="btn ghost" onClick={() => setState({ status: "idle" })}>
+                关闭
+              </button>
+            )}
           </div>
         </div>
       )}
+    </>
+  );
+
+  if (compact) {
+    return (
+      <>
+        <div className="fact" data-lifecycle={testId}>
+          <div className="fact-main">
+            <span className="fact-label">{action === "install" ? "mise" : "mise 本体"}</span>
+            <span className="fact-value mono">{currentVersion ?? "版本未知"}</span>
+            <span className="fact-note">
+              {note ?? (action === "install" ? "尚未安装" : "只更新 mise 本身")}
+            </span>
+          </div>
+          <div className="fact-action">
+            {state.status === "idle" && (
+              <button className="btn sm" data-lifecycle-plan={testId} onClick={() => void planNow()}>
+                {action === "install" ? "生成安装计划" : "生成更新计划"}
+              </button>
+            )}
+            {state.status === "planning" && (
+              <button className="btn sm" disabled>
+                正在生成…
+              </button>
+            )}
+            {state.status === "error" && (
+              <button className="btn sm" onClick={() => void planNow()}>
+                重试
+              </button>
+            )}
+            {state.status === "done" && (
+              <button className="btn sm ghost" onClick={() => setState({ status: "idle" })}>
+                关闭
+              </button>
+            )}
+          </div>
+        </div>
+        {state.status !== "idle" && <div className="fact-expand">{panels}</div>}
+      </>
+    );
+  }
+
+  return (
+    <section className="card lifecycle-card" data-lifecycle={testId}>
+      <div className="card-head">
+        <div>
+          <span className="card-kicker">
+            {action === "install" ? "mise install guide" : "mise lifecycle"}
+          </span>
+          <h2>{action === "install" ? "安装 mise 后继续" : "更新 mise 本身"}</h2>
+        </div>
+        <span className="pill accent">计划先行</span>
+      </div>
+
+      <p className="muted">
+        {action === "install"
+          ? "本应用不替你决定安装方式。先查看计划（命令、PATH、权限、失败原因），确认后执行。"
+          : "只更新 mise 自身，不影响已安装的工具版本；先查看计划，确认后执行。"}
+      </p>
+
+      {state.status === "idle" && (
+        <div className="actions">
+          <button className="btn primary" data-lifecycle-plan={testId} onClick={() => void planNow()}>
+            生成{action === "install" ? "安装" : "更新"}计划
+          </button>
+        </div>
+      )}
+
+      {panels}
 
       {state.status !== "running" && state.status !== "done" && (
         <p className="muted note-line">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   checkOutdated,
   clearHistory,
@@ -8,6 +8,7 @@ import {
   exportHistory,
   historyFailure,
   listHistory,
+  revealPath,
   type HistoryExport,
   type HistoryFailure,
   type HistoryView,
@@ -15,6 +16,7 @@ import {
   type OutdatedTool,
   type ShellIntegrationReport
 } from "../api";
+import { Hint } from "../components/Hint";
 import { LifecycleGuide } from "../features/lifecycle/LifecycleGuide";
 import { AppUpdateCard } from "../features/updater/AppUpdateCard";
 import type { ReadyState } from "../appTypes";
@@ -26,23 +28,27 @@ import {
   HISTORY_UNAVAILABLE_NOTE,
   METHOD_LABEL,
   SHELL_EVIDENCE_KIND_LABEL,
+  SHELL_MODE_DOT,
   SHELL_MODE_LABEL,
-  SHELL_MODE_PILL,
-  SHELL_MODE_TONE,
+  environmentIssues,
   evidenceSummary,
   historyActionText,
   historyClearLabel,
   historyExportDone,
   historyOutcomeLabel,
   historyOutcomeTone,
-  historySummaryText,
   historyTimestamp,
   historyUnavailableText,
-  methodNote,
+  parentPath,
   shellEvidenceSummary,
+  shellModeBrief,
   shellModeNote,
+  shellNameValue,
   shellRepairGuide,
-  shellRepairNote
+  shellRepairNote,
+  updatePathNote,
+  warningCounts,
+  type EnvironmentIssue
 } from "../viewModel";
 
 type OutdatedState =
@@ -79,17 +85,37 @@ type HistoryState =
   | { status: "error"; failure: HistoryFailure | null; message: string }
   | { status: "ready"; view: HistoryView };
 
-/** 诊断页只显示最近 20 条；更早的记录留在库里，由导出查看。 */
+/** 诊断页只显示最近 20 条；首屏先给 5 条，其余展开。更早的记录留在库里，由导出查看。 */
 const HISTORY_LIMIT = 20;
+const HISTORY_PREVIEW = 5;
 
+/**
+ * 诊断与环境（M7-22 重构）。
+ *
+ * 旧版是「一张卡 = 一个数据源」：install method / app update / mise lifecycle /
+ * shell integration / mise doctor / outdated / history 七张同权重卡片，每张都带
+ * 一段能力说明与免责声明。用户要读完七块才知道「我有没有事」，而真正的结论
+ * （正常 / 有问题）从未被写出来。
+ *
+ * 现在按用户的问题排序：
+ * 1. **需要处理**——只有确定的问题才出现，每条一个动作，跳到对应证据；
+ * 2. **环境**——mise / shell / 配置三行事实，证据收进展开区；
+ * 3. **更新**——mise 本体与本应用各一行，先分清「更新谁」；
+ * 4. **工具版本 / 操作历史**——一次性检查与记录，结果给出出口。
+ *
+ * 文字纪律：正文只留结论与后果，解释进 `Hint` 或折叠区；同一结论只说一次。
+ */
 export function DiagnosticsPage({
   state,
   platform,
-  onRedetect
+  onRedetect,
+  onOpenInstall
 }: {
   state: ReadyState;
   platform: string;
   onRedetect: () => void;
+  /** 工具版本检查的出口：去安装页选择新版本。 */
+  onOpenInstall: () => void;
 }) {
   const { info } = state;
   const [outdated, setOutdated] = useState<OutdatedState>({ status: "idle" });
@@ -99,6 +125,13 @@ export function DiagnosticsPage({
   const [confirmClear, setConfirmClear] = useState(false);
   const [exported, setExported] = useState<HistoryExport | null>(null);
   const [historyActionError, setHistoryActionError] = useState<string | null>(null);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const [revealError, setRevealError] = useState<string | null>(null);
+
+  /** 「需要处理」的动作直接打开对应证据，而不是只滚过去让用户自己再点一次。 */
+  const shellDetail = useRef<HTMLDetailsElement | null>(null);
+  const warningDetail = useRef<HTMLDetailsElement | null>(null);
+  const updatePanel = useRef<HTMLElement | null>(null);
 
   const loadMethod = useCallback(async () => {
     setMethod({ status: "loading" });
@@ -125,10 +158,11 @@ export function DiagnosticsPage({
     }
   }, []);
 
-  // 只读一次 `mise doctor --json`；点「重新读取状态」才会再跑。
+  // 只读一次 `mise doctor --json`；顶栏「重新检测」会让本页重挂载，从而重新读取。
   useEffect(() => {
     void loadShell();
   }, [loadShell]);
+
   const loadHistory = useCallback(async () => {
     setHistory({ status: "loading" });
     setHistoryActionError(null);
@@ -167,6 +201,7 @@ export function DiagnosticsPage({
     try {
       setHistory({ status: "ready", view: await clearHistory() });
       setExported(null);
+      setShowAllHistory(false);
     } catch (error) {
       const failure = historyFailure(error);
       setHistory({ status: "error", failure, message: failure?.message ?? errorText(error) });
@@ -183,265 +218,475 @@ export function DiagnosticsPage({
     }
   }, []);
 
-  // 结论只来自 `detect_shell_integration`；读取中或失败时不借用 info 的布尔值猜模式。
-  const shellMode = shell.status === "ready" ? shell.report.mode : "unknown";
-  const shellName = shell.status === "ready" ? shell.report.shell : info.shell;
+  const binaryDir = parentPath(info.binaryPath);
+  const runReveal = useCallback(async () => {
+    if (!binaryDir) return;
+    setRevealError(null);
+    try {
+      await revealPath(binaryDir);
+    } catch (error) {
+      setRevealError(errorText(error));
+    }
+  }, [binaryDir]);
+
+  /** 结论只来自 `detect_shell_integration`；读取中或失败时不借用 info 的布尔值猜模式。 */
+  const shellReady = shell.status === "ready";
+  const shellMode = shellReady ? shell.report.mode : "unknown";
+  const issues = environmentIssues(info.warnings, shellReady ? shellMode : null);
+  const warnings = warningCounts(info.warnings);
+  const shortVersion = info.version.split(/\s+/)[0] || info.version;
+  const shellDot = SHELL_MODE_DOT[shellMode];
+
+  const focusIssue = useCallback((target: EnvironmentIssue["target"]) => {
+    if (target === "shell" && shellDetail.current) {
+      shellDetail.current.open = true;
+      shellDetail.current.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+    if (target === "warnings" && warningDetail.current) {
+      warningDetail.current.open = true;
+      warningDetail.current.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+    const node = updatePanel.current;
+    node?.scrollIntoView({ block: "start", behavior: "smooth" });
+    // 滚过去之后把焦点落在「生成更新计划」上，键盘用户少按一次 Tab。
+    node?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, []);
+
+  const historyEvents = history.status === "ready" ? history.view.events : [];
+  const visibleEvents = showAllHistory ? historyEvents : historyEvents.slice(0, HISTORY_PREVIEW);
+
+  const outdatedNote =
+    outdated.status === "idle"
+      ? "尚未检查"
+      : outdated.status === "loading"
+        ? "正在检查…"
+        : outdated.status === "error"
+          ? "检查失败"
+          : outdated.list.length === 0
+            ? "所有工具都是最新版本"
+            : `${outdated.list.length} 项可升级`;
 
   return (
-    <>
-      <h2 className="section-title">mise 自身</h2>
-      <section className="card method-card">
-        <div className="card-head">
+    <div className="panel-stack">
+      <section className="panel" data-diagnostics-issues>
+        <header className="panel-head">
           <div>
-            <span className="card-kicker">install method</span>
-            <h2>{METHOD_LABEL[info.installMethod]}</h2>
+            <h2>需要处理</h2>
+            <p>{issues.length > 0 ? `${issues.length} 项` : "没有待处理事项"}</p>
           </div>
-          <span className="pill accent">只读</span>
-        </div>
-        <p>{methodNote(info.installMethod, info.selfUpdateAvailable)}</p>
-        <dl className="kv">
-          <div><dt>可执行文件</dt><dd title={info.binaryPath}>{info.binaryPath}</dd></div>
-          <div><dt>版本号</dt><dd>{info.version}</dd></div>
-          <div><dt>平台</dt><dd>{info.platform ?? "未报告"}</dd></div>
-          <div><dt>自更新可用</dt><dd>{info.selfUpdateAvailable ? "是" : "否"}</dd></div>
-        </dl>
+        </header>
 
-        {method.status === "loading" && <p className="muted note-line">正在读取安装方式证据…</p>}
-        {method.status === "error" && (
+        {issues.length > 0 ? (
+          <div className="todo-list is-static">
+            {issues.map((issue) => (
+              <div className="todo-item" key={`${issue.kind}-${issue.title}`}>
+                <span className={`dot${issue.kind === "other" ? "" : " amber"}`} />
+                <span className="todo-text">
+                  <span className="todo-title">{issue.title}</span>
+                  <span className="todo-note">{issue.note}</span>
+                </span>
+                <button
+                  className="btn sm ghost"
+                  data-issue-action={issue.target}
+                  onClick={() => focusIssue(issue.target)}
+                >
+                  {issue.action}
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="todo-empty">
+            <span className="dot green" />
+            <div className="todo-text">
+              <span className="todo-title">环境正常</span>
+              <span className="todo-note">安装方式、shell 与配置都没有需要处理的项目。</span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="panel" data-diagnostics-env data-shell-mode={shellReady ? shellMode : "loading"}>
+        <header className="panel-head">
+          <div>
+            <h2>环境</h2>
+          </div>
+          <Hint label="关于这一页">
+            本页只读：不写 mise 配置、不改 shell profile。检查与更新只在你点击后执行；
+            证据来自 mise 对本应用进程环境的观察。
+          </Hint>
+        </header>
+
+        <div className="fact-list">
+          <div className="fact">
+            <div className="fact-main">
+              <span className="fact-label">mise</span>
+              <span className="fact-value mono">{shortVersion}</span>
+              <span className="fact-note">
+                {METHOD_LABEL[info.installMethod]} ·{" "}
+                {updatePathNote(info.installMethod, info.selfUpdateAvailable)}
+              </span>
+            </div>
+            <div className="fact-action">
+              <button className="btn sm ghost" onClick={() => void runReveal()} disabled={!binaryDir}>
+                打开目录
+              </button>
+            </div>
+          </div>
+          {revealError && <p className="error-text">{revealError}</p>}
+
+          <details className="warning-details fact-detail" data-install-evidence>
+            <summary>安装方式证据</summary>
+            {method.status === "loading" && (
+              <p className="muted note-line">正在读取安装方式证据…</p>
+            )}
+            {method.status === "error" && (
+              <>
+                <p className="error-text">证据链读取失败：{method.message}</p>
+                <div className="actions">
+                  <button className="btn sm" onClick={() => void loadMethod()}>
+                    重试
+                  </button>
+                </div>
+              </>
+            )}
+            {method.status === "ready" && (
+              <>
+                <p className="muted note-line">{evidenceSummary(method.report)}</p>
+                <ul className="notes">
+                  {method.report.evidence.map((item, index) => (
+                    <li key={`${item.kind}-${index}`}>
+                      <span className="mono">{EVIDENCE_KIND_LABEL[item.kind]}</span>
+                      {item.detail}
+                    </li>
+                  ))}
+                </ul>
+                <dl className="kv">
+                  <div>
+                    <dt>可执行文件</dt>
+                    <dd title={info.binaryPath}>{info.binaryPath}</dd>
+                  </div>
+                  <div>
+                    <dt>平台</dt>
+                    <dd>{info.platform ?? "未报告"}</dd>
+                  </div>
+                  <div>
+                    <dt>版本号</dt>
+                    <dd>{info.version}</dd>
+                  </div>
+                </dl>
+              </>
+            )}
+          </details>
+
+          <div className="fact">
+            <div className="fact-main">
+              <span className="fact-label">shell</span>
+              <span className="fact-value">
+                <span className={`dot${shellDot ? ` ${shellDot}` : ""}`} />
+                {shell.status === "loading" ? "正在读取…" : SHELL_MODE_LABEL[shellMode]}
+              </span>
+              <span className="fact-note">
+                {shellReady
+                  ? `${shellModeBrief(shellMode)}；shims ${info.shimsOnPath ? "在" : "不在"} PATH`
+                  : shell.status === "error"
+                    ? "读取失败，展开查看原因"
+                    : "正在读取 shell 集成状态…"}
+              </span>
+            </div>
+          </div>
+
+          <details className="warning-details fact-detail" data-shell-evidence ref={shellDetail}>
+            <summary>证据与修复命令</summary>
+            {shell.status === "error" && (
+              <p className="error-text">shell 集成状态读取失败：{shell.message}</p>
+            )}
+            {shell.status === "ready" && (
+              <>
+                <p className="muted note-line">
+                  {shellModeNote(shellMode, shell.report.shell)}
+                </p>
+                <p className="muted note-line">{shellEvidenceSummary(shell.report)}</p>
+                <ul className="notes">
+                  {shell.report.evidence.map((item, index) => (
+                    <li key={`${item.kind}-${index}`}>
+                      <span className="mono">{SHELL_EVIDENCE_KIND_LABEL[item.kind]}</span>
+                      {item.detail}
+                    </li>
+                  ))}
+                </ul>
+                <dl className="kv">
+                  <div>
+                    <dt>shell</dt>
+                    <dd>{shellNameValue(info.shell)}</dd>
+                  </div>
+                  <div>
+                    <dt>activate（doctor）</dt>
+                    <dd>{info.activated ? "已启用" : "未启用"}</dd>
+                  </div>
+                  <div>
+                    <dt>shims 在 PATH</dt>
+                    <dd>{info.shimsOnPath ? "是" : "否"}</dd>
+                  </div>
+                  <div>
+                    <dt>shims 目录</dt>
+                    <dd title={info.shimsDir ?? ""}>{info.shimsDir ?? "未报告"}</dd>
+                  </div>
+                  <div>
+                    <dt>缓存目录</dt>
+                    <dd title={info.cacheDir ?? ""}>{info.cacheDir ?? "未报告"}</dd>
+                  </div>
+                </dl>
+                {shellMode !== "activated" && (
+                  <div data-shell-repair>
+                    <p className="muted note-line">{shellRepairNote(shellMode)}</p>
+                    <ul className="notes">
+                      {shellRepairGuide(shell.report.shell, info.platform).map((step) => (
+                        <li key={step.shell}>
+                          <span className="muted">
+                            {step.shell}：把下面一行加进{" "}
+                          </span>
+                          <span className="mono">{step.profile}</span>
+                          {/* 命令用代码块：整行不折，长命令横向滚动，避免在 token 中间断开。 */}
+                          <pre className="command">{step.command}</pre>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <p className="muted note-line">
+                  结论来自 mise doctor 对本应用进程环境的观察，你的终端可能不同。
+                </p>
+              </>
+            )}
+          </details>
+
+          <div className="fact">
+            <div className="fact-main">
+              <span className="fact-label">配置</span>
+              <span className="fact-value">
+                {info.configFiles.length} 个生效
+                {info.ignoredConfigFiles.length > 0
+                  ? ` · ${info.ignoredConfigFiles.length} 个忽略`
+                  : ""}
+              </span>
+              <span className="fact-note">
+                {warnings.issues > 0
+                  ? `${warnings.issues} 条告警${warnings.advisories > 0 ? ` · ${warnings.advisories} 条提示` : ""}`
+                  : warnings.advisories > 0
+                    ? `${warnings.advisories} 条顺序提示`
+                    : "doctor 没有报告告警"}
+              </span>
+            </div>
+          </div>
+
+          <details className="warning-details fact-detail" data-doctor-warnings ref={warningDetail}>
+            <summary>配置文件与告警</summary>
+            <p className="muted note-line">生效的配置文件</p>
+            {info.configFiles.length > 0 ? (
+              <ul className="notes">
+                {info.configFiles.map((file) => (
+                  <li key={file}>
+                    <span className="mono">{file}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted note-line">没有生效的配置文件。</p>
+            )}
+
+            {info.ignoredConfigFiles.length > 0 && (
+              <>
+                <p className="muted note-line">被忽略的配置</p>
+                <ul className="notes">
+                  {info.ignoredConfigFiles.map((file) => (
+                    <li key={file}>
+                      <span className="mono">{file}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+            {warnings.advisories > 0 && (
+              <p className="muted note-line">
+                顺序提示只说明启动本应用的进程 PATH，不代表你的终端。在终端执行{" "}
+                <span className="mono">which node</span>（Windows 为{" "}
+                <span className="mono">where node</span>），应指向 mise 的 shims。
+              </p>
+            )}
+
+            {info.warnings.length > 0 ? (
+              <pre className="warning-box">{info.warnings.join("\n\n")}</pre>
+            ) : (
+              <p className="muted note-line">doctor 没有报告告警。</p>
+            )}
+          </details>
+        </div>
+      </section>
+
+      <section className="panel" data-diagnostics-update ref={updatePanel}>
+        <header className="panel-head">
+          <div>
+            <h2>更新</h2>
+          </div>
+        </header>
+
+        <div className="fact-list">
+          <LifecycleGuide
+            action="update"
+            platform={platform}
+            onRedetect={onRedetect}
+            variant="row"
+            currentVersion={shortVersion}
+            note="不改变已安装的工具版本。"
+          />
+          <AppUpdateCard />
+        </div>
+      </section>
+
+      <section className="panel" data-outdated>
+        <header className="panel-head">
+          <div>
+            <h2>工具版本</h2>
+            <p>{outdatedNote}</p>
+          </div>
+          <button
+            className="btn sm"
+            onClick={() => void runCheck()}
+            disabled={outdated.status === "loading"}
+          >
+            {outdated.status === "loading" ? "检查中…" : "检查更新"}
+          </button>
+        </header>
+
+        {outdated.status === "error" && <p className="error-text">{outdated.message}</p>}
+
+        {outdated.status === "done" && outdated.list.length > 0 && (
           <>
-            <p className="error-text">证据链读取失败：{method.message}</p>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>工具</th>
+                    <th>当前</th>
+                    <th>最新</th>
+                    <th>配置请求</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {outdated.list.map((item) => (
+                    <tr key={item.name} title={item.releaseUrl ?? undefined}>
+                      <td className="mono strong">{item.name}</td>
+                      <td className="mono">{item.current ?? "—"}</td>
+                      <td className="mono">{item.latest ?? "—"}</td>
+                      <td className="mono muted">{item.requested ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <div className="actions">
-              <button className="btn sm" onClick={() => void loadMethod()}>重试</button>
+              <button className="btn sm" onClick={onOpenInstall}>
+                去安装页升级
+              </button>
             </div>
           </>
         )}
-        {method.status === "ready" && (
-          <>
-            <p className="muted note-line">{evidenceSummary(method.report)}</p>
-            <details className="warning-details" data-install-evidence>
-              <summary>展开安装方式证据（{method.report.evidence.length} 条）</summary>
-              <ul className="notes">
-                {method.report.evidence.map((item, index) => (
-                  <li key={`${item.kind}-${index}`}>
-                    <span className="mono">{EVIDENCE_KIND_LABEL[item.kind]}</span>
-                    {item.detail}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </>
-        )}
       </section>
 
-      <AppUpdateCard />
-
-      {/* 按方式更新（M4-03）：入口在这里，但探测与执行都只在你点击后发生。 */}
-      <LifecycleGuide action="update" platform={platform} onRedetect={onRedetect} />
-
-      <h2 className="section-title">环境与配置</h2>
-      <section className="card" data-shell-mode={shell.status === "ready" ? shellMode : "loading"}>
-        <div className="card-head">
+      <section className="panel" data-history-card data-history-state={history.status}>
+        <header className="panel-head">
           <div>
-            <span className="card-kicker">shell integration</span>
-            <h2>{shell.status === "loading" ? "正在读取…" : SHELL_MODE_LABEL[shellMode]}</h2>
+            <h2>
+              操作历史
+              <Hint label="操作历史说明">{HISTORY_NOTE}</Hint>
+            </h2>
+            <p>
+              {history.status === "ready"
+                ? `${history.view.total} 条记录`
+                : history.status === "error"
+                  ? "不可用"
+                  : "正在读取…"}
+            </p>
           </div>
-          <span
-            className={`pill ${shell.status === "ready" ? SHELL_MODE_TONE[shellMode] : ""}`}
-          >
-            {shell.status === "ready" ? SHELL_MODE_PILL[shellMode] : "读取中"}
-          </span>
-        </div>
-
-        {shell.status === "ready" && <p>{shellModeNote(shellMode, shell.report.shell)}</p>}
-        {shell.status === "loading" && (
-          <p className="muted">正在读取 shell 集成状态…</p>
-        )}
-        {shell.status === "error" && (
-          <p className="error-text">shell 集成状态读取失败：{shell.message}</p>
-        )}
-
-        <dl className="kv">
-          <div><dt>shell</dt><dd>{info.shell ?? "未报告"}</dd></div>
-          <div><dt>activate（doctor）</dt><dd>{info.activated ? "已启用" : "未启用"}</dd></div>
-          <div><dt>shims 在 PATH</dt><dd>{info.shimsOnPath ? "是" : "否"}</dd></div>
-          <div><dt>shims 目录</dt><dd title={info.shimsDir ?? ""}>{info.shimsDir ?? "未报告"}</dd></div>
-          <div><dt>缓存目录</dt><dd title={info.cacheDir ?? ""}>{info.cacheDir ?? "未报告"}</dd></div>
-        </dl>
-
-        {shell.status === "ready" && (
-          <>
-            <p className="muted note-line">{shellEvidenceSummary(shell.report)}</p>
-            <details className="warning-details" data-shell-evidence>
-              <summary>展开 shell 集成证据（{shell.report.evidence.length} 条）</summary>
-              <ul className="notes">
-                {shell.report.evidence.map((item, index) => (
-                  <li key={`${item.kind}-${index}`}>
-                    <span className="mono">{SHELL_EVIDENCE_KIND_LABEL[item.kind]}</span>
-                    {item.detail}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </>
-        )}
-
-        <details className="warning-details" data-shell-repair>
-          <summary>手动修复说明（只给命令文本，不执行）</summary>
-          <p className="muted note-line">{shellRepairNote(shellMode)}</p>
-          {shell.status !== "loading" && shellMode !== "activated" && (
-            <ul className="notes">
-              {shellRepairGuide(shellName, info.platform).map((step) => (
-                <li key={step.shell}>
-                  <span className="mono">{step.profile}</span>
-                  追加：<span className="mono">{step.command}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </details>
-
-        <div className="actions">
-          <button className="btn sm" onClick={() => void loadShell()} disabled={shell.status === "loading"}>
-            {shell.status === "loading" ? "读取中…" : "重新读取状态"}
-          </button>
-        </div>
-        <p className="muted note-line">
-          结论来自 mise doctor 对本应用进程环境的观察，你的终端可能不同。只解释状态，不写入 shell profile，
-          也不调用 mise activate。
-        </p>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <span className="card-kicker">mise doctor</span>
-            <h2>配置文件与告警</h2>
-          </div>
-          <span className="pill">{info.warnings.length} 条告警</span>
-        </div>
-        <dl className="kv">
-          <div>
-            <dt>生效的配置文件</dt>
-            <dd title={info.configFiles.join(" · ")}>{info.configFiles.length ? info.configFiles.join(" · ") : "未报告"}</dd>
-          </div>
-          <div>
-            <dt>被忽略的配置</dt>
-            <dd title={info.ignoredConfigFiles.join(" · ")}>{info.ignoredConfigFiles.length ? info.ignoredConfigFiles.join(" · ") : "无"}</dd>
-          </div>
-        </dl>
-        {info.warnings.length > 0 ? (
-          <details className="warning-details">
-            <summary>
-              展开完整告警（{info.warnings.reduce((sum, warning) => sum + warning.split("\n").length, 0)} 行）
-            </summary>
-            <pre className="warning-box">{info.warnings.join("\n\n")}</pre>
-          </details>
-        ) : (
-          <p className="muted note-line">doctor 没有报告告警。</p>
-        )}
-      </section>
-
-      <h2 className="section-title">工具与记录</h2>
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <span className="card-kicker">mise outdated --json</span>
-            <h2>工具版本更新检查</h2>
-          </div>
-          <button className="btn" onClick={() => void runCheck()} disabled={outdated.status === "loading"}>
-            {outdated.status === "loading" ? "检查中…" : "检查更新"}
-          </button>
-        </div>
-        <p className="muted">
-          只读检查，仅在你点击时访问网络。升级请在「安装」页选择新版本。
-        </p>
-
-        {outdated.status === "idle" && <p className="muted note-line">尚未检查。</p>}
-        {outdated.status === "error" && <p className="error-text">{outdated.message}</p>}
-        {outdated.status === "done" && outdated.list.length === 0 && <p className="muted note-line">没有可升级项。</p>}
-        {outdated.status === "done" && outdated.list.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>工具</th><th>当前</th><th>最新</th><th>请求</th><th>发布页</th></tr>
-              </thead>
-              <tbody>
-                {outdated.list.map((item) => (
-                  <tr key={item.name}>
-                    <td className="mono strong">{item.name}</td>
-                    <td className="mono">{item.current ?? "—"}</td>
-                    <td className="mono">{item.latest ?? "—"}</td>
-                    <td className="mono muted">{item.requested ?? "—"}</td>
-                    <td className="mono path">{item.releaseUrl ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {outdated.status === "done" && outdated.list.length > 0 && (
-          <p className="muted note-line">只报告现状。升级请在「安装」页选择新版本。</p>
-        )}
-      </section>
-
-      <section className="card" data-history-card data-history-state={history.status}>
-        <div className="card-head">
-          <div>
-            <span className="card-kicker">history.sqlite3</span>
-            <h2>操作历史</h2>
-          </div>
-          <span className={`pill ${history.status === "ready" ? "" : "red"}`}>
-            {history.status === "ready" ? `${history.view.total} 条记录` : "不可用"}
-          </span>
-        </div>
-        <p className="muted">{HISTORY_NOTE}</p>
-
-        {history.status === "loading" && <p className="muted note-line">正在读取操作历史…</p>}
+        </header>
 
         {history.status === "error" && (
           <>
-            <p className="error-text" data-history-error>{historyUnavailableText(history.message)}</p>
+            <p className="error-text" data-history-error>
+              {historyUnavailableText(history.message)}
+            </p>
             <p className="muted note-line">{HISTORY_UNAVAILABLE_NOTE}</p>
             {history.failure?.path ? (
               <p className="muted note-line mono">数据库位置：{history.failure.path}</p>
             ) : null}
             <div className="actions">
-              <button className="btn sm" onClick={() => void loadHistory()}>重试</button>
-              <button className="btn sm" disabled>导出</button>
-              <button className="btn sm" disabled>{historyClearLabel(false)}</button>
+              <button className="btn sm" onClick={() => void loadHistory()}>
+                重试
+              </button>
+              <button className="btn sm" disabled>
+                导出
+              </button>
+              <button className="btn sm" disabled>
+                {historyClearLabel(false)}
+              </button>
             </div>
           </>
         )}
 
         {history.status === "ready" && (
           <>
-            <p className="muted note-line">
-              {historySummaryText(history.view.total, history.view.events.length)}
-            </p>
-            {history.view.events.length === 0 ? (
-              <p className="muted note-line" data-history-empty>{HISTORY_EMPTY_TEXT}</p>
+            {historyEvents.length === 0 ? (
+              <p className="muted note-line" data-history-empty>
+                {HISTORY_EMPTY_TEXT}
+              </p>
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr><th>时间</th><th>动作</th><th>结果</th><th>退出码</th></tr>
-                  </thead>
-                  <tbody>
-                    {history.view.events.map((event, index) => (
-                      <tr key={`${event.at}-${index}`} data-history-row>
-                        <td className="mono">{historyTimestamp(event.at)}</td>
-                        <td title={event.message ?? undefined}>{historyActionText(event)}</td>
-                        <td>
-                          <span className={`pill ${historyOutcomeTone(event.outcome)}`}>
-                            {historyOutcomeLabel(event.outcome)}
-                          </span>
-                        </td>
-                        <td className="mono">{event.exitCode ?? "—"}</td>
+              <>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>时间</th>
+                        <th>动作</th>
+                        <th>结果</th>
+                        <th>退出码</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {visibleEvents.map((event, index) => (
+                        <tr key={`${event.at}-${index}`} data-history-row>
+                          <td className="mono">{historyTimestamp(event.at)}</td>
+                          <td title={event.message ?? undefined}>{historyActionText(event)}</td>
+                          <td>
+                            <span className={`pill ${historyOutcomeTone(event.outcome)}`}>
+                              {historyOutcomeLabel(event.outcome)}
+                            </span>
+                          </td>
+                          <td className="mono">{event.exitCode ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {historyEvents.length > HISTORY_PREVIEW && (
+                  <div className="actions">
+                    <button
+                      className="btn sm ghost"
+                      onClick={() => setShowAllHistory((current) => !current)}
+                    >
+                      {showAllHistory ? "收起" : `显示更多（${historyEvents.length - HISTORY_PREVIEW} 条）`}
+                    </button>
+                  </div>
+                )}
+                {history.view.total > historyEvents.length && (
+                  <p className="muted note-line">
+                    更早的 {history.view.total - historyEvents.length} 条未载入；导出可看全部。
+                  </p>
+                )}
+              </>
             )}
 
             {historyActionError && <p className="error-text">{historyActionError}</p>}
@@ -451,7 +696,7 @@ export function DiagnosticsPage({
               </p>
             )}
 
-            <p className="warning">{HISTORY_EXPORT_WARNING}</p>
+            <p className="muted note-line">{HISTORY_EXPORT_WARNING}</p>
             <div className="actions">
               <button
                 className="btn sm"
@@ -468,13 +713,14 @@ export function DiagnosticsPage({
                 {historyClearLabel(confirmClear)}
               </button>
               {confirmClear && (
-                <button className="btn sm ghost" onClick={() => setConfirmClear(false)}>取消清空</button>
+                <button className="btn sm ghost" onClick={() => setConfirmClear(false)}>
+                  取消清空
+                </button>
               )}
             </div>
-            <p className="muted note-line mono">数据库：{history.view.path}</p>
           </>
         )}
       </section>
-    </>
+    </div>
   );
 }

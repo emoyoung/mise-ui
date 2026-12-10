@@ -1,8 +1,8 @@
 # 项目状态
 
 Last updated: 2026-12-10
-Current milestone: 发布前置 + M7 交互改版 + M8 网络可达性 + M10 数据与位置 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 20/21 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）；M9 3/4 代码落地；M10 4/4 代码落地（M10-03 待打包验证、M10-04 UI 待真机）
-Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）；M9 卸载 3/4 代码落地（M9-01~M9-03 In progress，M9-04 Not started）；M10 数据与位置 4/4 代码落地（M10-01~M10-04 In progress，其中 M10-03 待打包验证）
+Current milestone: 发布前置 + M7 交互改版 + M8 网络可达性 + M10 数据与位置 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 22/23 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）；M9 3/4 代码落地；M10 4/4 代码落地（M10-03 待打包验证、M10-04 UI 待真机）
+Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 22/23 代码落地（M7-01~M7-09、M7-11~M7-22 In progress，M7-23 Done；M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）；M9 卸载 3/4 代码落地（M9-01~M9-03 In progress，M9-04 Not started）；M10 数据与位置 4/4 代码落地（M10-01~M10-04 In progress，其中 M10-03 待打包验证）
 
 ## Current state
 
@@ -32,9 +32,10 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 
 诊断与记录
 
-- 诊断页：安装方式与证据、可执行文件、数据/配置/缓存/shims 目录、shell 四态与依据（M4-04）、配置文件、doctor 告警全文（折叠）。
-- 只读更新检查：用户点击才调 `mise outdated --json`，不执行升级，不在启动时联网。
-- 操作历史（M4-05，ADR-0030）：安装与批量结果写入本机 SQLite，可看最近 20 条、清空（二次确认）、导出 Markdown；损坏时报错并停用写入，不删库不重建。
+- 诊断页（M7-22，ADR-0044）：五段「需要处理 → 环境 → 更新 → 工具版本 → 操作历史」。需要处理只收 doctor 告警与 shell 完全未生效，每条一句结论 + 一句后果 + 一个动作，动作直接打开对应证据；环境三行事实（mise 版本与更新路径 / shell 四态 / 配置文件与告警数），证据链、路径、修复命令与告警原文收在行下折叠区，mise 行可「打开目录」；更新拆成「mise 本体」与「本应用」两行，计划与下载说明在行下展开。
+- PATH 顺序只作提示（M7-23，ADR-0045）：`mise doctor` 的 `tool paths are not first in PATH` 描述的是当前进程，不等于命令被遮蔽；概览与诊断页都不再把它计入「需要处理」，配置行分开显示「N 条告警 · N 条提示」，证据区给出终端核对方法。
+- 只读更新检查：用户点击才调 `mise outdated --json`，结果给工具 / 当前 / 最新 / 配置请求四列并附「去安装页升级」，不执行升级，不在启动时联网。
+- 操作历史（M4-05，ADR-0030）：安装与批量结果写入本机 SQLite，默认 5 条、可展开到最近 20 条、清空（二次确认）、导出 Markdown；损坏时报错并停用写入，不删库不重建。
 - 应用自身更新（M5-03，ADR-0032）：公钥入库、检查/下载/安装三分离、端点强制 HTTPS；本地端到端验到「下载并通过签名校验」。
 
 界面与工程
@@ -46,7 +47,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
   - 安装清单只剩一个主操作「统一安装」；项内为「只装这一项」「改版本」「移除」（ADR-0038）；「改版本」是原子替换并保留范围与来源（ADR-0037）；移除后 8 秒可撤销。
   - 需确认项前置到顶部风险条；批量确认把需确认项单独分组，勾选「我已确认这 N 项」后才能执行。
   - 概览重做成三段（2026-12-09）：工具格（图标 + 名称 + 生效版本）成为主视觉，统计条改为工具 / 版本 / 未激活 / 配置管理，doctor 告警由 `warningSummary()` 翻成「结论 + 后果」并可整行点进诊断页；四张等宽统计卡与「下一步」横幅已删除。
-  - 诊断页按 mise 自身 / 环境与配置 / 工具与记录三组重排；「更新检查」改名「工具版本更新检查」。
+  - 诊断页重做为五段（M7-22，ADR-0044）：需要处理 / 环境 / 更新 / 工具版本 / 操作历史；七张同权重卡片与逐卡能力说明取消，证据收进折叠区。
   - 界面移除里程碑编号，版本号从侧栏脚注移到品牌区第二行（2026-12-09 侧栏重做后为「名称 + 版本」两行）；五个页面 lead 压到 ≤20 字，被删解释进 `?` 提示；术语表落在 `viewModel.ts` 的 `TERMS`。
   - 组合详情抽屉接入 `useDialogFocus`；`Hint` 移出按钮（修非法嵌套）；新增 6 个组件类并重建 styleguide；提示气泡改为 portal + `position: fixed`（不再被 `overflow` 裁剪）。
 - 数据与位置（M10，ADR-0043）：应用数据收口到 identifier 决定的根目录，下分 `config/`（清单 / 网络 / mise 位置）与 `state/`（引导状态 / 历史）；0.1.x 摊在根目录的文件在启动时自动迁移，只搬不删、不覆盖，SQLite 的 `-wal` / `-shm` 一起搬。设置页新增「位置」：显示应用数据目录并可打开；可指定 mise 本体解压根（留空用平台默认，填写后检测优先用它）；可指定工具安装位置（`MISE_DATA_DIR`，留空完全不干预）。两者只注入子进程环境变量，不写 mise 配置。一键安装计划里可「更改安装位置」并按新位置重算。Windows 卸载时询问是否删除个人配置。
@@ -137,6 +138,39 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
 
 ## Verification
+
+2026-12-10 PATH 顺序提示降级（M7-23，ADR-0045）：
+
+```text
+pnpm test:ui                 → 144 passed（新增 isAdvisoryWarning / warningCounts；
+                               environmentIssues 覆盖「只有顺序提示 → 空列表」）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+桌面壳（真实 mise 2026.12.4，1080×680，浅色）→ 诊断页「需要处理」2 项 → 1 项（只剩 mise 2026.12.5）；
+                               概览待办去掉 PATH 顺序（不计安装清单时只剩 mise 更新）；
+                               配置行「1 个生效 · 1 条告警 · 1 条提示」；
+                               证据区出现「顺序提示只说明本应用进程的 PATH…which node / where node」；
+                               无横向溢出
+未跑：node tools/check-desktop.mjs —— 脚本仍按旧诊断结构断言，留 M7-10 一起改
+```
+
+2026-12-10 诊断页重构（M7-22，ADR-0044）：
+
+```text
+pnpm test:ui                 → 142 passed（新增 updatePathNote / parentPath / shellModeBrief /
+                               environmentIssues / shellNameValue / 告警前缀 6 组）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+pnpm --filter @mise-ui/desktop build → 通过（gzip 151.7 kB）
+node docs/design/build.mjs   → styleguide.html 103.3 KB（新增「事实行」示例）
+node tools/check-design.mjs  → ok（37 对令牌；颜色字面量 0；字号下限 12px；!important 0）
+预览（CDP，示例数据，1280×800 / 900×900）→ 五个面板：需要处理 / 环境 386px / 更新 199px /
+                              工具版本 105px / 操作历史 342px；问题动作 open=true 且滚到 top=56；
+                              检查更新出 2 行并带「去安装页升级」；更新计划在行下展开
+                              （mise self-update / 确认 / 取消）；无横向溢出；浅色与深色均核
+桌面壳（真实 mise 2026.12.4，1080×680，浅色）→ 需要处理 2 项（mise 2026.12.5、PATH 顺序 39 个目录）；
+                              环境 1 个配置文件生效 · 2 条告警；告警折叠 42 行，容器 218/875 可滚；
+                              整页 1390px，无横向溢出
+未跑：node tools/check-desktop.mjs —— 脚本仍按旧诊断结构断言，留 M7-10 一起改
+```
 
 2026-12-10 数据收口与 mise 位置（M10-01~M10-04）：
 
@@ -430,6 +464,9 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-10（M7-23 PATH 顺序提示）** — 反馈「PATH 顺序冲突为何会误报」。原因是分类错误：`mise doctor` 只比较**当前进程** PATH 里 shims 的位置，GUI 应用继承的是启动器的环境（本机 39 个目录里是 `target\debug`、`node_modules\.bin`、WorkBuddy 运行时，还有一个坏条目 `E`）；而用户真实终端第一个 `node` 命中 mise 的 shim，profile 里也已有 `mise activate`。doctor 原文是 "may cause"，不检查同名命令是否真的被遮蔽。改为：`isAdvisoryWarning("path-order")` 归为提示，概览与诊断页都不计入「需要处理」；`warningCounts` 分开计数，配置行写「1 条告警 · 1 条提示」；证据区保留原文并给 `which node` / `where node` 核对方法。不做「一键改 PATH / 写 profile」——Windows 用户 PATH 压不过机器 PATH，写坏会让 cmd / git / 终端一起失灵。`test:ui` 144 项、tsc、build、check-design、check-docs 全过；真机「需要处理」2 → 1。
+- **2026-12-10（M7-22 诊断页）** — 按反馈「每块功能一堆描述，用户读完不知道有没有事；功能完整度与交互没达到该有的效果」重做。根因不是字数，是页面单位：一张卡 = 一个数据源（install method / app update / shell integration / doctor / outdated / history.sqlite3），七块同权重，同一结论在标题、正文首句、证据摘要各写一遍，用户必须自己拼出「我有没有事」。改成五段「需要处理 → 环境 → 更新 → 工具版本 → 操作历史」：问题只收 doctor 告警与 shell neither，动作直接打开证据；环境三行事实 + 折叠证据；两个更新并列两行（mise 本体 / 本应用）；工具版本给「去安装页升级」；历史默认 5 条。新增 `.fact-*` 与 `.todo-list.is-static`，`AppUpdateCard` 与 `LifecycleGuide` 加行内形态（首启仍用卡片）。中途三处：① `.fact-detail` 与 `.warning-details` 同权重，margin 被后写的 `.warning-details` 覆盖，改用双类名；② 历史「共 N 条，显示最近 M 条」与默认 5 条口径冲突，改为总数 + 「更早的 X 条未载入」，删掉 `historySummaryText`；③ 事实行标签列 96px 在窄窗太空，收到 80px。真实数据核出 `(unknown)` 占位符与 `mise WARN` 前缀，界面分别显示「未报告」与去前缀原文。`test:ui` 142 项、tsc、build、check-design、check-docs 全过；预览深浅色与真机浅色已核。
+
 - **2026-12-10（M10 数据与位置）** — 按反馈「配置文件与数据库收口、升级不影响、卸载可选删除；工具安装位置要能提前配置；新用户没 mise 时也能装并配置」实现。先核实 mise 的目录变量：`MISE_DATA_DIR` / `MISE_CACHE_DIR` / `MISE_CONFIG_DIR` / `MISE_STATE_DIR` 都能改变 `mise doctor` 的 dirs，`MISE_INSTALL_PATH` 用于自更新位置。定下两条边界：① 本应用数据用 `AppPaths` 收口到 identifier 根目录，分 config/state，启动时迁移 0.1.x 的散落文件（只搬不删）；② mise 位置独立 `config/mise.json`，`installRoot` 空=平台默认、`dataDir` 空=完全不干预——开发机已有 `MISE_DATA_DIR=E:/workspace/Env/Mise/data`，默认填值会把它切走。检测优先级改为「调试覆盖 → 我们装的位置（文件存在才命中）→ PATH」。一键安装新增 `plan_in` 与向导里的「更改安装位置」，显式路径才落盘。卸载用 NSIS `NSIS_HOOK_PREUNINSTALL` 询问，不删 mise 本体与工具。中途修了两处：① 设置页提示里的 `\b` 被写成退格字符（`mise\bin` → `misein`），改用 `mise/bin`；② 位置保存后刷新会让数据目录提示闪回「跟随 mise 自身」，加了上一次检测值的缓存。`cargo test` 215 项、`test:ui` 136 项、tsc/build/check 全过；迁移与注入已真机核。
 - **2026-12-10（M9-02 改版）** — 反馈「多版本放在版本管理里，卡片只放当前生效版本，管理里支持切换与删除，激活状态不支持删除」。卡片改成取 `默认 → 已安装 → 配置声明` 的第一个，多版本只在右上角写数量；`installedGroupNote` 去掉重复的「N 个默认」。抽屉「已安装版本」行加「设为默认 / 删除」，默认行删除 `disabled` + `title`，去掉可见安装路径（只留 title）。三个实现点：① 删除后不能立刻重读快照（整页 loading 会卸载抽屉与结果面板），改为本地列表更新、关闭抽屉时 `onChanged`；② 抽屉内点「设为默认」会叠一层计划弹层，两个 dialog 都在 `document` 捕获 Escape —— 把 `focus.ts` 改成面板栈，只有最上层响应键盘；③ 删除按钮的 muted 必须写成 `.btn.ghost.card-version-remove`，单类名优先级低于 `.btn.ghost`，会被覆盖成和「设为默认」一样。真机装 jq 两版本删一个走通全链路后清理；`test:ui` 136 项、tsc、`check-design` 全过。
 - **2026-12-09（M9 卸载）** — 按反馈「能安装工具却不能删除工具」实现。先读 mise 帮助确认两个命令不能混：`uninstall` 只删文件不改配置，`unuse` 只删配置并清理不再被引用的安装。定下「版本级卸载默认不改配置、工具级默认连全局配置一起删」；版本级用 `requested_version`（配置里的原始请求）匹配 `unuse`，不能用解析后的安装版本。坑：① 卸载成功后立即 `load()` 会让已安装页（连同弹层）卸载，用户看不到结果——改为关闭弹层时再刷新；② `plan_uninstall` 首次要读 `mise doctor` + `mise ls`，约 1.5s，弹层先显示「正在生成计划」；③ 测试时用 `jq@1.8.2`（无配置来源）真实安装再卸载，避免动用户的工具。`cargo test` 卸载 11 项、`test:ui` 136 项、tsc、build、`check-design`、`check-docs` 全过；浅色/深色与勾选联动已核。
@@ -489,15 +526,17 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-10 — M10 数据与位置（M10-01~M10-04）；cargo test 215 项；
-              test:ui 136 项；tsc / build / check-design / check-docs 通过；
-              迁移、位置保存与 MISE_DATA_DIR 注入已真机核；NSIS 钩子与向导 UI 未验
-Next: M10-03 在打包产物上验卸载询问；M10-04 在未装 mise 的环境过一遍位置输入；
+Last verified: 2026-12-10 — M7-22 诊断页重构（五段结构、`.fact-*`、更新行内形态）；
+              M7-23 PATH 顺序降级为提示；M10 数据与位置（M10-01~M10-04）；
+              cargo test 215 项；test:ui 144 项；tsc / build / check-design / check-docs 通过；
+              诊断页预览深浅色与真机浅色已核；NSIS 钩子、向导 UI 与 check-desktop 未验
+Next: M7-10 补 `check-desktop` 断言（诊断页新结构、问题动作、顺序提示不计入待办）；
+      M10-03 在打包产物上验卸载询问；M10-04 在未装 mise 的环境过一遍位置输入；
       M9-04 用一个全局声明且可安全删除的工具验 `mise unuse --global`；
       M8-05 干净 Windows 验「无代理装 mise → 切镜像装工具」；发布线待 smoke test
 Blocked by: M10-03 需要打包；M10-04 需要未装 mise 的环境；M8-05 与 M5-05 需要干净 Windows
 Read first: docs/STATUS.md（本节 + Known gaps）, docs/notes/ui-ux-revamp-plan.md,
-            docs/DECISIONS.md（ADR-0036 工具页入口 / ADR-0037 改版本 / ADR-0038 主操作收敛）
+            docs/DECISIONS.md（ADR-0045 PATH 提示 / ADR-0044 诊断页分层 / ADR-0038 主操作收敛）
 ```
 
 ### 结构与边界速查

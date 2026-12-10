@@ -753,6 +753,43 @@
           <div class="card">
             <div class="card-head">
               <div>
+                <span class="card-kicker">fact · fact-detail · fact-expand</span>
+                <h2>事实行</h2>
+              </div>
+              <span class="pill out">诊断页</span>
+            </div>
+
+            <div class="fact-list">
+              <div class="fact">
+                <div class="fact-main">
+                  <span class="fact-label">mise</span>
+                  <span class="fact-value mono">2026.12.4</span>
+                  <span class="fact-note">独立安装 · 由 self-update 更新</span>
+                </div>
+                <div class="fact-action"><button class="btn sm ghost">打开目录</button></div>
+              </div>
+              <div class="fact">
+                <div class="fact-main">
+                  <span class="fact-label">shell</span>
+                  <span class="fact-value"><span class="dot green"></span>activate 已启用</span>
+                  <span class="fact-note">安装的工具命令可直接使用；shims 在 PATH</span>
+                </div>
+              </div>
+              <details class="warning-details fact-detail">
+                <summary>证据与修复命令</summary>
+                <p class="note-line">证据默认收起：首屏只留结论，需要时再展开路径与命令。</p>
+              </details>
+            </div>
+
+            <p class="note-line" style="margin-top: 16px">
+              一行一个问题：标签 + 值 + 一句后果 + 至多一个动作。静态问题行用
+              <code>.todo-list.is-static</code>，整行不可点。
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
                 <span class="card-kicker">catalog</span>
                 <h2>分类入口</h2>
               </div>

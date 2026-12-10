@@ -144,8 +144,8 @@ export const VIEW_META: Record<View, { label: string; title: string; lead: strin
   diagnostics: {
     label: "诊断",
     title: "诊断与环境",
-    lead: "安装方式、shell 与配置的解释。",
-    badge: "只读 + 按需执行"
+    lead: "检查 mise、shell 与配置。",
+    badge: "本机环境"
   },
   project: {
     label: "项目",

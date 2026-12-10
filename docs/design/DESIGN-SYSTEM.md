@@ -1,6 +1,6 @@
 # 设计系统
 
-Last updated: 2026-12-08
+Last updated: 2026-12-10
 Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件；不符合的实现会被 `node tools/check-design.mjs` 拦截。
 
 ## 0. 一句话
@@ -213,6 +213,20 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - **需要处理**：`.todo-action`（`--primary-surface` 底 + 主按钮，只给安装清单）+ `.todo-list`（整行可点的 `.todo-item.is-link`，右侧 `›`，悬停 `--accent`）。告警由 `warningSummary()` 翻成「结论 + 后果」，**不摆 doctor 英文原文**；未知告警只截首行并指向诊断页。
 - **mise 运行时**：`.env-ident`（26px 等宽版本号 + 12px 平台）+ `.env-chips`（安装方式带 `?` 提示、自更新）+ `.env-checks`（三行状态点）+ `.env-facts`（配置文件名、数据目录，只显示最后一段，整条路径在 `title`）。
 - 双栏 `.overview-body` 用 `align-items: stretch`，两栏底边对齐；页脚 `.panel-foot` 用 `margin-top: auto` 贴底，不画分隔线。
+
+### 诊断页（事实行与证据折叠）
+
+诊断页按「有没有事 → 环境是什么 → 更新谁 → 检查与记录」排序，整页是 `.panel-stack` 里的若干 `.panel`。**不再一卡一数据源，也不逐卡写能力说明**（ADR-0044）。
+
+- **需要处理**：`.todo-list.is-static` + `.todo-item`。只放确定的问题（doctor 告警、shell 完全未生效）；`.todo-title` 写结论、`.todo-note` 写后果，右侧一个 `.btn.sm.ghost`。没有问题时用 `.todo-empty` + 绿点 + 「环境正常」。
+- **环境**：`.fact-list > .fact`。一行一个问题：`.fact-label`（12px 辅助色，80px 列）、`.fact-value`（13px medium，可含 6px 状态点）、`.fact-note`（12px 辅助色，一句后果）、`.fact-action`（至多一个动作）。
+  - 证据放 `.fact-detail`（`<details>` + `.warning-details`，缩进对齐值列），默认收起；首屏只留结论。
+  - 计划、下载说明、错误这类交互展开用 `.fact-expand`（整宽内嵌面板）；不要把长文本塞回事实行。
+  - 行内动作要给结果，不是解释：如「打开目录」调 `reveal_path`。
+- **更新**：两行——`mise 本体` 与 `本应用`；先把「更新谁」分开，再给各自的动作。不要用两张标题近似的卡片。
+- **工具版本 / 操作历史**：检查结果必须给出口（去安装页升级）；历史默认 5 条，可展开到最近 20 条。
+- 只读边界（不写 mise 配置、不改 shell profile）写在面板头的 `?` 里一次，不在每块重复。
+- 事实行不做整行点击；要可点就用 `.todo-item.is-link`（概览）。
 
 ### 已安装工具卡片
 
