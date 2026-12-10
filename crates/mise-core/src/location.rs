@@ -27,6 +27,8 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// 数据目录的环境变量名。
 pub const DATA_DIR_ENV: &str = "MISE_DATA_DIR";
+/// 配置目录的环境变量名（`config.toml` 所在目录）。
+pub const CONFIG_DIR_ENV: &str = "MISE_CONFIG_DIR";
 /// 本体路径的环境变量名：让 `mise self-update` 更新到同一个位置，而不是另建一份。
 pub const INSTALL_PATH_ENV: &str = "MISE_INSTALL_PATH";
 
@@ -39,6 +41,8 @@ pub struct MiseLocation {
     pub install_root: String,
     /// 工具与下载数据目录（`MISE_DATA_DIR`）。空 = 跟随 mise 自身。
     pub data_dir: String,
+    /// 全局配置目录（`MISE_CONFIG_DIR`，`config.toml` 所在）。空 = 跟随 mise 自身。
+    pub config_dir: String,
 }
 
 impl Default for MiseLocation {
@@ -47,13 +51,16 @@ impl Default for MiseLocation {
             schema_version: SCHEMA_VERSION,
             install_root: String::new(),
             data_dir: String::new(),
+            config_dir: String::new(),
         }
     }
 }
 
 impl MiseLocation {
     pub fn is_default(&self) -> bool {
-        self.install_root.trim().is_empty() && self.data_dir.trim().is_empty()
+        self.install_root.trim().is_empty()
+            && self.data_dir.trim().is_empty()
+            && self.config_dir.trim().is_empty()
     }
 
     /// 本体所在目录（`<install_root>/mise/bin`）。空值返回 None——由调用方决定默认。
@@ -77,6 +84,10 @@ impl MiseLocation {
         let data = self.data_dir.trim();
         if !data.is_empty() {
             pairs.push((DATA_DIR_ENV.to_string(), data.to_string()));
+        }
+        let config = self.config_dir.trim();
+        if !config.is_empty() {
+            pairs.push((CONFIG_DIR_ENV.to_string(), config.to_string()));
         }
         if let Some(exe) = self.exe_path() {
             pairs.push((INSTALL_PATH_ENV.to_string(), exe.display().to_string()));
@@ -138,18 +149,64 @@ fn check_dir(label: &str, value: &str) -> Result<(), String> {
 pub fn validate(location: &MiseLocation) -> Result<(), String> {
     check_dir("mise 本体位置", &location.install_root)?;
     check_dir("工具安装位置", &location.data_dir)?;
+    check_dir("配置文件位置", &location.config_dir)?;
 
     let root = location.install_root.trim();
     let data = location.data_dir.trim();
-    if !root.is_empty() && !data.is_empty() {
-        // 只拦「完全相同」。把两个位置放在同一个父目录下（`D:\Tools` 与
-        // `D:\Tools\mise-data`）是用户想「集中放」，不是错误；真正的风险只有
-        // 两者相同——`installs/` 会与 `mise/bin` 混在一起，升级与清理都会误伤。
-        if Path::new(root) == Path::new(data) {
-            return Err("mise 本体位置与工具安装位置不能是同一个目录".to_string());
-        }
+    let config = location.config_dir.trim();
+    if !root.is_empty() && !data.is_empty() && Path::new(root) == Path::new(data) {
+        // 只拦「完全相同」。放在同一个父目录下（`D:\Tools` 与 `D:\Tools\mise-data`）
+        // 是用户想「集中放」，不是错误；相同才会让 installs/ 与 mise/bin 混在一起。
+        return Err("mise 本体位置与工具安装位置不能是同一个目录".to_string());
+    }
+    if !data.is_empty() && !config.is_empty() && Path::new(data) == Path::new(config) {
+        return Err("工具安装位置与配置文件位置不能是同一个目录".to_string());
+    }
+    if !root.is_empty() && !config.is_empty() && Path::new(root) == Path::new(config) {
+        return Err("mise 本体位置与配置文件位置不能是同一个目录".to_string());
     }
     Ok(())
+}
+
+/// 平台默认的 mise 配置目录（Windows `%USERPROFILE%\.config\mise`）。
+pub fn default_config_dir() -> Option<PathBuf> {
+    std::env::var("USERPROFILE")
+        .ok()
+        .filter(|home| !home.trim().is_empty())
+        .map(|home| Path::new(&home).join(".config").join("mise"))
+}
+
+/// 把旧的全局配置复制到新的配置目录（M7-31）。
+///
+/// 只在目标不存在时复制；来源优先当前 `MISE_CONFIG_DIR`，其次平台默认。
+/// 返回来源路径；没有可复制的返回 None。复制而不是移动：用户随时可以改回去。
+pub fn copy_global_config(config_dir: &Path) -> Result<Option<PathBuf>, Error> {
+    let target = config_dir.join("config.toml");
+    if target.exists() {
+        return Ok(None);
+    }
+    let source = std::env::var(CONFIG_DIR_ENV)
+        .ok()
+        .map(PathBuf::from)
+        .map(|dir| dir.join("config.toml"))
+        .filter(|path| path.exists())
+        .or_else(|| {
+            default_config_dir()
+                .map(|dir| dir.join("config.toml"))
+                .filter(|path| path.exists())
+        });
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    fs::create_dir_all(config_dir).map_err(|source_error| Error::Io {
+        context: format!("创建配置目录 {}", config_dir.display()),
+        source: source_error,
+    })?;
+    fs::copy(&source, &target).map_err(|source_error| Error::Io {
+        context: format!("复制配置到 {}", target.display()),
+        source: source_error,
+    })?;
+    Ok(Some(source))
 }
 
 // ---------------------------------------------------------------------------

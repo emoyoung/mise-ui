@@ -77,6 +77,10 @@ pub struct DownloadPlan {
     /// 实际使用的下载通道：`cdn`（官方 CDN）或 `github`（GitHub Release）。
     /// 界面要显示它——「为什么这次没走 GitHub」是可解释性的一部分。
     pub source: &'static str,
+    /// mise 默认数据目录（未自定义时显示给用户看）。
+    pub default_data_dir: PathBuf,
+    /// mise 默认配置目录（未自定义时显示给用户看）。
+    pub default_config_dir: PathBuf,
 }
 
 impl DownloadPlan {
@@ -445,6 +449,13 @@ pub fn plan_in(
     let (install_root, bin_dir, exe_path) = paths_for(install_root.unwrap_or(local_appdata));
     let already_installed = exe_path.exists();
     let path_contains_bin = merge_path(current_path, &bin_dir.to_string_lossy()).is_none();
+    // 平台默认值：只用于界面展示「不自定义时会落在哪」，不写进配置。
+    let default_data_dir = local_appdata.join("mise");
+    let default_config_dir = local_appdata
+        .parent()
+        .and_then(Path::parent)
+        .map(|home| home.join(".config").join("mise"))
+        .unwrap_or_else(|| PathBuf::from(".config").join("mise"));
 
     Ok(DownloadPlan {
         version: release.version,
@@ -456,6 +467,8 @@ pub fn plan_in(
         path_contains_bin,
         current_path: current_path.to_string(),
         source,
+        default_data_dir,
+        default_config_dir,
     })
 }
 
@@ -558,7 +571,7 @@ fn fetch_with_curl(
         message: "系统没有 curl.exe，无法回退下载".to_string(),
     })?;
 
-    let mut command = std::process::Command::new(curl);
+    let mut command = crate::process::hidden_command(curl);
     command
         .arg("--silent")
         .arg("--show-error")
@@ -769,6 +782,12 @@ pub fn append_user_path(bin_dir: &Path) -> Result<bool, Error> {
     platform_path::append_user_path(&bin_dir.to_string_lossy())
 }
 
+/// 写一个用户级环境变量（`HKCU\Environment`），用于让终端与应用看到同一份 mise 数据。
+/// 返回是否真的改动过。空值不写。
+pub fn set_user_env(name: &str, value: &str) -> Result<bool, Error> {
+    platform_path::set_user_env(name, value)
+}
+
 #[cfg(windows)]
 mod platform_path {
     use super::{merge_path, Error};
@@ -817,7 +836,61 @@ mod platform_path {
                 context: "写入用户 PATH".to_string(),
                 source: e,
             })?;
+        // 不广播的话，资源管理器仍缓存旧环境块，新开的 cmd 也看不到新 PATH。
+        broadcast_environment_change();
         Ok(true)
+    }
+
+    /// 写一个用户级环境变量（`HKCU\Environment`），用于让终端与应用看到同一份数据。
+    pub fn set_user_env(name: &str, value: &str) -> Result<bool, Error> {
+        let value = value.trim();
+        if value.is_empty() {
+            return Ok(false);
+        }
+        let key = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey_with_flags(ENV_KEY, KEY_READ | KEY_WRITE)
+            .map_err(|e| Error::Io {
+                context: "打开用户环境变量".to_string(),
+                source: e,
+            })?;
+        let current = match key.get_raw_value(name) {
+            Ok(existing) => decode(&existing.bytes),
+            Err(_) => String::new(),
+        };
+        if current == value {
+            return Ok(false);
+        }
+        let value = RegValue {
+            bytes: encode(value).into(),
+            vtype: RegType::REG_EXPAND_SZ,
+        };
+        key.set_raw_value(name, &value).map_err(|e| Error::Io {
+            context: format!("写入用户环境变量 {name}"),
+            source: e,
+        })?;
+        broadcast_environment_change();
+        Ok(true)
+    }
+
+    /// 通知资源管理器与其他顶层窗口：环境变量变了（M7-29）。
+    fn broadcast_environment_change() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
+        };
+        let target: Vec<u16> = "Environment\0".encode_utf16().collect();
+        let mut result: usize = 0;
+        // 广播可能遇到无响应的窗口；超时后放弃，不影响变量已经写入的事实。
+        unsafe {
+            SendMessageTimeoutW(
+                HWND_BROADCAST,
+                WM_SETTINGCHANGE,
+                0,
+                target.as_ptr() as isize,
+                SMTO_ABORTIFHUNG,
+                5_000,
+                &mut result,
+            );
+        }
     }
 
     fn decode(bytes: &[u8]) -> String {
@@ -989,6 +1062,8 @@ mod tests {
             path_contains_bin: false,
             current_path: String::new(),
             source: "github",
+            default_data_dir: PathBuf::from("C:\\Local\\mise"),
+            default_config_dir: PathBuf::from("C:\\Users\\dev\\.config\\mise"),
         };
         assert!(plan.blocked_reason().is_some());
     }
@@ -1046,6 +1121,8 @@ mod tests {
             path_contains_bin: false,
             current_path: String::new(),
             source: "github",
+            default_data_dir: PathBuf::from("C:\\Local\\mise"),
+            default_config_dir: PathBuf::from("C:\\Users\\dev\\.config\\mise"),
         };
 
         let mut received = 0u64;

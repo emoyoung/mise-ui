@@ -6,7 +6,7 @@ import { RegistryPicker } from "../features/tools/RegistryPicker";
 import { Hint } from "../components/Hint";
 
 /**
- * 安装工具（M7-04 / M7-11）。
+ * 浏览工具（M7-04 / M7-11）
  *
  * 这一页只做「从 registry 找工具」：默认动作是最新版——「安装」走计划确认，
  * 「加入清单」只记录，之后统一安装。要指定版本或发行版时才用「选择版本」。
@@ -44,7 +44,7 @@ export function ToolsPage({
         <div>
           <span className="card-kicker">mise registry</span>
           <h2>
-            安装新工具
+            选择工具
             <Hint label="版本与清单">
               默认安装最新版，具体版本由 mise 解析。需要固定版本或指定发行版时，选择版本。
               加入清单只记录选择，不执行安装。

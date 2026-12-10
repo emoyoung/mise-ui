@@ -174,6 +174,8 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 `.search` / `.input`（高 32、`--input` 描边、聚焦 3px 焦点环）；`.seg`（轨道 `--muted`、选中项抬到 `--card` + `--shadow-sm`）。分段控件不用彩色填充表示选中。
 
+路径字段用 `.input-row`：输入框 + `.btn.sm.ghost`「浏览…」。手输保留（路径常来自文档、聊天记录或另一台机器），按钮只调用系统目录选择，不替代输入。设置页的两行路径字段用 `.settings-fields.paths` 单列——两列会把输入框压到约 260px，长路径不可读。预览（非 Tauri）里按钮禁用并说明原因。
+
 ### 开关
 
 `.switch-field > .switch-label + .switch`（`role="switch"` + `aria-checked`，34×20，圆钮 14）。
@@ -301,11 +303,13 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 **位置面板**（`data-settings-location`，放在最前——它比网络更基础）：
 
-- 三块：应用数据（只读）、mise 本体位置（输入）、工具安装位置（输入）。
+- 四块：应用数据（只读）、mise 本体位置（输入）、工具安装位置（输入）、配置文件位置（输入）。
 - 应用数据：`.settings-ident` 里三行——`.settings-label` 14 medium、路径 `.settings-note.mono`、一句「配置在 `config/`，历史在 `state/`」；右侧 `.btn.sm.ghost`「打开目录」。路径用 mono，方便与文件管理器对照；**不要**做成可编辑输入框，用户改不了（改 `identifier` 等于换目录）。
-- 两个位置输入用 `.settings-fields`（2 列）里的 `.field` + `.input`，`placeholder` 写默认值：
+- 两个位置输入用 `.settings-fields.paths`（**单列**）里的 `.field` + `.input-row`（输入框 + `.btn.sm.ghost`「浏览…」），`placeholder` 写默认值：
   - 本体位置：`%LOCALAPPDATA%` 的真实值（后端给 `defaultInstallRoot`）；
-  - 工具安装位置：`跟随 mise（<当前 data 目录>）`，没有 mise 时写「跟随 mise 自身」。
+  - 工具安装位置：`跟随 mise（<当前 data 目录>）`，没有 mise 时写「跟随 mise 自身」；
+  - 配置文件位置：`跟随 mise（<默认 config 目录>）`，后端给 `defaultMiseConfigDir`。
+  - 三项都留空 = 不接管；填了才写 `MISE_DATA_DIR` / `MISE_CONFIG_DIR`。单列的理由：两列时输入框只剩约 260px，长路径与按钮互相挤，用户看不到自己填的目录。
 - hint 必须说清后果：「留空 = 用 PATH / 跟随 mise」「填写后只影响本应用」「不写 mise 配置」。
 - 面板底部 `.settings-actions`：左「设置保存在 `<path>`」，右「保存位置」。**独立保存**，不与网络共用一个按钮——位置影响检测与安装，改动需要单独确认。
 - 迁移提示用 `.note-line`（不是警告）：搬走旧文件不是错误；迁移失败才用 `.warning` 并列出文件。
@@ -327,14 +331,24 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - 「复用」项不显示下载源：它不会下载，写了只会让人以为还要再下一遍。
 - 运行态同样显示（批量进度条上方、mise 一键安装的下载进度下方），因为「慢」发生在运行时，不是计划时。
 
-### 一键安装的位置选择（M10-02）
+### 批量安装的运行态（进度与日志）
 
-计划态默认只显示「安装到 `<binDir>`」。位置是高级项，折叠在 `.text-link`「更改安装位置」后面：
+- **两条进度条分工**：`.batch-bar`（6px，`--primary`）表示「项」的进度；`.batch-bar.is-download`（3px，`--accent`）表示当前项的字节进度，放在总条下方，配一行 `.batch-download-note`（`当前下载 68% · 96 MB / 141 MB · 88 kB/s`）。不要合成一条——「第几项」与「这一项下了多少」是两件事。
+- **日志按任务替换**：后端把 mise 的 `\r` 进度帧标为 `transient`；前端按任务 key 替换同一条，不追加。任务结束时移除该项的进度行，只留「✓ / ✗」结论。
+- **日志行分两档**：`.batch-log-line` 用 `--foreground`（历史事件），`.batch-log-progress` 用 `--faint`（会被下一次刷新替换的状态）。进度行不是历史，不该和完成/报错同样亮。
+- 日志容器固定高度、自动滚到底部；不要让用户以为日志到底了还在等。
+- 进度解析失败时只隐藏下载条，日志照常显示原文；不要因为格式变化让安装失败。
 
-- 展开后 `.install-path`：两个 `.field` + `.input`（宽度 100%）——「安装位置」（本体解压根，`placeholder` 用当前计划的 `installRoot`）与「工具安装位置（可选）」（`placeholder` 写「跟随 mise 自身」）；下方两个动作「按此位置重新计算」「收起」。
-- 两个输入都**不预填**，避免用户以为必须改。只有本体位置影响计划（`binDir` / `alreadyInstalled`），所以「重新计算」只在它变化时启用；工具位置在安装前校验、成功后落盘。
-- 改完必须重新出计划：`binDir`、`alreadyInstalled` 都会变，不能只改显示。重新计算前按钮 `disabled`（值没变时）。
-- 只有用户显式填过才在安装成功后写入 `config/mise.json`；用默认路径装不落盘，未来平台默认变化才能跟随。
+### 一键安装的位置选择（M10-02 / M7-31）
+
+计划态先显示三行默认位置（`.kv`）：mise 本体（`binDir`）、工具目录、配置目录；默认跟随 mise，不写 `MISE_DATA_DIR` / `MISE_CONFIG_DIR`。位置是高级项，折叠在 `.text-link`「自定义安装位置」后面：
+
+- 展开后 `.install-path`：根目录 + `DirectoryButton`（`placeholder` 用 `plan.installRoot`）；下方「mise 本体（随根目录）」只读展示 `<根>\mise\bin`。
+- 工具目录与配置目录各一个 `.field` + `.input-row`，初始值由根目录派生（`mise-data` / `mise-config`）；可单独改，改过的项不随根目录重算。
+- 改根目录必须重新出计划：`binDir`、`alreadyInstalled` 都会变。重新计算前按钮 `disabled`（值没变时）。
+- 只有用户显式填过才在安装成功后写入 `config/mise.json` 并同步用户环境变量；用默认路径装不落盘，未来平台默认变化才能跟随。
+- 目标目录由后端校验：等于或位于 mise-ui 自身安装目录时拒绝（升级/卸载会删除），错误在计划阶段显示，不静默接受。
+- 自定义配置目录时，新目录没有 `config.toml` 就从旧全局配置复制一份（不移动原文件）；完成页要说明来源。
 
 ### 首次启动引导
 

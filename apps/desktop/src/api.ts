@@ -415,7 +415,7 @@ export interface BatchPlan {
  */
 export type BatchEvent =
   | { kind: "started"; index: number; total: number; spec: string; command: string }
-  | { kind: "line"; index: number; stream: "stdout" | "stderr"; line: string }
+  | { kind: "line"; index: number; stream: "stdout" | "stderr"; line: string; transient: boolean }
   | {
       kind: "finished";
       index: number;
@@ -518,6 +518,41 @@ export async function detectMise(): Promise<MiseInfo> {
  */
 export async function detectInstallMethod(): Promise<InstallMethodReport> {
   return invoke<InstallMethodReport>("detect_install_method");
+}
+
+/** 把 shims 加入用户 PATH 的结果；`changed=false` 表示原本就在 PATH 里。 */
+export interface ShimsPathOutcome {
+  shims: string;
+  changed: boolean;
+}
+
+/**
+ * 把 mise 的 shims 目录加入**用户级** PATH（M7-29）。
+ * 只影响之后新开的终端；不改系统 PATH，也不写 shell profile。
+ */
+export async function appendShimsToPath(): Promise<ShimsPathOutcome> {
+  return invoke<ShimsPathOutcome>("append_shims_to_path");
+}
+
+/** 同步到用户环境的结果；`pathChanged` / `dataChanged` 表示这次真的写了什么。 */
+export interface EnvSyncOutcome {
+  binDir: string;
+  dataDir: string | null;
+  configDir: string | null;
+  pathChanged: boolean;
+  dataChanged: boolean;
+  configChanged: boolean;
+  /** 旧配置被复制到新目录时的来源路径。 */
+  configCopied: string | null;
+}
+
+/**
+ * 把应用正在使用的 mise 位置与数据目录写入**用户级**环境变量（M7-30）。
+ * 终端与应用看到同一份数据后，PowerShell 的 `mise list` 才不会 `(missing)`，
+ * cmd 也能找到 mise。只写 HKCU，不改系统环境；已打开的终端仍需新开。
+ */
+export async function syncUserEnvironment(): Promise<EnvSyncOutcome> {
+  return invoke<EnvSyncOutcome>("sync_user_environment");
 }
 
 /**
@@ -738,6 +773,10 @@ export interface MiseDownloadPlan {
   alreadyInstalled: boolean;
   pathContainsBin: boolean;
   currentPath: string;
+  /** mise 默认数据目录；未自定义时展示给用户看。 */
+  defaultDataDir: string;
+  /** mise 默认配置目录；未自定义时展示给用户看。 */
+  defaultConfigDir: string;
 }
 
 /** 一键安装的推送事件（Tauri 事件 `mise-install://progress`）。 */
@@ -747,7 +786,18 @@ export type MiseInstallEvent =
   | { phase: "path" }
   | {
       phase: "done";
-      result: { version: string; exePath: string; binDir: string; pathChanged: boolean };
+      result: {
+        version: string;
+        exePath: string;
+        binDir: string;
+        pathChanged: boolean;
+        dataDir: string | null;
+        dataChanged: boolean;
+        shimsChanged: boolean;
+        configDir: string | null;
+        configChanged: boolean;
+        configCopied: string | null;
+      };
     }
   | { phase: "failed"; message: string };
 
@@ -762,12 +812,14 @@ export function planMiseDownload(installRoot?: string | null): Promise<MiseDownl
 export function installMiseFromGithub(
   confirmed: boolean,
   installRoot?: string | null,
-  dataDir?: string | null
+  dataDir?: string | null,
+  configDir?: string | null
 ): Promise<void> {
   return invoke<void>("install_mise_from_github", {
     confirmed,
     installRoot: installRoot ?? null,
-    dataDir: dataDir ?? null
+    dataDir: dataDir ?? null,
+    configDir: configDir ?? null
   });
 }
 
@@ -926,6 +978,8 @@ export interface MiseLocation {
   installRoot: string;
   /** 工具与下载数据目录（MISE_DATA_DIR）；空 = 跟随 mise 自身。 */
   dataDir: string;
+  /** 全局配置目录（MISE_CONFIG_DIR，config.toml 所在）；空 = 跟随 mise 自身。 */
+  configDir: string;
 }
 
 export interface Migration {
@@ -948,12 +1002,17 @@ export interface SettingsView {
   recovered: boolean;
   /** 平台默认解压根，作为输入框占位；空 = 当前平台不支持一键安装。 */
   defaultInstallRoot: string;
+  /** mise 默认数据目录。 */
+  defaultDataDir: string;
+  /** mise 默认配置目录。 */
+  defaultMiseConfigDir: string;
 }
 
 export const EMPTY_MISE_LOCATION: MiseLocation = {
   schemaVersion: 1,
   installRoot: "",
-  dataDir: ""
+  dataDir: "",
+  configDir: ""
 };
 
 export function getSettings(): Promise<SettingsView> {

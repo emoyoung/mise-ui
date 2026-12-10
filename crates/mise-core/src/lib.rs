@@ -25,6 +25,7 @@ pub mod network;
 pub mod paths;
 pub mod preflight;
 pub mod presets;
+pub mod process;
 pub mod project;
 pub mod shell_integration;
 pub mod stream;

@@ -19,8 +19,7 @@
         "minWidth": 900,
         "minHeight": 640,
         "resizable": true,
-        "fullscreen": false,
-        "theme": "Dark"
+        "fullscreen": false
       }
     ],
     "security": {

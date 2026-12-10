@@ -4,6 +4,15 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-10
+
+第一个正式版本：Windows / macOS / Linux 三平台（均未签名）。下面是自项目开始以来用户可见的能力与修复。
+
+### Changed
+
+- 侧边栏「工具」分组第一项由「安装」改为「浏览」，页面标题改为「浏览工具」，与「已安装」区分；工具页卡片标题由「安装新工具」改为「选择工具」。
+- 侧边栏底部「重新查看引导」改为轻量文本入口并推到底部，与「非官方界面」说明拉开间距，不再是带焦点框的大按钮。
+
 ### Added
 
 - 应用数据收口到固定目录（ADR-0043）：
@@ -43,6 +52,15 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
   - 未识别的 doctor 告警去掉 `mise WARN` 日志前缀；`(unknown)` 统一显示「未报告」。
   - 删除诊断页的「重新读取状态」按钮：顶栏「重新检测」会重新读取整页状态。
 - PATH 顺序告警降级为提示：`mise doctor` 的 `tool paths are not first in PATH` 描述的是**启动本应用的进程**（图形界面启动时由启动器决定），不等于你的终端里命令被遮蔽。概览与诊断页不再把它计入「需要处理」；配置行分开显示「N 条告警 · N 条提示」，证据区给出 `which node`（Windows 为 `where node`）的核对方法。
+- 三处目录输入加上「浏览…」系统目录选择（ADR-0046）：设置页的 mise 本体位置与工具安装位置、首启的自定义安装位置、项目页的扫描目录。手输保留；按钮只填值，不自动保存或扫描。设置页的位置字段改为单列，长路径不再被压到 260px。
+- 不再弹出 cmd 黑框（ADR-0047）：应用发起的 `mise` / `curl` / `taskkill` 等控制台子进程统一加 `CREATE_NO_WINDOW`；11 处调用全部走 `process::hidden_command`。
+- 批量安装的下载日志不再刷屏（ADR-0048）：同一工具的进度行按任务替换，完成后只留「✓ 完成」；新增按字节的下载进度条与「当前下载 68% · 96 MB / 141 MB · 88 kB/s」。解析不了进度时退回纯文本，不影响安装。
+- 安装位置不能选 mise-ui 自己的安装目录：升级或卸载会删除该目录，现在会直接拒绝并说明原因（子目录同样拒绝，父级不受影响）。
+- 批量安装成功后自动从清单移除对应项；失败、取消与未执行项保留，便于「重试失败项」。不再需要手动逐项删除。
+- 新机器上「shims 不在 PATH」会进入概览「需要处理」；诊断页可二次确认后把 shims 加入用户 PATH。写入后广播环境变更，应用内「重新检测」**立即生效**，不必重启；已打开的终端仍需新开（新终端从资源管理器继承新 PATH）。若系统里已装同名程序（如 java），系统 PATH 优先，界面会说明需改用 PowerShell + activate 或移除旧版本。
+- 设置页位置可「同步到用户环境」，**首启一键安装时也会自动完成**：把 mise 本体加入用户 PATH，把工具安装位置写入 `MISE_DATA_DIR` 并把 shims 加入 PATH。此前这些只注入应用子进程，终端里的 mise 会看默认目录（`mise list` 显示 `(missing)`），cmd 甚至找不到 mise；装完新开终端即一致。
+- 修复默认主题：打包后的 CSP（`script-src 'self'`）会拦掉 `index.html` 的内联主题脚本，且窗口配置强制 `"theme": "Dark"`，导致「跟随电脑」实际总是黑色。改为外部 `theme-init.js`（同源脚本，CSP 允许）并移除窗口强制主题；首帧兜底改为浅色。系统为深色时仍会显示深色，这是「跟随电脑」的预期。
+- 首启安装支持「一个安装根派生三处」：选根目录 `D:\mise` 后，本体在 `D:\mise\mise`、工具在 `D:\mise\mise-data`、配置在 `D:\mise\mise-config`，工具与配置仍可单独改。默认不接管 mise 原生位置；安装成功写 `MISE_CONFIG_DIR`，新配置目录为空时从旧全局配置复制一份。首启主按钮下方加低调的网络/代理入口，可跳过。
 - mise 一键安装改为**官方 CDN 优先**：`mise.jdx.dev/VERSION` → `SHASUMS256.txt` → zip，失败再回退 GitHub Release。两条通道都校验 SHA-256，国内网络不再必须先连上 GitHub 才能装 mise。
 - 工具详情支持按版本通道筛选：`全部 / 稳定版 / LTS`。LTS 按各工具公开约定推断（node 偶数主版本、java 8/11/17/21/25…、dotnet 偶数主版本），每条 LTS 线只列最新补丁；没有 LTS 约定的工具只提供「稳定版」，不硬造一档。预发布版本（alpha / beta / rc / nightly）带「预发布」标记，可一键排除。
 

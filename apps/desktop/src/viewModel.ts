@@ -834,6 +834,17 @@ export function basketKey(item: Pick<BasketItem, "tool" | "version" | "edition">
   return edition ? `${tool}@${version}#${edition}` : `${tool}@${version}`;
 }
 
+/**
+ * 批量结束后从清单移除成功项；失败、取消与未执行项保留，供重试。
+ * 用 `basketKey` 匹配，因为同一工具可以有多个版本/发行版。
+ */
+export function basketAfterBatch(basket: Basket, succeededKeys: string[]): Basket {
+  if (succeededKeys.length === 0) return basket;
+  const done = new Set(succeededKeys);
+  const items = basket.items.filter((item) => !done.has(basketKey(item)));
+  return items.length === basket.items.length ? basket : { ...basket, items };
+}
+
 /** 展示用的工具规格，例如 `node@24.21.0`；未指定版本时标注由 mise 解析。 */
 export function itemSpec(item: Pick<BasketItem, "tool" | "version" | "edition">): string {
   const tool = item.tool.trim();
@@ -1141,7 +1152,23 @@ export function installOutcomeNote(outcome: InstallOutcome): string {
 // 这里把推送事件折成界面状态：计划 → 确认 → 运行（滚动日志）→ 汇总。
 // ---------------------------------------------------------------------------
 
-export type BatchLogLine = { stream: "stdout" | "stderr"; line: string };
+export type BatchLogLine = {
+  stream: "stdout" | "stderr";
+  line: string;
+  /** 进度行：替换同 key 的上一条，不追加。 */
+  transient?: boolean;
+  /** 进度行所属任务（行首 token，如 `java@…`、`mise`）。 */
+  key?: string;
+  /** 从进度行解析出的字节进度；解析失败时为空，不影响日志本身。 */
+  progress?: BatchProgress | null;
+};
+
+export interface BatchProgress {
+  received: number;
+  total: number;
+  /** 原始速度文本（如 `116 kB/s`），直接显示，不做单位换算。 */
+  speed: string | null;
+}
 
 export type BatchDone = {
   cancelled: boolean;
@@ -1151,6 +1178,8 @@ export type BatchDone = {
   skipped: number;
   /** 失败项的计划，用于「重试失败项」——重试仍走同一条计划/执行路径。 */
   failedPlans: InstallPlan[];
+  /** 成功项的清单键：批次结束后从清单移除，失败/取消/未执行项保留。 */
+  succeededKeys: string[];
 };
 
 export type BatchState =
@@ -1166,6 +1195,8 @@ export type BatchState =
       spec: string;
       logs: BatchLogLine[];
       failedPlans: InstallPlan[];
+      /** 已成功项的清单键：批次结束后据此从清单移除。 */
+      succeededKeys: string[];
       cancelRequested: boolean;
     }
   | { status: "done"; result: BatchDone }
@@ -1184,13 +1215,58 @@ export function batchStarted(plan: BatchPlan): BatchState {
     spec: "",
     logs: [],
     failedPlans: [],
+    succeededKeys: [],
     cancelRequested: false
   };
 }
 
 function appendLog(logs: BatchLogLine[], entry: BatchLogLine): BatchLogLine[] {
-  const next = [...logs, entry];
-  return next.length > MAX_BATCH_LOG_LINES ? next.slice(next.length - MAX_BATCH_LOG_LINES) : next;
+  const key = entry.key ?? batchLogKey(entry.line);
+  const progress = entry.transient ? parseBatchProgress(entry.line) : null;
+  const next = { ...entry, key, progress };
+  if (!entry.transient) return trimLogs([...logs, next]);
+  // 进度行替换同任务的上一条，位置不动：日志不会每 100ms 长一行。
+  const index = key
+    ? logs.findIndex((candidate) => candidate.transient && candidate.key === key)
+    : -1;
+  if (index >= 0) {
+    const merged = [...logs];
+    merged[index] = next;
+    return merged;
+  }
+  return trimLogs([...logs, next]);
+}
+
+/**
+ * 从 `1.6/141.3 MB · 116 kB/s` 这类进度行解析字节进度。
+ *
+ * mise 的格式可能随版本变化，所以解析失败只返回 null，界面退回纯文本，
+ * 不让进度条成为「必须解析成功」的脆弱依赖。
+ */
+export function parseBatchProgress(line: string): BatchProgress | null {
+  const match = /([\d.]+)\s*\/\s*([\d.]+)\s*(B|KB|MB|GB)\b/i.exec(line);
+  if (!match) return null;
+  const unit = match[3].toUpperCase();
+  const scale = unit === "GB" ? 1024 ** 3 : unit === "MB" ? 1024 ** 2 : unit === "KB" ? 1024 : 1;
+  const received = Math.round(Number(match[1]) * scale);
+  const total = Math.round(Number(match[2]) * scale);
+  if (!Number.isFinite(received) || !Number.isFinite(total) || total <= 0) return null;
+  const speed = /([\d.]+)\s*(?:KB|MB|GB)\/s/i.exec(line)?.[0] ?? null;
+  return { received: Math.min(received, total), total, speed };
+}
+
+function trimLogs(logs: BatchLogLine[]): BatchLogLine[] {
+  return logs.length > MAX_BATCH_LOG_LINES ? logs.slice(logs.length - MAX_BATCH_LOG_LINES) : logs;
+}
+
+/**
+ * 进度行首行的任务名（`java@temurin-25.0.5+8.0.LTS`、`mise`）。
+ * 续行与「1.6/141.3 MB」这类字节行没有任务名，返回空串——它们已经与主行合并。
+ */
+export function batchLogKey(line: string): string {
+  const first = line.split("\n")[0]?.trim() ?? "";
+  const match = /^([A-Za-z][A-Za-z0-9_.@/+-]*)/.exec(first);
+  return match?.[1] ?? "";
 }
 
 /** 事件 → 状态。未知阶段或未在运行时收到行事件，都不改写状态（防乱序事件把界面带偏）。 */
@@ -1206,10 +1282,11 @@ export function applyBatchEvent(state: BatchState, event: BatchEvent): BatchStat
         cancelled: event.cancelled,
         succeeded: event.succeeded,
         failed: event.failed,
-        cancelledItems: event.cancelledItems,
-        skipped: event.skipped,
-        failedPlans
-      }
+      cancelledItems: event.cancelledItems,
+      skipped: event.skipped,
+      failedPlans,
+      succeededKeys: state.status === "running" ? state.succeededKeys : []
+    }
     };
   }
   if (state.status !== "running") return state;
@@ -1225,12 +1302,24 @@ export function applyBatchEvent(state: BatchState, event: BatchEvent): BatchStat
   }
 
   if (event.kind === "line") {
-    return { ...state, logs: appendLog(state.logs, { stream: event.stream, line: event.line }) };
+    return {
+      ...state,
+      logs: appendLog(state.logs, {
+        stream: event.stream,
+        line: event.line,
+        transient: event.transient,
+        key: batchLogKey(event.line)
+      })
+    };
   }
 
   const plan = state.plans[event.index];
   const failedPlans =
     event.status === "failed" && plan ? [...state.failedPlans, plan] : state.failedPlans;
+  const succeededKeys =
+    event.status === "succeeded" && plan
+      ? [...state.succeededKeys, basketKey(plan)]
+      : state.succeededKeys;
   const label =
     event.status === "succeeded"
       ? `✓ ${event.spec} 完成`
@@ -1240,9 +1329,13 @@ export function applyBatchEvent(state: BatchState, event: BatchEvent): BatchStat
   return {
     ...state,
     failedPlans,
-    logs: appendLog(state.logs, {
-      stream: event.status === "failed" ? "stderr" : "stdout",
-      line: label
+    succeededKeys,
+    // 该项已经结束：移除它的进度行，否则日志里会留下「还在下载」的假象。
+    logs: appendLog(
+      state.logs.filter((entry) => !(entry.transient && entry.key === event.spec)),
+      {
+        stream: event.status === "failed" ? "stderr" : "stdout",
+        line: label
     })
   };
 }
@@ -2276,4 +2369,30 @@ export const ONBOARDING_MISSING_LEAD = "本机尚未安装 mise。选择一种�
 /** 首启「已装 mise」的一句话：状态 + 下一步。 */
 export function onboardingReadyLead(version: string): string {
   return `mise ${version} 已就绪。选择工具加入清单，不会直接安装。`;
+}
+
+/** 目录对话框的参数（M7-24）：只选目录、单选。 */
+export interface DirectoryDialogOptions {
+  directory: true;
+  multiple: false;
+  title: string;
+  defaultPath?: string;
+}
+
+/**
+ * 当前值优先作为对话框起点；为空或只有空白时用兜底值。
+ * 不传空字符串——那会让对话框把「当前目录」当成一个用户填进来的路径。
+ */
+export function directoryDialogOptions(
+  label: string,
+  value: string,
+  fallback?: string
+): DirectoryDialogOptions {
+  const start = value.trim() || fallback?.trim();
+  return {
+    directory: true,
+    multiple: false,
+    title: `选择${label}`,
+    ...(start ? { defaultPath: start } : {})
+  };
 }

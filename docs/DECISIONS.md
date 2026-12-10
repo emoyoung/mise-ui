@@ -1551,3 +1551,205 @@ v0.1 只做自签名，**不申请 SignPath，也不购买商业证书**。分�
 - 修复后：诊断页「需要处理 1 项」；概览待办只剩安装清单与「mise 有新版本」；配置行「1 个生效 · 1 条告警 · 1 条提示」。
 - 证据区出现「顺序提示只说明启动本应用的进程 PATH，不代表你的终端。在终端执行 which node（Windows 为 where node），应指向 mise 的 shims。」
 - `pnpm test:ui` 144 项通过（新增 `isAdvisoryWarning` / `warningCounts` 两组，`environmentIssues` 覆盖「只有顺序提示 → 空列表」）。
+
+## ADR-0046 — 目录类路径提供系统选择器，手输保留
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+三处需要目录：设置页的「mise 本体位置」「工具安装位置」、首启的「自定义安装位置」、项目页的「扫描项目目录」。此前全部是纯文本输入，`ProjectPage` 的注释还明确写着「用系统目录选择器需要额外的 Tauri 插件，v0.1 保持零新依赖」。实际使用里，用户要逐层打开文件管理器复制路径，或在另一台机器上翻文档；路径长、反斜杠与空格容易出错，输入框又不校验存在性，错误要等到点「保存」或「扫描」才暴露。
+
+**Decision**
+1. 引入官方 `tauri-plugin-dialog`（Rust `tauri-plugin-dialog = "2"` + 前端 `@tauri-apps/plugin-dialog`），capability 只加 `dialog:allow-open`：只开「选择」，不开放保存、消息框或文件读写。
+2. **手输保留**，按钮只是第二条路径。路径常来自文档、聊天记录或另一台机器，粘贴比逐层点开快；只做选择器会强迫用户从磁盘根开始找。
+3. 统一组件 `DirectoryButton`（`components/DirectoryButton.tsx`）：输入框仍在调用方，组件只负责按钮、调用与失败提示。参数由 `directoryDialogOptions`（`viewModel.ts`）生成——`directory: true`、`multiple: false`、标题「选择<字段名>」、当前值优先作为 `defaultPath`，都为空时不传空串。
+4. 三处接入：设置页两个位置字段、首启 `.install-path` 两个字段、项目页扫描目录。
+5. 设置页位置字段从两列改单列（`.settings-fields.paths`）：两列时输入框只剩约 260px，长路径与「浏览…」互相挤。
+6. 预览（非 Tauri）里按钮禁用，`title` 说明「目录选择仅在桌面应用中可用」，不假装能打开。
+
+**Consequences**
+- 新增一个官方插件与两层依赖（Rust 侧带入 `rfd` 等），release 增量构建 57s（含新插件与链接），安装包体积略增。
+- 权限面扩大一格：`dialog:allow-open` 只能打开选择对话框，不能读写文件；仍不写 mise 配置、不改 shell profile。
+- 选择目录只填值，不自动保存、不自动扫描：设置页仍需点「保存位置」，项目页仍需点「扫描目录」。避免「选完就悄悄写盘」。
+- 取消选择（返回 `null`）不改动当前值；失败时在字段下方显示一行错误，不弹全局错误框。
+- 手输仍是唯一能在预览/无桌面环境使用的方式；组件在非 Tauri 下禁用而不是隐藏，布局不跳。
+
+**Alternatives**
+- 自写 Rust 命令包 `rfd`：代码更多，权限边界要在自定义命令里重新说明，且父窗口/异步处理容易出错。拒绝。
+- 输入框加路径补全：Windows 路径补全不可靠（网络盘、权限、大小写），且仍要求用户知道层级。拒绝。
+- 去掉手输，只保留选择器：丢失粘贴与跨机器复制的场景。拒绝。
+- 保持两列布局：实测输入框 260px，长路径不可读。拒绝。
+
+**Evidence**
+2026-12-10 桌面壳（tauri dev，CDP，1280×800，真实 mise）：
+- 设置页：`.settings-fields.paths` 单列，两个输入框各 856px、按钮 52px，无横向溢出；点击「浏览mise 本体位置」后按钮进入「打开中…」，未出现错误（原生对话框等待选择）。
+- 项目页：输入框 780px、「浏览…」+「扫描目录」78px，仍在一行。
+- `pnpm test:ui` 145 项通过（新增 `directoryDialogOptions` 覆盖单选/标题/起点兜底）；`tsc` 通过。
+
+## ADR-0047 — 所有控制台子进程统一隐藏窗口
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+应用会在多个时机启动控制台程序：`mise`（检测、安装、升级、探测）、`curl.exe`（下载回退通道）、`taskkill`（取消安装时的进程树终止）。Windows 上 GUI 进程启动控制台子进程会分配一个新的控制台窗口，用户看到的是「用着用着弹出一个 cmd 黑框」。代码里有 11 处 `Command::new`，各自独立，补一处漏一处就会复现。
+
+**Decision**
+1. 新增 `mise_core::process::hidden_command`：构造命令后，Windows 下设置 `CREATE_NO_WINDOW`（`0x0800_0000`）；macOS/Linux 原样返回。
+2. 全部 11 处改走该入口：`binary::run`、`stream::Runner::spawn`、`stream::terminate_tree`（taskkill / kill）、`mise_install` 的 curl 回退、`network` 的两处 probe、桌面壳的 `explorer.exe` / `open` / `xdg-open`。
+3. 不再直接 `Command::new`；新增调用必须走 `process::hidden_command`。
+4. 单测验证隐藏窗口不影响 stdout/stderr 捕获：`cmd /C echo ok` 与 `sh -c echo ok` 都拿到输出。
+
+**Consequences**
+- 应用发起的 mise/curl/taskkill 不再闪窗；mise 自己再起的下载子进程继承无控制台环境，通常也不会新建窗口。
+- `CREATE_NO_WINDOW` 只影响控制台分配，不改变管道、退出码与环境变量；`explorer.exe` 仍会正常打开窗口（它本身不是控制台程序）。
+- 用户自己终端里的 mise 不受影响；本改动只作用于应用启动的子进程。
+- 若将来引入需要交互式控制台的命令，必须显式绕开该入口，并在代码里说明原因。
+
+**Alternatives**
+- 只改 `mise` 调用：curl 回退与 taskkill 仍会闪窗，问题只解决一半。拒绝。
+- 用 shell 的隐藏窗口参数包一层：多一次进程启动，参数转义更脆弱，且包装层自身也可能闪窗。拒绝。
+- 在清单文件里声明 `windows_subsystem = "windows"`：那是应用自身不显示控制台，与子进程无关。不适用。
+
+**Evidence**
+2026-12-10 本机：`pnpm test:core` 216 项通过（含 `hidden_command_still_runs_and_captures_output`）；应用启动、检测与一次探测期间未再出现新的控制台窗口。
+
+## ADR-0048 — 批量安装日志按任务替换进度；安装位置拒绝应用目录
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+两个问题在实际安装时暴露：
+1. mise 的下载进度用 `\r` 原地刷新，`stream::read_lines` 把每个片段当成一行发给前端，前端只追加。141 MB 的 Java 安装会刷出几百行 `java@… downloading`、`1.6/141.3 MB · 116 kB/s`，日志区看起来在「疯狂滚动」。同时顶部进度条按「项」计算，单项安装时永远是 0%，下载再久也没有进度感。
+2. 引导安装允许用户把 mise 本体装到任意目录，包括 mise-ui 自己的安装目录。NSIS 升级/卸载会删除 `$INSTDIR`，装在里面的 mise 与已下载工具会被一起删掉。
+
+**Decision**
+1. **识别进度行**：`downloading`、`kB/s`/`MB/s`、`1.6/141.3 MB`、`mise 0/1 · 18.1s`、`[###]` 等视为进度；同一帧的「主行 + 字节行」合并成一条，标记 `transient`。
+2. **替换而不是追加**：前端按任务 key（行首工具名）替换同 key 的进度行，位置不动；任务 `finished` 时移除该项的进度行，只留「✓/✗」结论。日志行数从几百降到「任务数 + 事件数」。
+3. **字节进度条**：从进度行解析 `received/total` 与速度，在按「项」的总进度条下方加一条更细的下载条与「当前下载 N% · 48 MB / 141 MB · 116 kB/s」。解析失败只退回文本，不阻塞。
+4. **安装位置防护**：`resolve_install_root` 在返回前检查目标是否等于或位于 `current_exe().parent()` 内，命中就拒绝并说明「升级或卸载会连同它一起删除」。路径比较归一化大小写与斜杠；默认根 `%LOCALAPPDATA%` 是应用目录的父级，不受影响。
+5. 只在前端做替换与解析，不新增后端命令；后端只多一个 `transient` 字段。
+
+**Consequences**
+- 日志区稳定：每项最多两行进度（主行 + 字节行），随下载更新；完成后只剩一条结论。
+- 单项下载能看到真实百分比与速度；「按项」与「按字节」两条进度条分工明确（后者更细、颜色更淡）。
+- mise 输出格式变化时，进度识别或字节解析可能失效：识别失效会退回「逐行追加」（旧行为），解析失效只影响进度条，不影响安装。
+- 用户不能再把 mise 装进 mise-ui 的安装目录；错误会说明原因并建议换目录，而不是静默接受后在未来升级时删掉。
+- WebView 事件量显著下降：同一任务每秒最多一条进度事件，而不是几十条。
+
+**Alternatives**
+- 等 mise 提供结构化进度事件：不可控，且当前已有可用文本。拒绝。
+- 只在日志区域截断尾部：行数变少但仍在滚，且会丢掉真正的错误行。拒绝。
+- 后端直接丢弃进度行：丢失「下载到多少」的信息，单项安装又回到 0%。拒绝。
+- 自动把冲突目录改成安全目录：用户明确选了某处，静默改写路径比报错更危险。拒绝。
+
+**Evidence**
+2026-12-10 预览（1280×900，4 项模拟安装）：
+- 运行到第 1 项：进度行 1 条、普通行 6 条；下载条 68%，文案「96 MB / 141 MB · 88 kB/s」。
+- 3.2s 后：3 项完成、当前项 1 条进度行，总行数 10（旧行为同阶段约 40+ 行）。
+- 完成后该项进度行被移除，只留「✓ bun@1.4.6 完成」。
+2026-12-10 真机（dev，CDP）调用 `plan_mise_download`：
+- `E:/…/target/debug` → 拒绝：「安装位置不能放在 mise-ui 自己的安装目录…」；
+- `E:/…/target/debug/mise` → 同样拒绝；
+- `E:/…/target`（父级）→ 放行。
+`pnpm test:ui` 148 项、`cargo test -p mise-core` 216 项、`cargo test -p mise-ui --lib` 1 项通过。
+
+## ADR-0049 — 安装成功后清单收敛；shims 可一键加入用户 PATH
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+两件相关的收口问题：
+1. 批量安装成功后，清单里的对应项仍原样保留（徽标变「复用」）。用户看到的是「已经装好了，清单还占着」，要逐项手动删除；下一次再点统一安装还会把已装项算进去。
+2. 新电脑上装 java 并全局激活，cmd 里 `java -version` 仍是旧版本。真实原因是截图里的两项：`shims 不在 PATH`、shell `未激活`。mise 只把工具装进数据目录，命令通过 shims 暴露；shims 不在 PATH 时，cmd 根本看不到 mise 的版本。更麻烦的是 Windows 的用户 PATH **永远排在系统 PATH 之后**：如果系统里已装过 java，即使把 shims 加进用户 PATH，cmd 仍会先命中系统版本。
+
+**Decision**
+1. 前端在 `finished` 事件里按 `basketKey` 累积成功项（`BatchState.succeededKeys`），`done` 时写入 `BatchDone.succeededKeys`；App 在批次结束后调用 `basketAfterBatch` 移除成功项并落盘。失败、取消与未执行项保留——「重试失败项」需要它们。
+2. 概览「需要处理」增加 `shims 不在 PATH`（确定问题，不再是只读状态）；点进诊断页可修复。
+3. 诊断页的 shell 证据区新增「把 shims 加入用户 PATH」：两次点击确认后写 `HKCU\Environment\Path`。只追加、不写 profile、不改系统 PATH；已包含时不重复写。
+4. 同处写明 cmd 的硬限制：系统已装同名程序时，系统 PATH 优先；要用 mise 的版本，请改用 PowerShell 并确保 `mise activate` 已生效，或移除旧版本。安装完成页也补一句「新开终端才生效」。
+5. 写入后广播 `WM_SETTINGCHANGE`（`"Environment"`），并让 `process::hidden_command` 统一给子进程注入 `PATH = 当前进程 PATH ∪ 注册表用户 PATH`。应用内「重新检测」因此立即反映新值，不必重启应用；已经打开的终端仍需新开。
+6. 不自动重启终端、不自动删除旧程序、不改系统 PATH。
+
+**Consequences**
+- 清单在成功后收敛；再次安装不会重复处理已成功项；失败项仍可一键重试。
+- 用户在新机器上能直接补上 shims PATH，而不是只看到「未激活」四个字。
+- `append_shims_to_path` 是一条新的写入能力，边界明确：目标目录来自 `detect_mise` 的 `shims_dir`（前端不能传任意路径），只写 HKCU，可手动从环境变量里删掉。
+- 仍存在「点了加入 PATH，cmd 还是旧 java」的场景：这是 Windows PATH 顺序决定的，界面必须提前说明，避免用户以为按钮无效。
+- 概览待办数量会增加一条；修复后 `shimsOnPath` 为真，该项消失。
+
+**Alternatives**
+- 成功后清空整个清单：失败项也被删掉，无法重试。拒绝。
+- 成功后自动把清单项标「复用」但保留：这正是用户反馈的问题。拒绝。
+- 自动修改系统 PATH 或删除旧 java：需要提权且不可逆，越权。拒绝。
+- 自动重启终端/刷新资源管理器环境：做不到，也不该在用户不知情时重启。拒绝。
+- 只给「复制命令」不给按钮：用户已经看到状态，仍要自己去注册表/系统设置里操作。拒绝。
+
+**Evidence**
+2026-12-10：`pnpm test:ui` 150 项（新增 `basketAfterBatch` 只删成功项、`succeededKeys` 随 done 带出）；`cargo test -p mise-core` 217 项（新增 PATH 去重合并）；`cargo check -p mise-ui` 通过；预览批量 4 项完成后清单项减少、失败项保留；诊断页 `[data-shims-path-append]` 在 `shimsOnPath=false` 时出现，二次确认后写 HKCU 并广播；`hidden_command` 注入后的子进程 PATH 包含注册表新增段（合并逻辑单测覆盖）。
+
+## ADR-0050 — 应用的位置设置可同步到用户环境
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+设置页允许自定义「mise 本体位置」与「工具安装位置（`MISE_DATA_DIR`）」，但此前只把这两个值注入**应用发起的子进程**（`location::apply_active`）。这造成了三个终端三个世界：
+- 应用里：mise 2026.12.6，java 已安装、已全局激活；
+- PowerShell 里：`mise list` 显示 `bun 1.4.5 (missing)`、`java temurin-25.0.5+8.0.LTS (missing)`——配置在默认 `~/.config/mise/config.toml`，但安装数据在自定义的 `D:\WorkSpace\IBM\mise data`，两边对不上；
+- cmd 里：连 `mise` 都找不到（bin 目录不在用户 PATH，或安装时的写入没有广播、终端继承了旧环境）。
+
+根因不是安装失败，而是**环境变量只存在于应用进程内**。用户装完打开终端，看到的是另一套 mise。
+
+**Decision**
+1. **一键安装成功时自动同步**：`install_mise_from_github` 追加 `<install_root>\mise\bin` 后，读取保存后的 `data_dir`；非空就写 `MISE_DATA_DIR` 并把 `<data_dir>\shims` 加入用户 PATH，统一广播。首启装完 mise 即完成，用户不必再去设置页点一次。
+2. 新增 `sync_user_environment` 与设置页「同步到用户环境」：用于事后修改位置后重新对齐；未保存改动时禁用，两次点击确认，结果说明写了哪些变量，并提示「已打开的终端需要新开」。
+3. 不自动执行：它会影响用户所有终端，必须在明确点击后发生。
+4. 不写系统环境、不写 shell profile；`MISE_DATA_DIR` 为空时不写（保持「跟随 mise」）。
+5. 文案说明后果：同步后终端以应用的数据目录为准；如果之前终端里有别的 mise 工具，它们会按新目录重新判断。
+
+**Consequences**
+- 三个终端终于看到同一份 mise 与同一批工具；`(missing)` 与「cmd 找不到 mise」都有可执行出口。
+- 同步是「用户级」的：PowerShell、cmd、IDE 终端都会受影响；这正是目标，但必须让用户知情。
+- 用户也可以反向统一：清空设置里的自定义目录，让应用回到 mise 默认位置，再重装工具。
+- **切换数据目录不会迁移旧安装**：原默认目录里装过的工具，在新目录会显示 `(missing)`，需要在安装页重装一次；这是 mise 的数据目录语义，不是同步失败。同步结果与首启完成页都会写明这一点。
+- `MISE_DATA_DIR` 写的是绝对路径，不依赖 `%VAR%` 展开；移动目录后需要重新同步。
+- 与 ADR-0049 的 shims PATH 修复互补：`sync` 解决「mise 与数据目录」，`shims` 解决「工具命令」。
+
+**Alternatives**
+- 自动在保存位置时同步：未经确认改变用户所有终端的环境，风险高于收益。拒绝。
+- 只提示用户「自己 setx」：这正是用户已经在踩的坑。拒绝。
+- 取消自定义位置功能：用户有把数据放 D 盘的真实需求。拒绝。
+- 改系统 PATH：需要提权，且影响所有用户。拒绝。
+
+**Evidence**
+2026-12-10：`cargo check -p mise-ui` 通过；`tsc` 通过；首启一键安装的 `done` 事件带 `dataDir` / `dataChanged` / `shimsChanged`，完成页写明「已写入 MISE_DATA_DIR 并把 shims 加入 PATH」；设置页按钮在 `locationDirty` 时禁用、保存后可点。真实终端验证需在目标机新开 PowerShell / cmd 后确认 `mise list` 不再 `(missing)`。
+
+## ADR-0051 — 一个安装根接管三处：本体 / 数据 / 配置
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+mise 的三个位置此前是分散的：本体解压根（`install_root`）、数据目录（`MISE_DATA_DIR`）、配置目录（`MISE_CONFIG_DIR`，此前应用没有这个字段）。默认情况下它们落在平台各处；自定义时用户要分别理解三个概念，且很容易只改一个——上一轮 `(missing)` 就是配置与数据分裂造成的。干净机器首启时，用户只看到「装到哪」，不知道工具和配置会去哪，装完也没有一个统一的地方可搬。
+
+**Decision**
+1. **一个根派生三处**：用户选 `D:\mise` 时，本体在 `D:\mise\mise`（bin `D:\mise\mise\bin`）、工具数据在 `D:\mise\mise-data`、配置在 `D:\mise\mise-config`。根目录本身仍是 `install_root`，沿用现有 `paths_for` 语义。
+2. **默认不接管**：不填根目录时，三行显示 mise 的实际默认（本体 `%LOCALAPPDATA%\mise\bin`、数据 `%LOCALAPPDATA%\mise`、配置 `%USERPROFILE%\.config\mise`），不写 `MISE_DATA_DIR` / `MISE_CONFIG_DIR`。已有 mise 的用户不会被切走。
+3. 首启的位置步骤先显示三行默认值；打开「自定义安装位置」后，根目录输入 + 三个派生项，工具与配置可单独改；手动改过的子路径不随根目录重算。
+4. 安装成功写用户环境：bin 与 shims 进 PATH、`MISE_DATA_DIR`、`MISE_CONFIG_DIR`。新配置目录里没有 `config.toml` 时，从原全局配置**复制**一份（优先当前 `MISE_CONFIG_DIR`，其次 `%USERPROFILE%\.config\mise`），不移动原文件。
+5. 升级沿用：三个值保存在 `config/mise.json`，`MISE_INSTALL_PATH` 指向同一 exe，`self-update` 不会另建一份。
+6. 代理引导放在首启主按钮下方的小字链接（「网络较慢或需要代理？先配置网络」），不新增必填步骤；下载源/代理沿用设置页的同一套配置。
+
+**Consequences**
+- 用户只需要理解「一个安装根」，三处位置自动一致；终端与应用也一致（同步写环境变量）。
+- 默认路径零影响：不自定义就不写任何 `MISE_*` 变量；已有 mise 用户升级应用不会被切目录。
+- 复制旧配置是只增不删：用户随时可以改回默认，原文件仍在。
+- 自定义后旧数据目录里的工具不会迁移，显示 `(missing)` 的需重装；界面在完成页与同步结果里写明。
+- 配置目录可单独改，可能出现「配置在 A、数据在 B」的组合；`validate` 只拦三者完全相同，其余组合允许。
+
+**Alternatives**
+- 三个独立输入框：用户要同时理解三个环境变量，且容易只改一个。拒绝。
+- 强制所有用户接管三处：会切走已有 mise 的配置与工具。拒绝。
+- 自动迁移旧安装到新目录：移动大量文件、失败难回滚。拒绝，改为提示重装。
+- 首启新增独立「代理」步骤：多数用户不需要，增加一步。拒绝，改为低调入口。
+
+**Evidence**
+2026-12-10：`cargo test -p mise-core` 217 项、`cargo test -p mise-ui --lib` 1 项、`test:ui` 150 项通过；`tsc` / `build` / `check-design` / `check-docs` 通过；首启位置表单显示三行默认值，根目录改为 `D:\mise` 时派生 `D:\mise\mise-data`、`D:\mise\mise-config`；安装 `done` 事件带 `configDir` / `configChanged` / `configCopied`；设置页新增配置文件位置输入。

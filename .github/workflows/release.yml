@@ -1,0 +1,108 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: "--target aarch64-apple-darwin"
+            name: macOS (Apple Silicon)
+          - platform: macos-latest
+            args: "--target x86_64-apple-darwin"
+            name: macOS (Intel)
+          - platform: ubuntu-22.04
+            args: ""
+            name: Linux
+          - platform: windows-latest
+            args: ""
+            name: Windows
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.7.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "."
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and publish
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: "mise-ui v__VERSION__"
+          releaseBody: |
+            mise 的非官方桌面界面。第一个正式版本：检测与一键安装 mise、浏览与批量安装工具、版本管理、诊断与本地操作记录。
+
+            ## 下载
+
+            | 平台 | 文件 |
+            | --- | --- |
+            | Windows 10/11 | `mise-ui_0.1.0_x64-setup.exe` |
+            | macOS（Apple Silicon） | `mise-ui_0.1.0_aarch64.dmg` |
+            | macOS（Intel） | `mise-ui_0.1.0_x64.dmg` |
+            | Linux | `.AppImage` / `.deb` |
+
+            ## 未签名，首次打开需要你确认
+
+            这个版本没有购买代码签名证书，三个平台都会提示来源不明。风险由你判断，确认方式：
+
+            - **Windows**：SmartScreen 提示 →「更多信息」→「仍要运行」。
+            - **macOS**：右键应用 →「打开」，或执行 `xattr -cr /Applications/mise-ui.app`。
+            - **Linux**：AppImage 需要先 `chmod +x mise-ui_0.1.0_*.AppImage`。
+
+            应用只读写用户级目录与用户环境变量，不默认提权、不执行远程脚本；所有安装动作先展示计划再执行。
+
+            ## 主要功能
+
+            - 检测本机 mise：安装方式、版本、数据目录、shell 与 shims 状态，不重复安装。
+            - 一键安装 mise：官方 zip、SHA-256 校验、自定义安装根（本体 / 数据 / 配置三处一起接管），并同步到用户环境。
+            - 浏览与安装工具：按分类或搜索，选择版本与发行版；一个清单统一预检、执行、取消与失败重试。
+            - 版本管理：切换全局默认、卸载、查看版本来源与发行版。
+            - 诊断：doctor 告警、PATH 与 shims、更新检查、操作历史；可一键把 shims 加入用户 PATH。
+            - 项目页：只读扫描 `mise.toml` / `.tool-versions`，对照本机激活版本。
+
+            详见仓库 README 与 `docs/STATUS.md`。
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

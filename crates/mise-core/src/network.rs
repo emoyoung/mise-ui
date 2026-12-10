@@ -1100,7 +1100,7 @@ mod tests {
             url: "http://127.0.0.1:7890".to_string(),
             no_proxy: "localhost".to_string(),
         };
-        let mut command = Command::new("mise");
+        let mut command = crate::process::hidden_command("mise");
         apply(&mut command, &config);
         let envs: Vec<(String, String)> = command
             .get_envs()
@@ -1127,7 +1127,7 @@ mod tests {
     fn proxy_none_removes_inherited_variables() {
         let mut config = NetworkConfig::default();
         config.proxy.mode = ProxyMode::None;
-        let mut command = Command::new("mise");
+        let mut command = crate::process::hidden_command("mise");
         apply(&mut command, &config);
         let removed: Vec<String> = command
             .get_envs()

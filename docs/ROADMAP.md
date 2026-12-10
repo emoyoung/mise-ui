@@ -1,7 +1,7 @@
 # 路线图
 
 Last updated: 2026-12-09
-Status: M0/M1/M2/M3/M4 完成；M5 进行中（3/5 Done：M5-01/02/04；M5-03 In progress——自签名、时间戳与下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 完成（5/5）；M7 交互改版 22/23 代码落地（M7-01~M7-09、M7-11~M7-22 In progress，M7-23 Done；M7-10 未开始）
+Status: M0/M1/M2/M3/M4 完成；M5 进行中（3/5 Done：M5-01/02/04；M5-03 In progress——自签名、时间戳与下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 完成（5/5）；M7 交互改版 31/32 代码落地（M7-01~M7-09、M7-11~M7-22、M7-24~M7-32 In progress，M7-23 Done；M7-10 未开始）；v0.1.0 已发布（三平台未签名）
 
 ## 原则
 
@@ -162,6 +162,15 @@ Status: M0/M1/M2/M3/M4 完成；M5 进行中（3/5 Done：M5-01/02/04；M5-03 In
 | M7-21 | 发行版选择器：自绘 listbox + 文案收敛 | In progress（2026-12-09 代码落地：`components/SelectMenu.tsx`、`.select-*`、`.version-empty`；浅色/深色与键盘真机已核） | 展开列表与整页同一套视觉；键盘可选可搜；Esc 只关列表不关抽屉；不再用一段话罗列几十个发行版 |
 | M7-22 | 诊断页：结论优先，证据折叠（取代 M7-09 的七卡结构） | In progress（2026-12-10 代码落地：五段结构、`.fact-*`、`.todo-list.is-static`、`LifecycleGuide`/`AppUpdateCard` 行内形态；预览浅色/深色/900px 与真机浅色已核） | 首屏先回答「有没有事」；同一结论只说一次；每条问题带一个动作并打开对应证据；更新拆成「mise 本体 / 本应用」两行；检查结果有出口 |
 | M7-23 | PATH 顺序告警降级为提示 | Done（2026-12-10：`isAdvisoryWarning` / `warningCounts`；概览与诊断页不再计入「需要处理」；真机已核） | 顺序提示不进入「需要处理」；配置行分开显示「告警 / 提示」；证据区给出终端核对方法；单测覆盖「只有提示 → 空列表」 |
+| M7-24 | 目录类路径接入系统目录选择 | In progress（2026-12-10 代码落地：`DirectoryButton`、`directoryDialogOptions`、`dialog:allow-open`；设置页 / 首启 / 项目页三处接入，设置页位置字段改单列；真机已核布局与点击） | 手输保留，按钮只补「不想手打」；只开选择目录的权限；选择只填值，不自动保存或扫描 |
+| M7-25 | 控制台子进程统一隐藏窗口 | In progress（2026-12-10 代码落地：`process::hidden_command` + `CREATE_NO_WINDOW`，11 处调用全部替换；单测验证输出捕获不受影响） | 应用发起的 mise / curl / taskkill 不再闪 cmd 黑框；新增调用必须走统一入口 |
+| M7-26 | 批量安装进度按任务替换 + 字节进度条 | In progress（2026-12-10 代码落地：进度行识别与同帧合并、`transient` 替换、完成时清理、`parseBatchProgress` 与细进度条；预览与单测已核） | 141 MB 下载不再刷屏；单项安装能看到百分比与速度；解析失败退回文本 |
+| M7-27 | 安装位置拒绝应用自身目录 | In progress（2026-12-10 代码落地：`resolve_install_root` 校验 `current_exe().parent()`，大小写/斜杠归一化；真机拒绝 app dir 与子目录、父级放行） | 不让 mise 装进升级/卸载会删除的目录；错误说明原因并建议换目录 |
+| M7-28 | 安装成功后清单收敛 | In progress（2026-12-10 代码落地：`succeededKeys` 随 done 带出、`basketAfterBatch` 过滤、App 落盘；预览与单测已核） | 成功项自动移除；失败/取消/未执行项保留，供重试 |
+| M7-29 | shims 可一键加入用户 PATH | In progress（2026-12-10 代码落地：概览待办、诊断页二次确认按钮、`append_shims_to_path`；文案说明 cmd 的 PATH 优先级限制） | 新机器上能补 shims PATH；明确系统同名程序会优先，给 PowerShell + activate 的替代路径 |
+| M7-30 | 位置设置同步到用户环境 | In progress（2026-12-10 代码落地：首启一键安装自动写 PATH / `MISE_DATA_DIR` / shims 并广播；设置页保留 `sync_user_environment` 手动入口，未保存时禁用） | 装完 mise 即让终端与应用看到同一份数据；修 `(missing)` 与「cmd 找不到 mise」；不写系统环境 |
+| M7-31 | 一个安装根派生本体 / 数据 / 配置 | In progress（2026-12-10 代码落地：`config_dir` 字段、`MISE_CONFIG_DIR` 注入与同步、旧配置复制、首启三行默认与联动派生、设置页配置字段、代理低调入口） | 用户只理解一个根；默认不接管；自定义才写变量并复制旧配置；升级沿用 |
+| M7-32 | 侧边栏命名与底部布局 | In progress（2026-12-10 代码落地：「安装」→「浏览」、「安装工具」→「浏览工具」、页内标题「选择工具」；引导入口轻量化并推到底部） | 导航两项不再都叫「安装」；底部元数据不与导航争视觉重量 |
 
 **M7 退出条件**：在**不重新打开首启引导**的前提下，用户能在工具页装好一个本机没有的工具（含选发行版与版本），并且安装清单抽屉里只有一个主操作。
 

@@ -86,10 +86,10 @@
 | 更新检查 | 用户点击后调用，展示工具 / 当前 / 最新 / 配置请求，并给「去安装页升级」 | `mise outdated --json`（访问网络） |
 | 安装清单抽屉 | 顶栏打开；逐项规格、来源、范围切换与移除；每项带预检徽标（复用 / 新装 / 升级 / 需确认）、原因与命令预览，顶部有汇总条；每项可「安装这一项」，先出计划再确认执行；底部「统一安装」进入批量：计划 → 串行执行（进度条 + 滚动日志 + 取消）→ 汇总；显示草稿路径；损坏时报错并停用写入 | 本机草稿 `config/basket.json` + `mise ls --json` 快照（预检，离线）+ `mise install` / `mise use --global`（确认后执行，事件推送进度） |
 | 推荐组合 | 按 全部/Web/Java/Python/Rust 过滤；详情默认全选可逐项取消，全取消时按钮禁用并说明；已在清单的项默认不选 | 内置 `crates/mise-core/src/presets.json`（不联网） |
-| 项目（只读） | 输入目录向上找项目根，显示请求/激活四态差异与来源文件，可复制 `mise use …` | `mise.toml` / `.tool-versions` + `mise ls --json` 快照 |
+| 项目（只读） | 输入或选择目录向上找项目根，显示请求/激活四态差异与来源文件，可复制 `mise use …` | `mise.toml` / `.tool-versions` + `mise ls --json` 快照 |
 | 诊断（扩展） | 安装方式证据链、shell 四态与依据、修复命令文本、操作历史（默认 5 条 / 展开到最近 20 条 / 清空 / 导出 Markdown） | `mise doctor --json` + 本机 SQLite |
 | 首启浮层 | 已装：一行状态 + 「挑选工具」；未装：三选一（一键安装 / 复制命令 / 稍后）；挑工具来自 registry，列出前 24 条与总数 | `mise registry --json`、`mise-install://progress` 事件 |
-| 设置（位置 / 网络） | 位置（应用数据目录；mise 本体与工具安装位置）、代理（跟随环境 / 不使用 / 自定义）、下载源（直连 / 国内镜像）、按工具覆盖（node / go / python / rust / github；java 仅代理）、连通性探测（当前配置 + 国内镜像两段） | 本机 `config/mise.json`、`config/network.json`、`state/` 下的历史 + 探测请求（用户点击后） |
+| 设置（位置 / 网络） | 位置（应用数据目录；mise 本体与工具安装位置，可「浏览…」选目录）、代理（跟随环境 / 不使用 / 自定义）、下载源（直连 / 国内镜像）、按工具覆盖（node / go / python / rust / github；java 仅代理）、连通性探测（当前配置 + 国内镜像两段） | 本机 `config/mise.json`、`config/network.json`、`state/` 下的历史 + 探测请求（用户点击后） |
 
 清单相关约束：
 

@@ -41,6 +41,7 @@ import {
   applyBatchEvent,
   batchStarted,
   basketKey,
+  basketAfterBatch,
   platformFamily,
   removeItem,
   replaceItem,
@@ -407,6 +408,27 @@ export default function App() {
     saveChain.current = run;
   }, []);
 
+  /**
+   * 批量成功项从清单移除（M7-28）。
+   *
+   * 失败、取消与未执行项必须留下，否则「重试失败项」没有对象。
+   * 用第一次见到的成功键集合做去重标记：commit 会更新 basket，effect 会再跑一次。
+   */
+  const cleanedResult = useRef<string | null>(null);
+  useEffect(() => {
+    if (batch.status !== "done" || basket.status !== "ready") return;
+    const { succeededKeys } = batch.result;
+    if (succeededKeys.length === 0) return;
+    const stamp = succeededKeys.join("|");
+    if (cleanedResult.current === stamp) return;
+    cleanedResult.current = stamp;
+    const next = basketAfterBatch(basket.basket, succeededKeys);
+    if (next === basket.basket) return;
+    const removed = basket.basket.items.length - next.items.length;
+    commitBasket(next);
+    setBasketNotice(`已从清单移除 ${removed} 项已安装`);
+  }, [batch, basket, commitBasket]);
+
   /** 批量加入：一次归并、一次写盘（M3-04），与逐项加入共用 `addItems`。 */
   const addItemsToBasket = useCallback(
     (items: BasketItem[]) => {
@@ -523,12 +545,12 @@ export default function App() {
 
         <div className="sidebar-foot">
           <button
-            className="nav-item"
+            className="sidebar-guide"
             data-onboarding-open
             onClick={() => setOnboarding({ step: "detect", recovered: false })}
           >
             <NavIcon name="guide" />
-            <span className="nav-text">重新查看引导</span>
+            <span>重新查看引导</span>
           </button>
           <p className="sidebar-note">非官方界面，与 mise 官方无关。</p>
         </div>

@@ -20,8 +20,11 @@ import type {
   ToolInstall
 } from "./api.ts";
 import {
+  batchLogKey,
+  directoryDialogOptions,
   formatBytes,
   onboardingReadyLead,
+  parseBatchProgress,
   DEFAULT_EDITION_LABEL,
   EMPTY_BASKET,
   EVIDENCE_KIND_LABEL,
@@ -50,6 +53,7 @@ import {
   batchResultNote,
   batchStarted,
   basketKey,
+  basketAfterBatch,
   basketSummary,
   clearBasket,
   editionGroups,
@@ -555,6 +559,26 @@ test("basketKey and itemSpec distinguish version and edition", () => {
   assert.equal(itemSpec(item("java", "25", { edition: "temurin" })), "java@25（temurin）");
   // 版本号已经带发行版前缀时不重复
   assert.equal(itemSpec(item("java", "temurin-25.0.4", { edition: "temurin" })), "java@temurin-25.0.4");
+});
+
+test("basketAfterBatch 只移除成功项，失败项留下重试", () => {
+  const basket: Basket = {
+    schemaVersion: 1,
+    items: [
+      item("bun", "1.4.6"),
+      item("node", "24.21.0"),
+      item("java", "25", { edition: "temurin" })
+    ]
+  };
+  const next = basketAfterBatch(basket, [
+    basketKey(basket.items[0]),
+    basketKey(basket.items[2])
+  ]);
+  assert.deepEqual(next.items.map((entry) => entry.tool), ["node"]);
+  // 没有成功项时返回同一对象：调用方据此跳过落盘。
+  assert.equal(basketAfterBatch(basket, []), basket);
+  // 键不匹配（版本不同）时不能误删。
+  assert.equal(basketAfterBatch(basket, ["bun@9.9.9"]), basket);
 });
 
 test("addItem merges sources for the same tool, version and edition", () => {
@@ -1129,15 +1153,15 @@ test("batchConfirmNote never hides the verify requirement inside 'start'", () =>
 
 test("batchResultNote separates success, failure, cancellation and skipped", () => {
   assert.equal(
-    batchResultNote({ cancelled: false, succeeded: 3, failed: 0, cancelledItems: 0, skipped: 0, failedPlans: [] }),
+    batchResultNote({ cancelled: false, succeeded: 3, failed: 0, cancelledItems: 0, skipped: 0, failedPlans: [], succeededKeys: [] }),
     "全部完成：成功 3。"
   );
   assert.equal(
-    batchResultNote({ cancelled: false, succeeded: 2, failed: 1, cancelledItems: 0, skipped: 0, failedPlans: [] }),
+    batchResultNote({ cancelled: false, succeeded: 2, failed: 1, cancelledItems: 0, skipped: 0, failedPlans: [], succeededKeys: [] }),
     "部分完成：成功 2 · 失败 1。"
   );
   assert.equal(
-    batchResultNote({ cancelled: true, succeeded: 1, failed: 0, cancelledItems: 1, skipped: 2, failedPlans: [] }),
+    batchResultNote({ cancelled: true, succeeded: 1, failed: 0, cancelledItems: 1, skipped: 2, failedPlans: [], succeededKeys: [] }),
     "已取消：成功 1 · 取消 1 · 未执行 2。"
   );
 });
@@ -1159,9 +1183,15 @@ test("applyBatchEvent drives the running state forward", () => {
   assert.equal(state.spec, "bun@1.4.6");
   assert.equal(state.logs.length, 1);
 
-  state = applyBatchEvent(state, { kind: "line", index: 0, stream: "stdout", line: "downloading" });
+  state = applyBatchEvent(state, {
+    kind: "line",
+    index: 0,
+    stream: "stdout",
+    line: "downloading",
+    transient: false
+  });
   if (state.status !== "running") throw new Error("expected running");
-  assert.deepEqual(state.logs[1], { stream: "stdout", line: "downloading" });
+  assert.equal(state.logs[1].line, "downloading");
 
   state = applyBatchEvent(state, {
     kind: "finished",
@@ -1189,12 +1219,35 @@ test("applyBatchEvent drives the running state forward", () => {
   assert.equal(done.result.skipped, 1);
 });
 
+test("批次结束时带上成功项的清单键，供清单清理使用", () => {
+  let state = batchStarted(batchPlanOf([installPlan()]));
+  state = applyBatchEvent(state, {
+    kind: "finished",
+    index: 0,
+    spec: "bun@1.4.6",
+    status: "succeeded",
+    exitCode: 0,
+    durationMs: 1
+  });
+  state = applyBatchEvent(state, {
+    kind: "done",
+    cancelled: false,
+    succeeded: 1,
+    failed: 0,
+    cancelledItems: 0,
+    skipped: 0
+  });
+  if (state.status !== "done") throw new Error("expected done");
+  assert.deepEqual(state.result.succeededKeys, ["bun@1.4.6"]);
+});
+
 test("applyBatchEvent ignores lines when nothing is running", () => {
   const idle = applyBatchEvent(EMPTY_BATCH, {
     kind: "line",
     index: 0,
     stream: "stdout",
-    line: "stray"
+    line: "stray",
+    transient: false
   });
   assert.deepEqual(idle, EMPTY_BATCH);
 });
@@ -1212,11 +1265,75 @@ test("applyBatchEvent surfaces a batch-level failure as an error state", () => {
 test("applyBatchEvent caps the log so a chatty installer cannot freeze the UI", () => {
   let state = batchStarted(batchPlanOf([installPlan()]));
   for (let index = 0; index < MAX_BATCH_LOG_LINES + 40; index += 1) {
-    state = applyBatchEvent(state, { kind: "line", index: 0, stream: "stdout", line: `line ${index}` });
+    state = applyBatchEvent(state, {
+      kind: "line",
+      index: 0,
+      stream: "stdout",
+      line: `line ${index}`,
+      transient: false
+    });
   }
   if (state.status !== "running") throw new Error("expected running");
   assert.equal(state.logs.length, MAX_BATCH_LOG_LINES);
   assert.ok(state.logs[state.logs.length - 1].line.endsWith(String(MAX_BATCH_LOG_LINES + 39)));
+});
+
+test("下载进度按任务替换，不会每帧追加一行", () => {
+  let state = batchStarted(batchPlanOf([installPlan()]));
+  const frame = (text: string) =>
+    applyBatchEvent(state, {
+      kind: "line",
+      index: 0,
+      stream: "stderr",
+      line: text,
+      transient: true
+    });
+
+  state = frame("java@temurin-25.0.5+8.0.LTS downloading 15.0s\n1.6/141.3 MB · 116 kB/s");
+  state = frame("java@temurin-25.0.5+8.0.LTS downloading 30.0s\n2.9/141.3 MB · 98 kB/s");
+  if (state.status !== "running") throw new Error("expected running");
+  const progress = state.logs.filter((entry) => entry.transient);
+  assert.equal(progress.length, 1, "同一任务的进度只占一行");
+  assert.equal(progress[0].key, "java@temurin-25.0.5+8.0.LTS");
+  assert.match(progress[0].line, /30\.0s/);
+
+  // 另一个任务并行下载时各占一行，互不覆盖。
+  state = frame("mise 0/1 · 18.1s");
+  if (state.status !== "running") throw new Error("expected running");
+  assert.equal(state.logs.filter((entry) => entry.transient).length, 2);
+
+  // 该项结束后移除自己的进度行，避免日志里留下「还在下载」的假象。
+  state = applyBatchEvent(state, {
+    kind: "finished",
+    index: 0,
+    spec: "java@temurin-25.0.5+8.0.LTS",
+    status: "succeeded",
+    exitCode: 0,
+    durationMs: 1_000
+  });
+  if (state.status !== "running") throw new Error("expected running");
+  assert.equal(state.logs.filter((entry) => entry.transient).length, 1);
+  assert.ok(state.logs.some((entry) => entry.line.includes("java@temurin-25.0.5+8.0.LTS 完成")));
+});
+
+test("parseBatchProgress 解析字节进度，格式不认识时不猜", () => {
+  const progress = parseBatchProgress("java downloading\n1.6/141.3 MB · 116 kB/s");
+  assert.ok(progress);
+  assert.equal(progress.total, Math.round(141.3 * 1024 ** 2));
+  assert.ok(progress.received > 0 && progress.received < progress.total);
+  assert.equal(progress.speed, "116 kB/s");
+
+  // 只有任务名与耗时，没有字节：不生成进度条。
+  assert.equal(parseBatchProgress("mise 0/1 · 18.1s"), null);
+  assert.equal(parseBatchProgress("no numbers here"), null);
+  // 分母为 0 或无法解析时同样返回 null，避免除零。
+  assert.equal(parseBatchProgress("0/0 MB"), null);
+});
+
+test("batchLogKey 只取任务名，不把字节行当任务", () => {
+  assert.equal(batchLogKey("java@temurin-25.0.5+8.0.LTS downloading 15.0s"), "java@temurin-25.0.5+8.0.LTS");
+  assert.equal(batchLogKey("mise 0/1 · 18.1s"), "mise");
+  assert.equal(batchLogKey("1.6/141.3 MB · 116 kB/s"), "");
 });
 
 // ---------------------------------------------------------------------------
@@ -2125,4 +2242,20 @@ test("toolSourceNote 说明这次从哪下载，并对未知工具保持诚实",
   assert.equal(toolSourceNote(rows, "java"), "仅代理");
   // 设置还没读到时宁可不显示，也不猜。
   assert.equal(toolSourceNote([], "node"), null);
+});
+
+test("directoryDialogOptions 只选目录、单选，并按当前值或兜底值定位", () => {
+  const fromFallback = directoryDialogOptions("项目目录", "   ", "  E:\\work\\demo  ");
+  assert.equal(fromFallback.directory, true);
+  assert.equal(fromFallback.multiple, false);
+  assert.equal(fromFallback.title, "选择项目目录");
+  assert.equal(fromFallback.defaultPath, "E:\\work\\demo");
+
+  // 当前值优先于兜底值。
+  const fromValue = directoryDialogOptions("mise 本体位置", " D:\\tools\\mise ", "C:\\fallback");
+  assert.equal(fromValue.defaultPath, "D:\\tools\\mise");
+
+  // 两者都为空时不传 defaultPath：空串会被当成一个不存在的路径。
+  const blank = directoryDialogOptions("工具安装位置", "");
+  assert.equal("defaultPath" in blank, false);
 });

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type { ProjectDiff, ProjectScan } from "../api";
 import { errorText } from "../api";
 import type { ReadyState } from "../appTypes";
+import { DirectoryButton } from "../components/DirectoryButton";
 import {
   PROJECT_COPY_NOTE,
   PROJECT_SOURCE_LABEL,
@@ -24,7 +25,8 @@ type Phase = "idle" | "scanning" | "ready" | "notFound" | "error";
  * 2. 差异判定在 Rust（`crates/mise-core/src/project.rs`），这里只负责文案与展示；
  * 3. 「复制命令」只进剪贴板，区域必须标明「需在项目根目录执行」且不执行（ADR-0013）。
  *
- * 路径由用户输入：用系统目录选择器需要额外的 Tauri 插件，v0.1 保持零新依赖。
+ * 路径由用户输入，也可以点「浏览…」用系统目录选择（M7-24）；手输仍保留，
+ * 因为路径常来自文档、聊天记录或另一台机器，粘贴比逐层点开更快。
  */
 export function ProjectPage({
   state,
@@ -96,17 +98,20 @@ export function ProjectPage({
         </p>
 
         <div className="actions">
-          <input
-            className="input"
-            value={path}
-            placeholder="例如 E:\work\demo 或 E:\work\demo\src"
-            aria-label="项目目录"
-            data-project-path
-            onChange={(event) => setPath(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void runScan();
-            }}
-          />
+          <div className="input-row">
+            <input
+              className="input"
+              value={path}
+              placeholder="例如 E:\work\demo 或 E:\work\demo\src"
+              aria-label="项目目录"
+              data-project-path
+              onChange={(event) => setPath(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void runScan();
+              }}
+            />
+            <DirectoryButton label="项目目录" value={path} onPick={setPath} />
+          </div>
           <button className="btn" data-project-scan disabled={phase === "scanning"} onClick={() => void runScan()}>
             {phase === "scanning" ? "读取中…" : "扫描目录"}
           </button>

@@ -79,11 +79,13 @@ pub enum BatchEvent {
         spec: String,
         command: String,
     },
-    /// 一行输出（已按 `\r` 拆分、去空行）。
+    /// 一行输出（已按 `\r` 拆分、合并同一进度帧）。
     Line {
         index: usize,
         stream: String,
         line: String,
+        /// 进度行：界面应替换同任务的上一条，而不是追加。
+        transient: bool,
     },
     /// 某项结束。
     Finished {
@@ -225,11 +227,12 @@ impl BatchSink for StreamSink<'_> {
         let runner = self.runner;
         let binary = self.binary;
 
-        match stream::run_streaming(runner, binary, &plan.args, &mut |kind: StreamKind, line| {
+        match stream::run_streaming(runner, binary, &plan.args, &mut |kind: StreamKind, line, transient| {
             emit(BatchEvent::Line {
                 index,
                 stream: kind.as_str().to_string(),
                 line,
+                transient,
             })
         }) {
             Ok(outcome) => install::outcome_from_stream(outcome),

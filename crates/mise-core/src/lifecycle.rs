@@ -607,7 +607,7 @@ fn execute_with(
 
     let version_before = detect_version();
     let started = Instant::now();
-    let outcome = crate::stream::run_streaming(runner, &binary_path, &plan.args, &mut |_, _| {})?;
+    let outcome = crate::stream::run_streaming(runner, &binary_path, &plan.args, &mut |_, _, _| {})?;
     let duration_ms = started.elapsed().as_millis() as u64;
     let version_after = detect_version();
 

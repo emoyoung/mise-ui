@@ -544,7 +544,28 @@ async function simulateBatch(items: BasketItem[]) {
       "preview: 校验完成"
     ]) {
       await delay(undefined, 240);
-      dispatchEvent("install://batch", { kind: "line", index, stream: "stdout", line });
+      dispatchEvent("install://batch", {
+        kind: "line",
+        index,
+        stream: "stdout",
+        line,
+        transient: false
+      });
+    }
+    // 模拟 mise 的下载进度：同一任务多帧，界面应替换而不是追加。
+    for (const [done, speed] of [
+      ["12.4", "116 kB/s"],
+      ["48.2", "92 kB/s"],
+      ["96.1", "88 kB/s"]
+    ] as const) {
+      await delay(undefined, 260);
+      dispatchEvent("install://batch", {
+        kind: "line",
+        index,
+        stream: "stderr",
+        line: `${plan.spec} downloading 3.2s\n${done}/141.3 MB · ${speed}`,
+        transient: true
+      });
     }
     await delay(undefined, 200);
     dispatchEvent("install://batch", {
@@ -668,7 +689,9 @@ const handlers: Record<string, MockHandler> = {
         exePath: "C:////Users////you////AppData////Local////mise////bin////mise.exe",
         alreadyInstalled: false,
         pathContainsBin: false,
-        currentPath: ""
+        currentPath: "",
+        defaultDataDir: "C:////Users////you////AppData////Local////mise",
+        defaultConfigDir: "C:////Users////you////.config////mise"
       },
       300
     ),

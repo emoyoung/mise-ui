@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BatchPlan, InstallPlan, SourceRow } from "../../api";
 import {
   PREFLIGHT_LABEL,
@@ -7,6 +7,7 @@ import {
   batchPlanNote,
   batchResultNote,
   batchScopeConflicts,
+  formatBytes,
   scopeConflictNotes,
   toolSourceNote,
   type BatchDone,
@@ -51,9 +52,16 @@ export function BatchPanelView({
    * 混进「确认执行」的一次点击里。换计划或换阶段时重置。
    */
   const [acknowledged, setAcknowledged] = useState(false);
+  const logRef = useRef<HTMLPreElement | null>(null);
   useEffect(() => {
     setAcknowledged(false);
   }, [batch.status]);
+
+  // 安装日志是实时流：新内容必须能看见，否则用户只看到最上面的一段。
+  useEffect(() => {
+    const element = logRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [batch]);
 
   if (batch.status === "planning") {
     return (
@@ -124,6 +132,12 @@ export function BatchPanelView({
   if (batch.status === "running") {
     const percent = batch.total === 0 ? 0 : Math.round((batch.index / batch.total) * 100);
     const source = batch.spec ? toolSourceNote(rows, batch.spec.split("@")[0]) : null;
+    // 当前项的下载进度：按字节的实时值，和上面按「项」的总进度分开。
+    const download =
+      [...batch.logs].reverse().find((entry) => entry.transient && entry.progress)?.progress ?? null;
+    const downloadPercent = download
+      ? Math.min(100, Math.round((download.received / download.total) * 100))
+      : null;
     return (
       <div className="batch-panel" data-batch-panel="running">
         <div className="batch-progress">
@@ -141,9 +155,26 @@ export function BatchPanelView({
           <div className="batch-bar" aria-hidden="true">
             <span style={{ width: `${percent}%` }} />
           </div>
+          {download && downloadPercent !== null && (
+            <div className="batch-download" data-batch-download>
+              <div className="batch-bar is-download" aria-hidden="true">
+                <span style={{ width: `${downloadPercent}%` }} />
+              </div>
+              <span className="batch-download-note">
+                当前下载 {downloadPercent}% · {formatBytes(download.received)} /{" "}
+                {formatBytes(download.total)}
+                {download.speed ? ` · ${download.speed}` : ""}
+              </span>
+            </div>
+          )}
         </div>
-        <pre className="batch-log" data-batch-log>
-          {batch.logs.map((entry) => entry.line).join("\n")}
+        <pre className="batch-log" data-batch-log ref={logRef}>
+          {batch.logs.map((entry, index) => (
+            <span key={index} className={entry.transient ? "batch-log-progress" : "batch-log-line"}>
+              {entry.line}
+              {index < batch.logs.length - 1 ? "\n" : ""}
+            </span>
+          ))}
         </pre>
         <div className="install-actions">
           <button className="btn" data-batch-cancel onClick={onCancel} disabled={batch.cancelRequested}>
@@ -158,6 +189,12 @@ export function BatchPanelView({
     return (
       <div className="batch-panel" data-batch-panel="done" data-batch-outcome={batch.result.cancelled ? "cancelled" : batch.result.failed > 0 ? "partial" : "success"}>
         <p className="install-note">{batchResultNote(batch.result)}</p>
+        {batch.result.succeeded > 0 && (
+          <p className="note-line" data-batch-path-note>
+            装好的命令要新开终端才可用。如果仍是旧版本，说明系统 PATH 里已有同名程序排在 mise 的
+            shims 之前；到诊断页检查 shims 是否在 PATH，或改用 PowerShell 并确保 activate 已生效。
+          </p>
+        )}
         {batch.result.failedPlans.length > 0 && (
           <p className="muted note-line">
             失败项可以重试：会重新生成计划并再确认一次，不会直接复用旧计划。

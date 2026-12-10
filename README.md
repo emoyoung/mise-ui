@@ -1,76 +1,142 @@
 # mise-ui
 
 [![CI](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/emoyoung/mise-ui/actions/workflows/ci.yml)
+[![Release](https://github.com/emoyoung/mise-ui/actions/workflows/release.yml/badge.svg)](https://github.com/emoyoung/mise-ui/actions/workflows/release.yml)
 
-> **Unofficial, Windows-first desktop GUI for [mise](https://mise.jdx.dev).**
-> Status: pre-release (v0.1.0 not published yet). Read-only pages, one install basket with preflight and batch install, first-run onboarding with one-click mise install, recommended presets, a read-only project page, local operation history. English summary: [README.en.md](README.en.md).
+> **mise 的非官方桌面界面。** 把「检测 mise、挑工具、选版本、统一安装、排查环境」从命令行搬到一个可审阅的图形流程里。
+>
+> 第一个正式版本 **v0.1.0**，Windows / macOS / Linux 三平台可用（未签名，见下方说明）。英文摘要：[README.en.md](README.en.md)。
 
-mise-ui 是 mise 的非官方桌面界面。目标不是替代 mise，而是把「检测 mise、管理工具、挑选版本、统一安装」变成可审阅的图形流程。
+mise 本身很好用，但它的日常操作分散在 `mise ls`、`mise use`、`mise install`、`mise doctor`、`mise outdated` 之间。mise-ui 不替代 mise，也不改它的行为：它读 mise 的 JSON 输出，把结果变成可读的状态与可确认的计划，再把用户的选择翻译成 mise 命令。
 
-![mise-ui overview](docs/design/preview-overview.png)
+![mise-ui 概览](docs/design/app-overview.png)
 
-## 它解决什么
+## 下载
 
-- 电脑上已有 mise：识别安装方式、版本、数据目录与更新渠道，不重复安装。
-- 没有 mise：一键安装（下载官方 zip、校验 SHA-256、装到用户目录并追加用户级 PATH），或复制命令自行安装。
-- 安装开发工具：Node、Bun、pnpm、Java、Maven、Gradle、Python、uv、Rust 等，可按需只装一个。
-- 版本与发行版可调：JDK 可选 Temurin / OpenJDK / Zulu，Python 可选 CPython / PyPy。
-- 统一安装：从工具页或推荐组合里挑选，全部汇入一个安装清单，最后一次预检与执行。
-- 推荐组合只是推荐：取消任意工具、改版本、只装其中一项都成立，没有「装完才能用」。
-- mise 更新：按安装方式调用 WinGet / Scoop / Homebrew / 官方自更新，而不是无条件执行 `mise self-update`。
+从 [Releases](https://github.com/emoyoung/mise-ui/releases/latest) 下载对应平台：
+
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| Windows 10/11 x64 | `mise-ui_0.1.0_x64-setup.exe` | NSIS 按用户安装，无需管理员 |
+| macOS Apple Silicon | `mise-ui_0.1.0_aarch64.dmg` | arm64 |
+| macOS Intel | `mise-ui_0.1.0_x64.dmg` | x86_64 |
+| Linux x64 | `.AppImage` / `.deb` | AppImage 免安装 |
+
+### 未签名：首次打开需要你确认
+
+v0.1.0 没有购买代码签名证书，三个平台都会提示来源不明。**风险由你判断**；确认方式：
+
+- **Windows**：SmartScreen 提示 →「更多信息」→「仍要运行」。
+- **macOS**：右键应用 →「打开」；或 `xattr -cr /Applications/mise-ui.app`。
+- **Linux**：`chmod +x mise-ui_0.1.0_*.AppImage` 后运行。
+
+应用只读写用户级目录与用户环境变量，不默认提权、不执行远程脚本；所有写入动作先展示计划、再执行。
+
+## 主要功能
+
+### 1. 检测与安装 mise
+
+- 首次启动检测：版本、安装方式（独立 / WinGet / Scoop / Homebrew）、数据目录、shell 与 shims 状态。
+- 已装 mise 时不出现安装入口，避免重复安装；只显示状态与下一步。
+- 没有 mise 时可一键安装：官方 zip、校验 SHA-256、解压、写用户级 PATH。
+- 安装时可自定义安装根：`D:\mise` 会派生本体 `D:\mise\mise`、工具 `D:\mise\mise-data`、配置 `D:\mise\mise-config`；默认不接管 mise 原生位置。
+- 安装成功自动同步用户环境（PATH、`MISE_DATA_DIR`、`MISE_CONFIG_DIR`），新开终端即可看到同一份数据。
+
+### 2. 浏览与安装工具
+
+![浏览工具](docs/design/app-tools.png)
+
+- 按分类浏览或搜索全部工具；版本、发行版、是否已安装都在选择前可见。
+- 每个工具可以选择「设为默认」或「仅安装」，两者共用同一条计划确认路径。
+- 选择可以先加入**安装清单**，最后统一预检、执行、取消；也可以直接装单个。
+- 预检会统计复用 / 新装 / 升级 / 需确认数量，再执行。
+- 执行过程串行、有日志、有进度：按项的总进度 + 当前项的字节进度与速度；进度行原地替换，不会刷屏。
+- 成功后自动从清单移除对应项；失败、取消与未执行项保留，可一键重试失败项。
+
+![安装清单](docs/design/app-basket.png)
+
+### 3. 版本与默认版本
+
+- 按工具查看本机版本、来源与发行版；切换全局默认版本。
+- 卸载版本前展示影响；有配置声明时提示会改动哪一份配置。
+- 同一工具多个版本都设为默认时只提示、不拦截——执行是串行的，最后一项生效。
+
+### 4. 诊断与环境
+
+![诊断](docs/design/app-diagnostics.png)
+
+- 五段结构：需要处理 → 环境 → 更新 → 工具版本 → 操作历史。
+- `mise doctor` 的告警与 shell 集成分开呈现；shims 不在 PATH、shell 未激活都有具体修复入口。
+- 一键把 shims 加入用户 PATH（只写 HKCU，不改系统 PATH），写入后广播环境变更。
+- mise 本体更新与应用自身更新分开：前者按安装方式调用对应包管理器，后者检查 / 下载 / 安装三分离。
+
+### 5. 项目与组合
+
+- 项目页只读扫描 `mise.toml` / `.tool-versions`，对照本机激活版本，给可复制命令。
+- 组合模板是起点不是套餐：可增删、改版本、只装其中一项，不要求全部安装。
+
+### 6. 本地记录与设置
+
+- 操作历史写在本地 SQLite（`%APPDATA%\dev.miseui.app\state\history.sqlite3`），可导出 JSON，不上传。
+- 设置里管理应用数据目录、mise 本体 / 工具 / 配置三个位置、代理与下载源、按工具覆盖。
+- 主题跟随系统，可手动切浅色 / 深色。
 
 ## 产品原则
 
-1. **工具优先，预设后置。** 首次启动先检测 mise，再让用户挑单个工具；不强迫先选一套环境。
-2. **预设是起点，不是套餐。** 推荐组合可以任意增删、改版本、换发行版；不要求全部安装。
-3. **一个安装清单。** 所有选择集中在一个地方调整与安装，操作日志和取消也在同一处。
-4. **先检测，再执行。** 不重复安装 mise；不静默修改配置；安装前展示计划。
-5. **按安装方式升级。** mise 被包管理器托管时，调用对应包管理器，不展示无效的自更新按钮。
-6. **Windows 优先，跨平台设计。** 先把 Windows 垂直切片做扎实，再补 macOS / Linux 的构建与签名。
-
-## 当前状态
-
-| 项目 | 状态 |
-| --- | --- |
-| 产品方向与交互原型 | M0 已签收（2026-12-08），页面结构冻结 |
-| Tauri 应用 | M1 只读三页、M2 清单/预检/单项与批量安装、M3 推荐组合、M4 mise 生命周期与诊断、M5-01 项目页、M6 首启与文案已落地；CI 四作业全绿 |
-| 真实 mise 调用 | 检测、工具清单、诊断、更新检查、预检、安装与批量均用本机 mise 验证 |
-| 设计系统 | Magpie 骨架 + shadcn 视觉已固定为规则与令牌，由 CI 校验（2026-12-08） |
-| 一键安装 mise | 从 GitHub 官方 release 下载 zip、校验 SHA-256、解压到 `%LOCALAPPDATA%` 并追加用户级 PATH；不覆盖已有安装（ADR-0034） |
-| 项目页 | 只读扫描 `mise.toml` / `.tool-versions`，四态差异 + 可复制命令（M5-01） |
-| 打包与更新 | NSIS 按用户安装、自签名 + 时间戳；应用自身更新为「检查 / 下载 / 安装」三分离，下载与验签已验证，发布未执行（ADR-0033） |
-| 当前版本 | v0.1.0 尚未正式发布；GitHub 上为 draft Release |
-
-详见 [项目状态](docs/STATUS.md) 与 [路线图](docs/ROADMAP.md)。
+1. **工具优先，预设后置。** 先检测 mise，再挑单个工具；不强迫先选一套环境。
+2. **先检测，再执行。** 不重复安装 mise；不静默修改配置；安装前展示计划。
+3. **一个安装清单。** 所有选择集中在一处调整与安装，日志、取消、重试也在同一处。
+4. **按安装方式升级。** mise 被包管理器托管时调用对应包管理器，不展示无效的自更新按钮。
+5. **默认不接管。** 只有用户显式设置的位置才写环境变量；默认路径不固化进配置。
+6. **跨平台，Windows 优先。** Windows 垂直切片最先做扎实，macOS / Linux 走同一套构建与发布流程。
 
 ## 技术方向
 
-- **桌面壳**：Tauri 2（Windows 优先，小体积，原生进程与文件系统能力）
-- **界面**：React + TypeScript + Vite；自建令牌层与组件层（`apps/desktop/src/ui/`），不引入重型 UI 框架
-- **设计**：骨架取自 Magpie，视觉规则取自 shadcn/ui；颜色与尺寸只在 `tokens.css` 定义，规则见 [设计系统](docs/design/DESIGN-SYSTEM.md)
-- **核心边界**：Rust crate 负责进程、文件系统、包管理器检测、配置写入；前端只负责交互与呈现
-- **mise 集成**：把 mise CLI 当作稳定契约，优先消费 `doctor --json`、`ls --json`、`outdated --json`、`ls-remote --json`
-- **安全**：参数数组调用，不拼 shell 字符串；危险操作展示计划；不默认提权；不静默写配置
+- **桌面壳**：Tauri 2（Rust + 系统 WebView），安装包小，直接使用原生进程与文件系统。
+- **界面**：React + TypeScript + Vite；自建令牌层与组件层（`apps/desktop/src/ui/`），不引入重型 UI 框架。
+- **设计**：骨架取自 Magpie，视觉规则取自 shadcn/ui；颜色与尺寸只在 `tokens.css` 定义，规则见 [设计系统](docs/design/DESIGN-SYSTEM.md)。
+- **核心边界**：Rust crate 负责进程、文件系统、包管理器检测、配置写入；前端只负责交互与呈现。
+- **mise 集成**：把 mise CLI 当作稳定契约，消费 `doctor --json`、`ls --json`、`outdated --json`、`ls-remote --json`。
+- **安全**：参数数组调用，不拼 shell 字符串；危险操作展示计划；不默认提权；不静默写配置；无遥测。
 
 更多见 [架构说明](docs/ARCHITECTURE.md) 与 [决策记录](docs/DECISIONS.md)。
 
-## 本地构建前置
+## 本地开发
+
+前置：
 
 - Node.js 22+ 与 pnpm（`packageManager: pnpm@12.7.0`）；
 - Rust stable（仓库用 mise 管理：`mise use -g rust@stable`）；
-- Windows：WebView2 + MSVC Build Tools/Windows SDK（Tauri 与 SQLite 共用这套 C 工具链）；
-- **C 编译器**：`crates/mise-core` 通过 `rusqlite` 的 `bundled` 特性内嵌 SQLite，编译时需要 `cl.exe`（Windows）/ `gcc` 或 `clang`（Linux/macOS）。CI 的 Windows runner 自带 MSVC，不需要额外安装。
+- Windows：WebView2 + MSVC Build Tools / Windows SDK（Tauri 与 SQLite 共用这套 C 工具链）；
+- Linux：`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`。
 
 ```bash
 pnpm install
-pnpm tauri dev    # 桌面壳：调用真实 mise
-pnpm test:core    # Rust 契约、预检与历史库测试
-pnpm test:ui      # 前端纯逻辑测试
+pnpm dev                     # 只起前端（mock 数据，不调用真实 mise）
+pnpm tauri dev               # 起完整桌面应用（调用真实 mise）
+pnpm test:ui                 # 前端纯函数测试
+pnpm test:core               # Rust 核心测试
+pnpm check                   # 文档 + 设计 + 原型 + 构建校验
 ```
 
-## 设计系统与原型
+发布：
 
-两件事分开看：
+```bash
+git tag v0.1.0
+git push origin v0.1.0       # 触发三平台构建与 Release（.github/workflows/release.yml）
+```
+
+## 验证基线（v0.1.0）
+
+- `pnpm test:ui` 150 项通过；
+- `cargo test -p mise-core` 217 项通过（2 项 live 测试需真实 mise，默认忽略）；
+- `cargo test -p mise-ui --lib` 1 项通过；
+- `tsc`、`vite build`、`check-docs`、`check-design`、`check-prototype` 通过；
+- 真实 mise 上验证过检测、工具清单、诊断、更新检查、预检、单项与批量安装、清单收敛、环境同步。
+
+已知缺口：NSIS 安装器交互、macOS / Linux 的实机验证尚未覆盖；三平台产物均未签名。
+
+## 设计系统与原型
 
 - **视觉基线**：[docs/design/DESIGN-SYSTEM.md](docs/design/DESIGN-SYSTEM.md)（规则）与 [styleguide.html](docs/design/styleguide.html)（可直接打开的组件与令牌参考）。样式指南由产品真实 CSS 构建生成，新界面从这里复制标记；`node tools/check-design.mjs` 校验约束。
 - **流程原型**：[prototype.html](docs/design/prototype.html)，单文件 HTML、不依赖开发服务器，用于评审首次启动、清单、推荐组合等流程。原型中的检测、安装、升级均为示例数据，不会调用真实 mise；其视觉停留在 M0 版本，不作为界面基准。
@@ -95,7 +161,7 @@ pnpm test:ui      # 前端纯逻辑测试
 
 ## 参与贡献
 
-项目处于 v0.1.0 发布前（M6 已完成，只剩发布与发布后验证），最有价值的贡献是：
+v0.1.0 已发布，最有价值的贡献是：
 
 - 在干净 Windows 上跑 smoke test，提交真实环境样本（尤其 WinGet / Scoop / Homebrew 安装的 mise）；
 - 评审首启与清单的文案，指出「需要读解释才知道下一步」的地方；
