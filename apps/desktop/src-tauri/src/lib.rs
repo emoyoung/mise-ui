@@ -784,7 +784,11 @@ struct SettingsView {
     recovered: bool,
 }
 
-fn settings_view(app: &AppHandle, location: MiseLocation, recovered: bool) -> Result<SettingsView, String> {
+fn settings_view(
+    app: &AppHandle,
+    location: MiseLocation,
+    recovered: bool,
+) -> Result<SettingsView, String> {
     let paths = app_paths(app)?;
     // 幂等：启动时已经搬过，这里再扫一次是为了覆盖「启动时迁移失败、之后权限恢复」
     // 以及「旧版本残留文件在运行期间被放回来」的情况。

@@ -233,10 +233,7 @@ pub fn set_active(location: MiseLocation) {
 }
 
 pub fn active() -> MiseLocation {
-    cell()
-        .read()
-        .map(|guard| guard.clone())
-        .unwrap_or_default()
+    cell().read().map(|guard| guard.clone()).unwrap_or_default()
 }
 
 /// 给子进程注入数据目录与本体路径。
@@ -305,9 +302,9 @@ mod tests {
         assert_eq!(exe.file_name().unwrap(), exe_name());
         // 同时注入 MISE_INSTALL_PATH：自更新不能跑到另一个位置再装一份。
         let pairs = location.env_pairs();
-        assert!(pairs.iter().any(|(key, value)| {
-            key == INSTALL_PATH_ENV && value.ends_with(exe_name())
-        }));
+        assert!(pairs
+            .iter()
+            .any(|(key, value)| { key == INSTALL_PATH_ENV && value.ends_with(exe_name()) }));
     }
 
     #[test]

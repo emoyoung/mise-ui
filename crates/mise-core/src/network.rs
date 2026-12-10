@@ -276,7 +276,10 @@ fn normalize_mirror(id: &str, value: &str) -> String {
 }
 
 fn override_for<'a>(config: &'a NetworkConfig, id: &str) -> Option<&'a ToolOverride> {
-    config.overrides.get(id).filter(|item| item.mode != OverrideMode::Inherit)
+    config
+        .overrides
+        .get(id)
+        .filter(|item| item.mode != OverrideMode::Inherit)
 }
 
 /// 工具最终使用的镜像地址；`None` 表示走官方源。
@@ -358,7 +361,10 @@ pub fn env_pairs(config: &NetworkConfig) -> Vec<(String, String)> {
         pairs.push(("MISE_GO_DOWNLOAD_MIRROR".to_string(), url));
     }
     if effective_url(config, "rust").is_some() {
-        pairs.push(("RUSTUP_DIST_SERVER".to_string(), PRESET_RUST_DIST.to_string()));
+        pairs.push((
+            "RUSTUP_DIST_SERVER".to_string(),
+            PRESET_RUST_DIST.to_string(),
+        ));
         pairs.push((
             "RUSTUP_UPDATE_ROOT".to_string(),
             PRESET_RUST_UPDATE.to_string(),
@@ -416,7 +422,14 @@ pub fn apply(command: &mut Command, config: &NetworkConfig) {
         }
         ProxyMode::Custom => {
             let url = config.proxy.url.trim();
-            for key in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] {
+            for key in [
+                "HTTP_PROXY",
+                "HTTPS_PROXY",
+                "ALL_PROXY",
+                "http_proxy",
+                "https_proxy",
+                "all_proxy",
+            ] {
                 command.env(key, url);
             }
             let no_proxy = config.proxy.no_proxy.trim();
@@ -641,10 +654,9 @@ pub fn plan(config: &NetworkConfig) -> Vec<SourceRow> {
             let global_mirror = config.source.mode == SourceMode::Mirror;
             let (effective, url) = match over.map(|item| item.mode) {
                 Some(OverrideMode::Direct) => ("官方源（已关闭镜像）".to_string(), None),
-                Some(OverrideMode::Custom) => (
-                    "自定义镜像".to_string(),
-                    effective_url(config, spec.id),
-                ),
+                Some(OverrideMode::Custom) => {
+                    ("自定义镜像".to_string(), effective_url(config, spec.id))
+                }
                 Some(OverrideMode::Mirror) => (
                     format!("国内镜像 · {}", spec.preset_label.unwrap_or("预设")),
                     effective_url(config, spec.id),
@@ -658,10 +670,14 @@ pub fn plan(config: &NetworkConfig) -> Vec<SourceRow> {
                         ("GitHub 加速前缀".to_string(), Some(prefix))
                     }
                 }
-                _ if global_mirror && spec.id == "python"
+                _ if global_mirror
+                    && spec.id == "python"
                     && !normalize_prefix(&config.source.github_prefix).is_empty() =>
                 {
-                    ("GitHub 加速前缀".to_string(), effective_url(config, spec.id))
+                    (
+                        "GitHub 加速前缀".to_string(),
+                        effective_url(config, spec.id),
+                    )
                 }
                 _ if global_mirror => (
                     format!("国内镜像 · {}", spec.preset_label.unwrap_or("预设")),
@@ -841,10 +857,7 @@ fn probe_one(client: &reqwest::blocking::Client, target: ProbeTarget) -> ProbeRe
     use std::time::Instant;
 
     let started = Instant::now();
-    let response = client
-        .get(&target.url)
-        .header("Range", "bytes=0-0")
-        .send();
+    let response = client.get(&target.url).header("Range", "bytes=0-0").send();
     let ms = started.elapsed().as_millis() as u64;
     match response {
         Ok(response) => {
@@ -891,8 +904,8 @@ fn probe_client(config: &NetworkConfig) -> Result<reqwest::blocking::Client, Str
     match config.proxy.mode {
         ProxyMode::Custom => {
             let url = config.proxy.url.trim();
-            builder = builder
-                .proxy(reqwest::Proxy::all(url).map_err(|error| format!("{url}: {error}"))?);
+            builder =
+                builder.proxy(reqwest::Proxy::all(url).map_err(|error| format!("{url}: {error}"))?);
         }
         ProxyMode::None => {
             // 显式关掉：不能让环境变量里的代理影响「不使用代理」的探测结果。
@@ -1172,9 +1185,15 @@ mod tests {
         let mut config = mirror_config();
         config.source.github_prefix = "https://gh-proxy.com/".to_string();
         let rows = plan(&config);
-        let python = rows.iter().find(|row| row.id == "python").expect("python row");
+        let python = rows
+            .iter()
+            .find(|row| row.id == "python")
+            .expect("python row");
         assert_eq!(python.effective, "GitHub 加速前缀");
-        let github = rows.iter().find(|row| row.id == "github").expect("github row");
+        let github = rows
+            .iter()
+            .find(|row| row.id == "github")
+            .expect("github row");
         assert_eq!(github.url.as_deref(), Some("https://gh-proxy.com/"));
     }
 
@@ -1195,19 +1214,22 @@ mod tests {
         fs::write(&path, "{not json").expect("write");
         let loaded = load(&path).expect("load");
         assert!(loaded.recovered);
-        assert_eq!(
-            fs::read_to_string(&path).expect("still there"),
-            "{not json"
-        );
+        assert_eq!(fs::read_to_string(&path).expect("still there"), "{not json");
         fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn probe_targets_cover_current_and_mirror_groups() {
         let targets = probe_targets(&NetworkConfig::default());
-        assert!(targets.iter().any(|t| t.id == "mise" && t.group == "current"));
-        assert!(targets.iter().any(|t| t.id == "node" && t.group == "mirror"));
-        assert!(targets.iter().any(|t| t.id == "rust" && t.group == "mirror"));
+        assert!(targets
+            .iter()
+            .any(|t| t.id == "mise" && t.group == "current"));
+        assert!(targets
+            .iter()
+            .any(|t| t.id == "node" && t.group == "mirror"));
+        assert!(targets
+            .iter()
+            .any(|t| t.id == "rust" && t.group == "mirror"));
         // java 没有镜像，不应出现在探测表里。
         assert!(!targets.iter().any(|t| t.id == "java"));
     }

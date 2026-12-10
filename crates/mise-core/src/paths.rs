@@ -203,10 +203,7 @@ mod tests {
     use std::env;
 
     fn temp_root(tag: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!(
-            "mise-ui-paths-{tag}-{}",
-            std::process::id()
-        ));
+        let dir = env::temp_dir().join(format!("mise-ui-paths-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create temp root");
         dir
@@ -225,7 +222,11 @@ mod tests {
     #[test]
     fn moves_legacy_files_into_subdirectories() {
         let root = temp_root("move");
-        fs::write(root.join("basket.json"), r#"{"schemaVersion":1,"items":[]}"#).unwrap();
+        fs::write(
+            root.join("basket.json"),
+            r#"{"schemaVersion":1,"items":[]}"#,
+        )
+        .unwrap();
         fs::write(root.join("ui-state.json"), "{}").unwrap();
 
         let paths = AppPaths::new(&root);

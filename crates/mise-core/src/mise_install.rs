@@ -282,10 +282,7 @@ pub fn parse_shasums(text: &str, file_name: &str) -> Option<String> {
         let mut parts = line.split_whitespace();
         let hash = parts.next()?;
         let name = parts.next().unwrap_or("").trim_start_matches("./");
-        if name == file_name
-            && hash.len() == 64
-            && hash.chars().all(|c| c.is_ascii_hexdigit())
-        {
+        if name == file_name && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
             return Some(hash.to_ascii_lowercase());
         }
     }
@@ -369,16 +366,13 @@ pub fn fetch_latest_release(timeout_secs: u64) -> Result<MiseRelease, Error> {
     let prefix = github_prefix();
     let api = via_prefix(RELEASE_API, &prefix);
 
-    let response = client
-        .get(&api)
-        .send()
-        .map_err(|e| Error::Download {
-            context: "查询 mise 最新版本".to_string(),
-            message: format!(
-                "{}（若本机访问 github.com 需代理，请在「设置 → 网络」配置代理或国内镜像）",
-                describe(&e)
-            ),
-        })?;
+    let response = client.get(&api).send().map_err(|e| Error::Download {
+        context: "查询 mise 最新版本".to_string(),
+        message: format!(
+            "{}（若本机访问 github.com 需代理，请在「设置 → 网络」配置代理或国内镜像）",
+            describe(&e)
+        ),
+    })?;
 
     let status = response.status();
     if !status.is_success() {
@@ -428,9 +422,7 @@ pub fn plan_in(
             Err(github_error) => {
                 return Err(Error::Download {
                     context: "查询 mise 最新版本".to_string(),
-                    message: format!(
-                        "官方 CDN 失败：{cdn_error}；GitHub 也失败：{github_error}"
-                    ),
+                    message: format!("官方 CDN 失败：{cdn_error}；GitHub 也失败：{github_error}"),
                 })
             }
         },
@@ -759,7 +751,7 @@ mod unsupported {
 }
 
 #[cfg(not(windows))]
-pub use unsupported::{download_and_verify, extract_bin, fetch_latest_release, plan};
+pub use unsupported::{download_and_verify, extract_bin, fetch_latest_release, plan, plan_in};
 
 /// 读取用户级 PATH（`HKCU\Environment\Path`）。
 pub fn read_user_path() -> Result<String, Error> {

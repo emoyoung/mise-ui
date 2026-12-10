@@ -86,7 +86,9 @@ pub struct UninstallResult {
 }
 
 fn normalize(path: &str) -> String {
-    path.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()
+    path.replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase()
 }
 
 fn is_under(path: &str, dir: &str) -> bool {
@@ -103,10 +105,7 @@ fn is_global_config(path: &str, dir: &str) -> bool {
     if !is_under(path, dir) {
         return false;
     }
-    let file = path
-        .rsplit(['\\', '/'])
-        .next()
-        .unwrap_or_default();
+    let file = path.rsplit(['\\', '/']).next().unwrap_or_default();
     file.eq_ignore_ascii_case("config.toml")
 }
 
@@ -125,12 +124,13 @@ pub fn plan(
     remove_config: bool,
 ) -> Result<UninstallPlan, Error> {
     let name = tool.trim();
-    let group = tools
-        .iter()
-        .find(|item| item.name == name)
-        .ok_or_else(|| Error::InvalidArgument {
-            message: format!("本机没有 {name} 的安装记录"),
-        })?;
+    let group =
+        tools
+            .iter()
+            .find(|item| item.name == name)
+            .ok_or_else(|| Error::InvalidArgument {
+                message: format!("本机没有 {name} 的安装记录"),
+            })?;
 
     let matched: Vec<&ToolVersion> = match version {
         Some(wanted) => {
@@ -146,7 +146,11 @@ pub fn plan(
         None => group.versions.iter().collect(),
     };
 
-    let installed: Vec<&ToolVersion> = matched.iter().copied().filter(|item| item.installed).collect();
+    let installed: Vec<&ToolVersion> = matched
+        .iter()
+        .copied()
+        .filter(|item| item.installed)
+        .collect();
     if installed.is_empty() {
         return Err(Error::InvalidArgument {
             message: format!("{name} 没有可卸载的已安装版本"),
@@ -159,7 +163,11 @@ pub fn plan(
     let args = if version.is_some() {
         vec!["uninstall".to_string(), spec.clone()]
     } else {
-        vec!["uninstall".to_string(), "--all".to_string(), name.to_string()]
+        vec![
+            "uninstall".to_string(),
+            "--all".to_string(),
+            name.to_string(),
+        ]
     };
     let display = format!("mise {}", args.join(" "));
 
@@ -191,21 +199,21 @@ pub fn plan(
     }
 
     let requested_version = if version.is_some() {
-        installed.first().and_then(|item| item.requested_version.clone())
+        installed
+            .first()
+            .and_then(|item| item.requested_version.clone())
     } else {
         None
     };
 
     // 单版本：只有该版本有配置请求、且来源是全局配置时才能移除；
     // 全部版本：只要有一个版本来自全局配置，就可以整条移除。
-    let can_remove_config = global_config.is_some()
-        && (version.is_none() || requested_version.is_some());
+    let can_remove_config =
+        global_config.is_some() && (version.is_none() || requested_version.is_some());
 
     if remove_config && !can_remove_config {
         return Err(Error::InvalidArgument {
-            message: format!(
-                "{name} 没有被全局配置声明，无法移除配置；可以只卸载已安装版本"
-            ),
+            message: format!("{name} 没有被全局配置声明，无法移除配置；可以只卸载已安装版本"),
         });
     }
 
@@ -366,8 +374,14 @@ mod tests {
     #[test]
     fn single_version_uses_exact_spec_and_reports_path() {
         let tools = tool(vec![version("22.11.0", Some("22"), Some(GLOBAL), true)]);
-        let plan = plan("node", Some("22.11.0"), &tools, &info(Some(r"C:\mise\config")), false)
-            .expect("plan");
+        let plan = plan(
+            "node",
+            Some("22.11.0"),
+            &tools,
+            &info(Some(r"C:\mise\config")),
+            false,
+        )
+        .expect("plan");
 
         assert_eq!(plan.args, vec!["uninstall", "node@22.11.0"]);
         assert_eq!(plan.display, "mise uninstall node@22.11.0");
@@ -394,8 +408,14 @@ mod tests {
     #[test]
     fn config_removal_uses_requested_version_not_installed_version() {
         let tools = tool(vec![version("22.11.0", Some("22"), Some(GLOBAL), false)]);
-        let plan = plan("node", Some("22.11.0"), &tools, &info(Some(r"C:\mise\config")), true)
-            .expect("plan");
+        let plan = plan(
+            "node",
+            Some("22.11.0"),
+            &tools,
+            &info(Some(r"C:\mise\config")),
+            true,
+        )
+        .expect("plan");
 
         // 配置里写的是 `node = "22"`，unuse 必须按字面量 22 匹配。
         assert_eq!(
@@ -406,7 +426,10 @@ mod tests {
                 "node@22".to_string()
             ])
         );
-        assert_eq!(plan.config_display.as_deref(), Some("mise unuse --global node@22"));
+        assert_eq!(
+            plan.config_display.as_deref(),
+            Some("mise unuse --global node@22")
+        );
     }
 
     #[test]
@@ -426,8 +449,14 @@ mod tests {
     #[test]
     fn manual_install_cannot_remove_config() {
         let tools = tool(vec![version("22.11.0", None, None, false)]);
-        let plan = plan("node", Some("22.11.0"), &tools, &info(Some(r"C:\mise\config")), false)
-            .expect("plan");
+        let plan = plan(
+            "node",
+            Some("22.11.0"),
+            &tools,
+            &info(Some(r"C:\mise\config")),
+            false,
+        )
+        .expect("plan");
         assert!(!plan.can_remove_config);
         assert!(plan.global_config.is_none());
     }
@@ -435,8 +464,14 @@ mod tests {
     #[test]
     fn project_source_is_reported_but_never_edited() {
         let tools = tool(vec![version("22.11.0", Some("22"), Some(PROJECT), false)]);
-        let plan = plan("node", Some("22.11.0"), &tools, &info(Some(r"C:\mise\config")), false)
-            .expect("plan");
+        let plan = plan(
+            "node",
+            Some("22.11.0"),
+            &tools,
+            &info(Some(r"C:\mise\config")),
+            false,
+        )
+        .expect("plan");
         assert!(!plan.can_remove_config);
         assert_eq!(plan.other_sources, vec![PROJECT]);
     }
@@ -445,9 +480,20 @@ mod tests {
     fn override_file_is_not_treated_as_the_global_config() {
         // config.override.toml 在配置目录下，但 `mise unuse --global` 不会改它。
         let override_file = r"C://mise//config//config.override.toml";
-        let tools = tool(vec![version("22.11.0", Some("22"), Some(override_file), false)]);
-        let plan = plan("node", Some("22.11.0"), &tools, &info(Some(r"C://mise//config")), false)
-            .expect("plan");
+        let tools = tool(vec![version(
+            "22.11.0",
+            Some("22"),
+            Some(override_file),
+            false,
+        )]);
+        let plan = plan(
+            "node",
+            Some("22.11.0"),
+            &tools,
+            &info(Some(r"C://mise//config")),
+            false,
+        )
+        .expect("plan");
         assert!(!plan.can_remove_config);
         assert_eq!(plan.other_sources, vec![override_file]);
     }
@@ -455,8 +501,14 @@ mod tests {
     #[test]
     fn requesting_config_removal_without_global_source_is_an_error() {
         let tools = tool(vec![version("22.11.0", Some("22"), Some(PROJECT), false)]);
-        let error = plan("node", Some("22.11.0"), &tools, &info(Some(r"C:\mise\config")), true)
-            .expect_err("应拒绝");
+        let error = plan(
+            "node",
+            Some("22.11.0"),
+            &tools,
+            &info(Some(r"C:\mise\config")),
+            true,
+        )
+        .expect_err("应拒绝");
         assert!(error.to_string().contains("没有被全局配置声明"));
     }
 
@@ -474,8 +526,14 @@ mod tests {
     #[test]
     fn execute_requires_confirmation() {
         let tools = tool(vec![version("22.11.0", Some("22"), Some(GLOBAL), false)]);
-        let plan = plan("node", Some("22.11.0"), &tools, &info(Some(r"C:\mise\config")), false)
-            .expect("plan");
+        let plan = plan(
+            "node",
+            Some("22.11.0"),
+            &tools,
+            &info(Some(r"C:\mise\config")),
+            false,
+        )
+        .expect("plan");
         let error = execute(&plan, false).expect_err("未确认应拒绝");
         assert!(error.to_string().contains("显式确认"));
     }
