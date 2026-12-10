@@ -924,6 +924,12 @@ mod platform_path {
             message: "一键安装目前只支持 Windows".to_string(),
         })
     }
+
+    pub fn set_user_env(_name: &str, _value: &str) -> Result<bool, Error> {
+        Err(Error::InvalidArgument {
+            message: "写入用户环境变量目前只支持 Windows".to_string(),
+        })
+    }
 }
 
 #[cfg(test)]

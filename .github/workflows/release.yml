@@ -17,16 +17,16 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            args: "--target aarch64-apple-darwin --bundles dmg"
             name: macOS (Apple Silicon)
           - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
+            args: "--target x86_64-apple-darwin --bundles dmg"
             name: macOS (Intel)
           - platform: ubuntu-22.04
-            args: ""
+            args: "--bundles deb,appimage"
             name: Linux
           - platform: windows-latest
-            args: ""
+            args: "--bundles nsis"
             name: Windows
 
     runs-on: ${{ matrix.platform }}

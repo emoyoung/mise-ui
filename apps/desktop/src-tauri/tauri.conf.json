@@ -28,9 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "nsis"
-    ],
+    "targets": "all",
     "publisher": "mise-ui (unofficial)",
     "shortDescription": "A desktop UI for mise",
     "longDescription": "Unofficial desktop interface for mise: detect it, review installed tools, install from a single basket, and read project requirements without writing config.",
@@ -55,7 +53,7 @@
       },
       "timestampUrl": "http://timestamp.digicert.com"
     },
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": false
   },
   "plugins": {
     "updater": {
