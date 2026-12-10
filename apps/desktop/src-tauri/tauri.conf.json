@@ -51,7 +51,8 @@
           "English",
           "SimpChinese"
         ],
-        "displayLanguageSelector": true
+        "displayLanguageSelector": true,
+        "installerHooks": "windows/hooks.nsh"
       },
       "timestampUrl": "http://timestamp.digicert.com"
     },

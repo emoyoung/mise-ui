@@ -22,11 +22,18 @@ pub(crate) struct Output {
 }
 
 pub(crate) fn resolve_binary() -> Result<PathBuf, Error> {
-    resolve_binary_from(
-        env::var_os(BINARY_OVERRIDE_ENV),
-        env::var_os("PATH"),
-        env::var_os("PATHEXT"),
-    )
+    // 1. 调试覆盖最优先：它必须能强制指定任意一个二进制。
+    if let Some(candidate) = env::var_os(BINARY_OVERRIDE_ENV).filter(|value| !value.is_empty()) {
+        return resolve_binary_from(Some(candidate), None, None);
+    }
+    // 2. 用户在本应用里指定的安装位置。既然装了，就应该优先用它——
+    //    否则「设置里指定了位置」和「实际用的那个」可能不是一回事。
+    //    只在文件确实存在时命中，配置指向已删除的目录时继续找 PATH。
+    if let Some(path) = crate::location::installed_binary() {
+        return Ok(path);
+    }
+    // 3. PATH。
+    resolve_binary_from(None, env::var_os("PATH"), env::var_os("PATHEXT"))
 }
 
 pub(crate) fn resolve_binary_from(
@@ -125,9 +132,10 @@ fn extensions(pathext: Option<&OsStr>) -> Vec<OsString> {
 
 pub(crate) fn run(binary: &Path, args: &[&str]) -> Result<Output, Error> {
     let mut command = Command::new(binary);
-    // 代理与镜像统一在这里注入：所有 mise 调用都走 run()，漏一处就会让
-    // 「设置里配了代理、实际却没生效」变成难查的问题。
+    // 代理、镜像与数据目录统一在这里注入：所有 mise 调用都走 run()，漏一处就会让
+    // 「设置里配了、实际却没生效」变成难查的问题。
     crate::network::apply_active(&mut command);
+    crate::location::apply_active(&mut command);
     let output = command
         .args(args)
         .stdin(Stdio::null())

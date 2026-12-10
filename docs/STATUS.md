@@ -1,8 +1,8 @@
 # 项目状态
 
-Last updated: 2026-12-09
-Current milestone: 发布前置 + M7 交互改版 + M8 网络可达性 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 20/21 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）
-Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）
+Last updated: 2026-12-10
+Current milestone: 发布前置 + M7 交互改版 + M8 网络可达性 + M10 数据与位置 — M0–M4 与 M6 完成；M5 只剩 install/回滚验证与发布；M7 20/21 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）；M9 3/4 代码落地；M10 4/4 代码落地（M10-03 待打包验证、M10-04 UI 待真机）
+Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 20/21 代码落地（M7-01~M7-09、M7-11~M7-21 In progress，M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）；M9 卸载 3/4 代码落地（M9-01~M9-03 In progress，M9-04 Not started）；M10 数据与位置 4/4 代码落地（M10-01~M10-04 In progress，其中 M10-03 待打包验证）
 
 ## Current state
 
@@ -49,6 +49,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
   - 诊断页按 mise 自身 / 环境与配置 / 工具与记录三组重排；「更新检查」改名「工具版本更新检查」。
   - 界面移除里程碑编号，版本号从侧栏脚注移到品牌区第二行（2026-12-09 侧栏重做后为「名称 + 版本」两行）；五个页面 lead 压到 ≤20 字，被删解释进 `?` 提示；术语表落在 `viewModel.ts` 的 `TERMS`。
   - 组合详情抽屉接入 `useDialogFocus`；`Hint` 移出按钮（修非法嵌套）；新增 6 个组件类并重建 styleguide；提示气泡改为 portal + `position: fixed`（不再被 `overflow` 裁剪）。
+- 数据与位置（M10，ADR-0043）：应用数据收口到 identifier 决定的根目录，下分 `config/`（清单 / 网络 / mise 位置）与 `state/`（引导状态 / 历史）；0.1.x 摊在根目录的文件在启动时自动迁移，只搬不删、不覆盖，SQLite 的 `-wal` / `-shm` 一起搬。设置页新增「位置」：显示应用数据目录并可打开；可指定 mise 本体解压根（留空用平台默认，填写后检测优先用它）；可指定工具安装位置（`MISE_DATA_DIR`，留空完全不干预）。两者只注入子进程环境变量，不写 mise 配置。一键安装计划里可「更改安装位置」并按新位置重算。Windows 卸载时询问是否删除个人配置。
 - 卸载（M9，ADR-0042）：已安装卡片**只显示当前生效的一个版本**（默认 → 已安装 → 配置声明的那个），多版本记在卡片右上角（`3 个版本`）。版本管理（工具详情）列出全部版本：未生效的「设为默认」，已安装的可「删除」，**当前生效的删除禁用**并说明原因；工具级卸载在卡片脚（「卸载 / 卸载全部」）。弹层写清命令、将删除的目录、默认版本警告与其他配置警告。配置移除是可选项：版本级默认不勾（不勾会说明「以未安装留在列表里，下次安装会重新下载」），工具级默认勾选；勾选后追加 `mise unuse --global`，版本级按配置里的原始请求匹配，工具级移除全部请求。先卸载、成功后才改配置；不碰项目文件；执行前重新取快照重算计划。版本管理里删除成功只更新抽屉内列表，关闭抽屉后才重读快照。
 - 网络与下载源（M8，ADR-0041）：设置页分代理 / 下载源 / 连通性三块；代理三态（跟随环境 / 不使用 / 自定义），下载源二态（直连 / 国内镜像），按工具覆盖只对 node / go / python / rust / github 出现，java 标「仅代理」。全部通过子进程环境变量注入，**不写 mise 配置**；保存后下一次安装立即生效。mise 本体改为官方 CDN 优先（`VERSION` → `SHASUMS256.txt` → zip），失败回退 GitHub，两条通道都校验 SHA-256。下载失败的错误旁给「启用国内镜像并重试」；计划、批量计划、批量进度与一键安装进度都显示本次下载源。
 - 主题切换（2026-12-09）：顶栏图标按钮按「跟随系统 → 浅色 → 深色」循环，选择存 `localStorage`（纯界面偏好，不写 mise 配置）；首帧在 `index.html` 解析，避免闪白/闪黑；`theme.ts` 的纯函数有单测。
@@ -129,13 +130,33 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 
 ## Next actions
 
-1. **M8-05 干净环境验证**（由用户执行）：无代理装 mise → 受限网络下切国内镜像装 node / python → 确认 Java 提示「仅代理」；结果写回本节与 Verification。
-2. **过一遍 M7 新界面并按反馈修**：`pnpm preview:ui`（1421）或真机打开，重点看工具页双区块、未安装工具的版本选择、清单抽屉的单一主操作与撤销。
-3. **M7-10 收口**：补 `check-desktop` 断言（工具页搜索未安装工具、组合抽屉 Tab 不逃逸、清单主操作唯一、撤销可用），浅色逐页截图与 axe 复核；未跑不得标 Done。
-4. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
-5. **M5-03 收尾**：在 prerelease 上验 `install()` 实际替换与回滚（含真实 GitHub 端点）；把四步复现结果写回 [RELEASING.md](RELEASING.md)。
+1. **M10 收口**：在打包产物上验一次卸载询问（M10-03）；真机过一遍首启「更改安装位置」（M10-04）；结果写回本节与 Verification。
+2. **M8-05 干净环境验证**（由用户执行）：无代理装 mise → 受限网络下切国内镜像装 node / python → 确认 Java 提示「仅代理」；结果写回本节与 Verification。
+3. **过一遍 M7 新界面并按反馈修**：`pnpm preview:ui`（1421）或真机打开，重点看工具页双区块、未安装工具的版本选择、清单抽屉的单一主操作与撤销。
+4. **M7-10 收口**：补 `check-desktop` 断言（工具页搜索未安装工具、组合抽屉 Tab 不逃逸、清单主操作唯一、撤销可用），浅色逐页截图与 axe 复核；未跑不得标 Done。
+5. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
 
 ## Verification
+
+2026-12-10 数据收口与 mise 位置（M10-01~M10-04）：
+
+```text
+cargo test -p mise-core --lib → 215 passed（新增 paths 5 项、location 10 项）
+pnpm test:ui                  → 136 passed
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+pnpm --filter @mise-ui/desktop build → 通过（gzip 150.3 kB）
+node tools/check-design.mjs   → ok；styleguide.html 重建
+真机迁移（文件系统）→ 启动后根目录只剩 config/ 与 state/；basket.json 内容与迁移前一致
+                    （java 一项）；ui-state / network / history 均在新位置
+真机位置页（CDP）→ dataRoot 与 mise.json 路径正确；mise 当前数据目录显示来自系统环境变量
+                    的 E:/workspace/Env/Mise/data；保存按钮初始禁用
+真机注入（CDP）→ 保存 dataDir 后 detect_mise.dataDir 立即变为新值，cacheDir 仍为系统值；
+                  清空后恢复原值
+真机安装位置（CDP）→ plan_mise_download({installRoot}) 返回
+                    binDir=<root>\mise\bin、alreadyInstalled=false、source=cdn；
+                    相对路径被拒；reveal_path 对相对/不存在路径给出明确错误
+未验证：NSIS 卸载钩子（需要打包产物）；首启向导的位置输入 UI（需要未装 mise 的环境）
+```
 
 2026-12-10 已安装卡片单版本 + 版本管理（M9-02 改版）：
 
@@ -356,6 +377,11 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Known gaps
 
+- M10-03 的 NSIS 钩子只写了脚本与配置，**没有在打包产物上验证过**；`installerHooks` 的路径与宏名需要一次 `tauri build` 确认。
+- M10-04 的「更改安装位置」只验证了后端计划链路，没有在未装 mise 的真机上看过展开/重算的实际交互。
+- `dataDir` 只覆盖 `MISE_DATA_DIR`；`MISE_CACHE_DIR` / `MISE_CONFIG_DIR` / `MISE_STATE_DIR` 仍由 mise 自己决定（有意为之，避免一次改四个目录）。想全部收口需要用户自己设环境变量。
+- 应用内没有「清空数据」入口：删除不可逆，只通过卸载器与文件管理器完成。
+- 设置页同时存在「保存位置」与「保存」两个按钮：位置独立保存，文案已区分，但仍是两个动作。
 - 卸载未写入操作历史（`history.rs` 只收安装与批量）；要补需要新的历史事件类型。
 - 卸载是阻塞命令，没有实时日志与取消；输出只在结束后显示尾部。
 - 只移除全局配置；项目配置里的请求只提示，不修改。
@@ -404,6 +430,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-10（M10 数据与位置）** — 按反馈「配置文件与数据库收口、升级不影响、卸载可选删除；工具安装位置要能提前配置；新用户没 mise 时也能装并配置」实现。先核实 mise 的目录变量：`MISE_DATA_DIR` / `MISE_CACHE_DIR` / `MISE_CONFIG_DIR` / `MISE_STATE_DIR` 都能改变 `mise doctor` 的 dirs，`MISE_INSTALL_PATH` 用于自更新位置。定下两条边界：① 本应用数据用 `AppPaths` 收口到 identifier 根目录，分 config/state，启动时迁移 0.1.x 的散落文件（只搬不删）；② mise 位置独立 `config/mise.json`，`installRoot` 空=平台默认、`dataDir` 空=完全不干预——开发机已有 `MISE_DATA_DIR=E:/workspace/Env/Mise/data`，默认填值会把它切走。检测优先级改为「调试覆盖 → 我们装的位置（文件存在才命中）→ PATH」。一键安装新增 `plan_in` 与向导里的「更改安装位置」，显式路径才落盘。卸载用 NSIS `NSIS_HOOK_PREUNINSTALL` 询问，不删 mise 本体与工具。中途修了两处：① 设置页提示里的 `\b` 被写成退格字符（`mise\bin` → `misein`），改用 `mise/bin`；② 位置保存后刷新会让数据目录提示闪回「跟随 mise 自身」，加了上一次检测值的缓存。`cargo test` 215 项、`test:ui` 136 项、tsc/build/check 全过；迁移与注入已真机核。
 - **2026-12-10（M9-02 改版）** — 反馈「多版本放在版本管理里，卡片只放当前生效版本，管理里支持切换与删除，激活状态不支持删除」。卡片改成取 `默认 → 已安装 → 配置声明` 的第一个，多版本只在右上角写数量；`installedGroupNote` 去掉重复的「N 个默认」。抽屉「已安装版本」行加「设为默认 / 删除」，默认行删除 `disabled` + `title`，去掉可见安装路径（只留 title）。三个实现点：① 删除后不能立刻重读快照（整页 loading 会卸载抽屉与结果面板），改为本地列表更新、关闭抽屉时 `onChanged`；② 抽屉内点「设为默认」会叠一层计划弹层，两个 dialog 都在 `document` 捕获 Escape —— 把 `focus.ts` 改成面板栈，只有最上层响应键盘；③ 删除按钮的 muted 必须写成 `.btn.ghost.card-version-remove`，单类名优先级低于 `.btn.ghost`，会被覆盖成和「设为默认」一样。真机装 jq 两版本删一个走通全链路后清理；`test:ui` 136 项、tsc、`check-design` 全过。
 - **2026-12-09（M9 卸载）** — 按反馈「能安装工具却不能删除工具」实现。先读 mise 帮助确认两个命令不能混：`uninstall` 只删文件不改配置，`unuse` 只删配置并清理不再被引用的安装。定下「版本级卸载默认不改配置、工具级默认连全局配置一起删」；版本级用 `requested_version`（配置里的原始请求）匹配 `unuse`，不能用解析后的安装版本。坑：① 卸载成功后立即 `load()` 会让已安装页（连同弹层）卸载，用户看不到结果——改为关闭弹层时再刷新；② `plan_uninstall` 首次要读 `mise doctor` + `mise ls`，约 1.5s，弹层先显示「正在生成计划」；③ 测试时用 `jq@1.8.2`（无配置来源）真实安装再卸载，避免动用户的工具。`cargo test` 卸载 11 项、`test:ui` 136 项、tsc、build、`check-design`、`check-docs` 全过；浅色/深色与勾选联动已核。
 - **2026-12-09（M8 网络与下载源）** — 按反馈「mise 本体与工具下载受国内网络影响；提供全局代理与国内镜像；不同工具镜像不一样且不能增加负担」实现。先核 mise 能力：2026.12.4 支持 `MISE_NODE_MIRROR_URL`、`MISE_GO_DOWNLOAD_MIRROR`、`MISE_URL_REPLACEMENTS`、`RUSTUP_DIST_SERVER/UPDATE_ROOT`，且遵守 `HTTPS_PROXY`（冷缓存 + 坏代理实测失败）；java 没有任何镜像变量。定下三层模型：代理 → 下载源 → 按工具覆盖，只对有镜像机制的工具给选择器。**不写 mise 配置**，全部经 `binary::run` / `stream::spawn` 注入环境变量；mise 本体改走官方 CDN（`VERSION` + `SHASUMS256.txt`，真实网络验到 2026.12.5），GitHub 作回退。中途修了两个坑：① `reqwest::blocking` 在 Tauri async 命令里直接调用会卡死，改 `spawn_blocking`；② 探测串行 9×8s 太慢，改并发 + 6s。按用户追加要求「下载时能看到用的什么源」，在计划、批量计划、批量进度与一键安装进度都加了下载源标注，「复用」项不显示。`cargo test` 185 项、`test:ui` 136 项、tsc、build、`check-design`、`check-docs` 全过；浅色/深色/失败态真机已核。
@@ -462,21 +489,21 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-10 — M9-02 改版（卡片单版本 + 版本管理）；
-              cargo test 200 项；test:ui 136 项；tsc / build / check-design / check-docs 通过；
-              真机 jq 两版本删一个、java 三版本禁用删除、嵌套 Esc 已核（截图在 .mise-ui/）
-Next: M9-04 用一个全局声明且可安全删除的工具验 `mise unuse --global`；
-      M8-05 在干净 Windows 上验「无代理装 mise → 切镜像装工具」；
-      M7-10 补断言与浅色复核；发布线仍待 smoke test → prerelease → 正式发布（M5-05）
-Blocked by: M8-05 与 M5-05 都需要一台干净 Windows；M9-04 需要一个可安全删除的已声明工具
+Last verified: 2026-12-10 — M10 数据与位置（M10-01~M10-04）；cargo test 215 项；
+              test:ui 136 项；tsc / build / check-design / check-docs 通过；
+              迁移、位置保存与 MISE_DATA_DIR 注入已真机核；NSIS 钩子与向导 UI 未验
+Next: M10-03 在打包产物上验卸载询问；M10-04 在未装 mise 的环境过一遍位置输入；
+      M9-04 用一个全局声明且可安全删除的工具验 `mise unuse --global`；
+      M8-05 干净 Windows 验「无代理装 mise → 切镜像装工具」；发布线待 smoke test
+Blocked by: M10-03 需要打包；M10-04 需要未装 mise 的环境；M8-05 与 M5-05 需要干净 Windows
 Read first: docs/STATUS.md（本节 + Known gaps）, docs/notes/ui-ux-revamp-plan.md,
             docs/DECISIONS.md（ADR-0036 工具页入口 / ADR-0037 改版本 / ADR-0038 主操作收敛）
 ```
 
 ### 结构与边界速查
 
-- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链；`shell_integration.rs` shell 四态；`lifecycle.rs` mise 自身安装/更新；`mise_install.rs` 一键安装（官方 CDN 优先、GitHub 回退、SHA-256 + PATH）；`network.rs` 网络配置（代理/镜像/探测）；`uninstall.rs` 卸载计划与执行；`history.rs` 操作历史（SQLite）。
-- `apps/desktop/src-tauri/src/lib.rs` — 命令层（34 条）：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `list_presets` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `detect_install_method` / `detect_shell_integration` / `scan_project` / `list_history` / `clear_history` / `export_history` / `plan_mise_install` / `plan_mise_update` / `execute_lifecycle` / `cancel_lifecycle` / `plan_mise_download` / `install_mise_from_github` / `get_network_config` / `preview_network` / `save_network_config` / `probe_network` / `plan_uninstall` / `execute_uninstall`。
+- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链；`shell_integration.rs` shell 四态；`lifecycle.rs` mise 自身安装/更新；`mise_install.rs` 一键安装（官方 CDN 优先、GitHub 回退、SHA-256 + PATH）；`network.rs` 网络配置（代理/镜像/探测）；`uninstall.rs` 卸载计划与执行；`paths.rs` 应用数据目录；`location.rs` mise 本体与数据目录；`history.rs` 操作历史（SQLite）。
+- `apps/desktop/src-tauri/src/lib.rs` — 命令层（37 条）：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `list_presets` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `detect_install_method` / `detect_shell_integration` / `scan_project` / `list_history` / `clear_history` / `export_history` / `plan_mise_install` / `plan_mise_update` / `execute_lifecycle` / `cancel_lifecycle` / `plan_mise_download` / `install_mise_from_github` / `get_network_config` / `preview_network` / `save_network_config` / `probe_network` / `plan_uninstall` / `execute_uninstall` / `get_settings` / `save_mise_location` / `reveal_path`。
 - `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据，命令桩按名注册在 `handlers` 映射里；不进生产构建，不调用 mise、不写草稿。
 - `apps/desktop/src/` — `App.tsx`（外壳：取数、跨页状态、导航）、`appTypes.ts`、`pages/`（概览/安装/已安装/组合模板/诊断/项目/设置）、`features/`（onboarding / tools / basket / install / presets / lifecycle / updater）、`components/`（`Hint`、`SelectMenu`、`NetworkHelp`、状态卡片）、`viewModel.ts`（纯逻辑，node:test 直接跑）、`api.ts`、`ErrorBoundary.tsx`。`features/tools/RegistryPicker.tsx` 是首启与工具页共用的 registry 挑选列表（ADR-0036）。
 - `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。

@@ -281,9 +281,20 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - 分类名与顺序：语言 → 工具链 → 实用工具 → 数据 → 基础设施，按「装一个项目时的决策顺序」排，不按字母、不按软件品类平铺。
 - 精选目录在 `viewModel.ts` 的 `TOOL_CATALOG`（80 个）；registry 有 1084 个，其余靠搜索与「浏览全部」到达。
 
-### 设置页（网络与下载源）
+### 设置页（位置与网络）
 
-页面由若干 `.panel` 组成（代理 / 下载源 / 连通性），外层 `.settings` 只管纵向间距；**不吸底**保存条——设置页不长，吸底会盖住最后一两行。
+页面由若干 `.panel` 组成（位置 / 代理 / 下载源 / 连通性），外层 `.settings` 只管纵向间距；**不吸底**保存条——设置页不长，吸底会盖住最后一两行。
+
+**位置面板**（`data-settings-location`，放在最前——它比网络更基础）：
+
+- 三块：应用数据（只读）、mise 本体位置（输入）、工具安装位置（输入）。
+- 应用数据：`.settings-ident` 里三行——`.settings-label` 14 medium、路径 `.settings-note.mono`、一句「配置在 `config/`，历史在 `state/`」；右侧 `.btn.sm.ghost`「打开目录」。路径用 mono，方便与文件管理器对照；**不要**做成可编辑输入框，用户改不了（改 `identifier` 等于换目录）。
+- 两个位置输入用 `.settings-fields`（2 列）里的 `.field` + `.input`，`placeholder` 写默认值：
+  - 本体位置：`%LOCALAPPDATA%` 的真实值（后端给 `defaultInstallRoot`）；
+  - 工具安装位置：`跟随 mise（<当前 data 目录>）`，没有 mise 时写「跟随 mise 自身」。
+- hint 必须说清后果：「留空 = 用 PATH / 跟随 mise」「填写后只影响本应用」「不写 mise 配置」。
+- 面板底部 `.settings-actions`：左「设置保存在 `<path>`」，右「保存位置」。**独立保存**，不与网络共用一个按钮——位置影响检测与安装，改动需要单独确认。
+- 迁移提示用 `.note-line`（不是警告）：搬走旧文件不是错误；迁移失败才用 `.warning` 并列出文件。
 
 - **一行一个设置**：`.settings-row`（左 `.settings-ident`：`.settings-label` 14 medium + `.settings-note` 12 muted；右 `.seg` 分段控件）。窄窗（≤900px）改上下两行，避免分段控件被挤扁。
 - **下载源列表** `.source-list > .source-row`（`grid-template-columns: minmax(0, 1fr) 200px`）：
@@ -301,6 +312,15 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - 批量计划行：`.batch-plan-row` 内用 `.batch-plan-body` 纵向排「命令 + 下载源」，不要把源塞进同一行——长命令会被挤成两行，源也被推到边上。
 - 「复用」项不显示下载源：它不会下载，写了只会让人以为还要再下一遍。
 - 运行态同样显示（批量进度条上方、mise 一键安装的下载进度下方），因为「慢」发生在运行时，不是计划时。
+
+### 一键安装的位置选择（M10-02）
+
+计划态默认只显示「安装到 `<binDir>`」。位置是高级项，折叠在 `.text-link`「更改安装位置」后面：
+
+- 展开后 `.install-path`：两个 `.field` + `.input`（宽度 100%）——「安装位置」（本体解压根，`placeholder` 用当前计划的 `installRoot`）与「工具安装位置（可选）」（`placeholder` 写「跟随 mise 自身」）；下方两个动作「按此位置重新计算」「收起」。
+- 两个输入都**不预填**，避免用户以为必须改。只有本体位置影响计划（`binDir` / `alreadyInstalled`），所以「重新计算」只在它变化时启用；工具位置在安装前校验、成功后落盘。
+- 改完必须重新出计划：`binDir`、`alreadyInstalled` 都会变，不能只改显示。重新计算前按钮 `disabled`（值没变时）。
+- 只有用户显式填过才在安装成功后写入 `config/mise.json`；用默认路径装不落盘，未来平台默认变化才能跟随。
 
 ### 首次启动引导
 

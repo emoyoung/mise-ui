@@ -6,6 +6,17 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ### Added
 
+- 应用数据收口到固定目录（ADR-0043）：
+  - 三个平台各有默认位置且升级不变：Windows `%APPDATA%\dev.miseui.app`、macOS `~/Library/Application Support/dev.miseui.app`、Linux `~/.local/share/dev.miseui.app`。
+  - 根目录下分 `config/`（清单、网络配置、mise 位置，可备份）与 `state/`（引导状态、操作历史，可丢弃）。
+  - 0.1.x 直接摊在根目录的文件会在启动时自动搬进子目录；只搬不删、不覆盖，历史库连同 `-wal` / `-shm` 一起搬。
+  - Windows 卸载时会询问是否同时删除这些数据；选「否」保留，重新安装后可继续用。任何平台都不会删除 mise 本体或已安装的工具。
+- 设置新增「位置」：
+  - **应用数据**：显示实际目录，可一键在文件管理器里打开。
+  - **mise 本体位置**：一键安装的解压根，留空用平台默认；填写后检测优先使用该位置下的 mise。
+  - **工具安装位置**（`MISE_DATA_DIR`）：留空**不干预**，沿用 mise 自己的数据目录（可能是系统环境变量或 mise 配置）；填写后只影响本应用发起的安装。
+  - 两项都只通过子进程环境变量注入，不写 `~/.config/mise/config.toml`；终端里的 mise 不受影响。
+- 一键安装 mise 的计划里可以「自定义安装位置」：本体解压根与工具安装位置可一次填好，改本体位置后需按新位置重新计算；只有显式填过才会在安装成功后写入配置。
 - 已安装页支持卸载（ADR-0042）：
   - 已安装卡片只显示**当前生效的一个版本**；多版本不再在卡片里铺开，版本数与未设默认放在卡片右上角。
   - 版本管理（工具详情）列出该工具的全部版本：未生效的可「设为默认」，已安装的可「删除」；**当前生效的版本不提供删除**，要先切换默认。
@@ -18,7 +29,7 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
   - **下载源**：直连 / 国内镜像。国内镜像按工具能力分别生效——Node 用 npmmirror、Go 用阿里云、Python 用 npmmirror（改写 python-build-standalone 的 GitHub 地址）、Rust 用中科大；GitHub 资产可另填加速前缀（第三方，默认关闭，标注内容不经验证）。
   - **按工具覆盖**：一行一个工具，可选「跟随全局 / 官方源 / 国内镜像 / 自定义地址」；Java 没有镜像机制，只显示「仅代理」并说明原因。
   - **连通性**：并发探测当前配置与国内镜像，给出状态码与耗时；探测只读 1 字节。
-  - 设置保存在应用数据目录的 `network.json`，**不写** `~/.config/mise/config.toml`；因此只影响本应用发起的安装，终端里的 mise 不受影响。
+  - 设置保存在 `config/network.json`，**不写** `~/.config/mise/config.toml`；因此只影响本应用发起的安装，终端里的 mise 不受影响。
 - 下载失败时在错误旁给出「启用国内镜像并重试」与「网络设置」；只有网络类错误才出现，版本不存在或校验失败不会建议换源。
 - 安装计划、批量计划、批量进度与 mise 一键安装的进度都会显示本次**下载源**（如「国内镜像 · npmmirror」「官方 CDN（mise.jdx.dev）」）；「复用」项不显示，因为它不会下载。
 

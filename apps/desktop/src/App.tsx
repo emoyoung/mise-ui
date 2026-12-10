@@ -6,6 +6,7 @@ import {
   detectMise,
   errorText,
   getNetworkConfig,
+  getSettings,
   isMiseMissing,
   isTauri,
   listTools,
@@ -16,7 +17,9 @@ import {
   preflightBasket,
   previewNetwork,
   probeNetwork,
+  revealPath,
   saveBasket,
+  saveMiseLocation,
   saveNetworkConfig,
   scanProject,
   startBatch,
@@ -24,6 +27,7 @@ import {
   type BasketItem,
   type BatchEvent,
   type BatchPlan,
+  type MiseLocation,
   type NetworkConfig,
   type Scope,
   type ToolInstall
@@ -51,6 +55,7 @@ import {
   navGroupOf,
   type BasketState,
   type LoadState,
+  type MiseLocationState,
   type NetworkState,
   type OnboardingState,
   type PreflightState,
@@ -101,6 +106,12 @@ export default function App() {
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => readStoredTheme());
   // 网络设置：只在第一次打开设置页时读取，不在启动时联网或读盘。
   const [network, setNetwork] = useState<NetworkState>({ status: "idle" });
+  // 位置与应用数据目录：和网络分开读，两者失败互不影响。
+  const [location, setLocation] = useState<MiseLocationState>({ status: "idle" });
+  // 设置页要显示「mise 现在用哪个数据目录」。刷新期间 `state` 会短暂进入 loading，
+  // 如果直接取 `state.info`，提示会闪回「跟随 mise 自身」，看起来像设置没生效。
+  // 这里保留上一次检测到的值，只在确实失败时清空。
+  const [lastDataDir, setLastDataDir] = useState<string | null>(null);
   // 保存串行化：连续点击时按点击顺序落盘，磁盘最终状态与最后一次选择一致。
   const saveChain = useRef<Promise<void>>(Promise.resolve());
 
@@ -113,6 +124,15 @@ export default function App() {
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, [themeMode]);
+
+  const loadLocation = useCallback(async () => {
+    setLocation({ status: "loading" });
+    try {
+      setLocation({ status: "ready", view: await getSettings() });
+    } catch (error) {
+      setLocation({ status: "error", message: errorText(error) });
+    }
+  }, []);
 
   const loadNetwork = useCallback(async () => {
     setNetwork({ status: "loading" });
@@ -128,6 +148,11 @@ export default function App() {
   useEffect(() => {
     if (network.status === "idle") void loadNetwork();
   }, [network.status, loadNetwork]);
+
+  // 位置只在打开设置页时读：它不参与下载计划，不必占用启动时间。
+  useEffect(() => {
+    if (view === "settings" && location.status === "idle") void loadLocation();
+  }, [view, location.status, loadLocation]);
 
   /** 任何「下载失败」的现场都跳到同一处设置；同时收起浮层，避免两层遮罩叠在一起。 */
   const openNetworkSettings = useCallback(() => {
@@ -162,6 +187,7 @@ export default function App() {
     setState({ status: "loading" });
     try {
       const info = await detectMise();
+      setLastDataDir(info.dataDir ?? null);
       let tools: ToolInstall[] = [];
       let toolsError: string | null = null;
       try {
@@ -172,6 +198,7 @@ export default function App() {
       setState({ status: "ready", info, tools, toolsError });
     } catch (error) {
       if (isMiseMissing(error)) {
+        setLastDataDir(null);
         setState({ status: "missing", message: errorText(error) });
       } else {
         setState({ status: "error", message: errorText(error) });
@@ -614,7 +641,18 @@ export default function App() {
           {view === "settings" && (
             <SettingsPage
               state={network}
+              location={location}
+              miseDataDir={lastDataDir}
               onReload={() => void loadNetwork()}
+              onReveal={(path) => revealPath(path)}
+              onSaveLocation={async (next: MiseLocation) => {
+                const view = await saveMiseLocation(next);
+                setLocation({ status: "ready", view });
+                // 位置会影响「用哪个 mise」与它报告的数据目录，保存后重新检测一次；
+                // 不重新检测的话，页面下半部分仍显示旧路径，看起来像没生效。
+                void load();
+                return view;
+              }}
               onPreview={previewNetwork}
               onProbe={probeNetwork}
               onSave={async (config: NetworkConfig) => {

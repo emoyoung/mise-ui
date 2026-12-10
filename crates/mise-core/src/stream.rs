@@ -85,6 +85,7 @@ impl Runner {
     fn spawn(&self, binary: &Path, args: &[String]) -> Result<Child, Error> {
         let mut command = Command::new(binary);
         crate::network::apply_active(&mut command);
+        crate::location::apply_active(&mut command);
         let child = command
             .args(args)
             .stdin(Stdio::null())

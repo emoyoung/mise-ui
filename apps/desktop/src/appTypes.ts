@@ -5,6 +5,7 @@ import type {
   MiseInfo,
   NetworkView,
   PreflightReport,
+  SettingsView,
   ToolInstall
 } from "./api";
 
@@ -29,6 +30,13 @@ export type OnboardingState = { step: OnboardingStep; recovered: boolean } | nul
 export type ReadyState = { info: MiseInfo; tools: ToolInstall[]; toolsError: string | null };
 
 /** 网络设置的读取状态。设置页在 mise 缺失时也必须可用（装 mise 本身就要用代理/镜像）。 */
+/** 位置设置的读取状态。与网络分开：两者失败互不影响。 */
+export type MiseLocationState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; view: SettingsView };
+
 export type NetworkState =
   | { status: "idle" }
   | { status: "loading" }
@@ -147,8 +155,8 @@ export const VIEW_META: Record<View, { label: string; title: string; lead: strin
   },
   settings: {
     label: "设置",
-    title: "网络与下载源",
-    lead: "代理、镜像与按工具覆盖。",
-    badge: "本机设置"
+    title: "本机设置",
+    lead: "位置、网络与下载源。",
+    badge: "仅本机"
   }
 };

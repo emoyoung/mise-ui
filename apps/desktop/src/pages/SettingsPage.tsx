@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 
 import {
+  EMPTY_MISE_LOCATION,
   EMPTY_NETWORK_CONFIG,
   errorText,
+  type MiseLocation,
   type NetworkConfig,
   type OverrideMode,
   type ProbeResult,
@@ -10,7 +12,7 @@ import {
   type SourceMode,
   type SourceRow
 } from "../api";
-import type { NetworkState } from "../appTypes";
+import type { MiseLocationState, NetworkState } from "../appTypes";
 import { Hint } from "../components/Hint";
 import { SelectMenu } from "../components/SelectMenu";
 import { ErrorCard, LoadingCard } from "../components/StateCards";
@@ -69,18 +71,29 @@ function withOverrideUrl(config: NetworkConfig, id: string, url: string): Networ
 
 export function SettingsPage({
   state,
+  location,
+  miseDataDir,
   onReload,
   onPreview,
   onProbe,
-  onSave
+  onSave,
+  onSaveLocation,
+  onReveal
 }: {
   state: NetworkState;
+  /** 位置设置单独读取：网络配置坏了不该让位置也看不见。 */
+  location: MiseLocationState;
+  /** mise 当前实际使用的数据目录（来自 `mise doctor`，可能为空）。 */
+  miseDataDir?: string | null;
   onReload: () => void;
   onPreview: (config: NetworkConfig) => Promise<SourceRow[]>;
   onProbe: (config: NetworkConfig) => Promise<ProbeResult[]>;
   onSave: (config: NetworkConfig) => Promise<unknown>;
+  onSaveLocation: (location: MiseLocation) => Promise<unknown>;
+  onReveal: (path: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<NetworkConfig>(EMPTY_NETWORK_CONFIG);
+  const [locationDraft, setLocationDraft] = useState<MiseLocation>(EMPTY_MISE_LOCATION);
   const [rows, setRows] = useState<SourceRow[]>([]);
   const [probes, setProbes] = useState<ProbeResult[] | null>(null);
   const [busy, setBusy] = useState<"save" | "probe" | null>(null);
@@ -104,8 +117,19 @@ export function SettingsPage({
     return () => window.clearTimeout(timer);
   }, [draft, state.status, onPreview]);
 
+  useEffect(() => {
+    if (location.status === "ready") setLocationDraft(location.view.location);
+  }, [location]);
+
   const saved = state.status === "ready" ? state.view.config : EMPTY_NETWORK_CONFIG;
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
+
+  const savedLocation =
+    location.status === "ready" ? location.view.location : EMPTY_MISE_LOCATION;
+  const locationDirty = useMemo(
+    () => JSON.stringify(locationDraft) !== JSON.stringify(savedLocation),
+    [locationDraft, savedLocation]
+  );
 
   if (state.status === "loading" || state.status === "idle") return <LoadingCard />;
   if (state.status === "error") {
@@ -119,6 +143,20 @@ export function SettingsPage({
     try {
       await onSave(draft);
       setNotice("已保存，下一次安装与下载立即生效。");
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const saveLocation = async () => {
+    setBusy("save");
+    setError(null);
+    setNotice(null);
+    try {
+      await onSaveLocation(locationDraft);
+      setNotice("位置已保存，下一次安装与下载立即生效。");
     } catch (caught) {
       setError(errorText(caught));
     } finally {
@@ -146,6 +184,110 @@ export function SettingsPage({
           配置文件无法解析，已按默认值打开；原文件没有被覆盖，保存后才会改写。
         </p>
       )}
+
+      <section className="panel" data-settings-location>
+        <header className="panel-head">
+          <div>
+            <h2>位置</h2>
+            <p>升级不会改动这些目录；Windows 卸载时会询问是否删除它们。</p>
+          </div>
+          <Hint label="为什么分两处">
+            应用数据放的是清单、网络配置与操作历史；mise 本体与工具是 mise 自己管理的，
+            删掉本应用不会动它们。工具位置留空时，完全跟随你已有的 mise 配置。
+          </Hint>
+        </header>
+
+        {location.status === "error" && (
+          <p className="warning note-line">读取位置设置失败：{location.message}</p>
+        )}
+
+        {location.status === "ready" && (
+          <>
+            {location.view.recovered && (
+              <p className="warning note-line" data-location-recovered>
+                位置配置无法解析，已按默认值打开；原文件没有被覆盖，保存后才会改写。
+              </p>
+            )}
+            {location.view.migrations.length > 0 && (
+              <p className="note-line" data-location-migrated>
+                已把旧版本留在根目录的 {location.view.migrations.length} 个文件搬进 config/ 与 state/，
+                数据没有丢。
+              </p>
+            )}
+            {location.view.migrationFailures.length > 0 && (
+              <p className="warning note-line">
+                有文件未能迁移：{location.view.migrationFailures.join("；")}
+              </p>
+            )}
+
+            <div className="settings-row">
+              <div className="settings-ident">
+                <span className="settings-label">应用数据</span>
+                <span className="settings-note mono">{location.view.dataRoot}</span>
+                <span className="settings-note">
+                  配置在 <code>config/</code>，历史与引导状态在 <code>state/</code>。升级不会清理这里。
+                </span>
+              </div>
+              <button
+                className="btn sm ghost"
+                data-open-data-root
+                onClick={() => void onReveal(location.view.dataRoot)}
+              >
+                打开目录
+              </button>
+            </div>
+
+            <div className="settings-fields">
+              <label className="field">
+                <span className="field-label">mise 本体位置</span>
+                <input
+                  className="input"
+                  data-location-install-root
+                  placeholder={location.view.defaultInstallRoot || "使用 PATH 中的 mise"}
+                  value={locationDraft.installRoot}
+                  onChange={(event) =>
+                    setLocationDraft({ ...locationDraft, installRoot: event.target.value })
+                  }
+                />
+                <span className="field-hint">
+                  留空用 PATH 中的 mise；填写后优先用该目录下的 <code>mise/bin</code>，
+                  一键安装也装到这里。
+                </span>
+              </label>
+              <label className="field">
+                <span className="field-label">工具安装位置</span>
+                <input
+                  className="input"
+                  data-location-data-dir
+                  placeholder={miseDataDir ? `跟随 mise（${miseDataDir}）` : "跟随 mise 自身"}
+                  value={locationDraft.dataDir}
+                  onChange={(event) =>
+                    setLocationDraft({ ...locationDraft, dataDir: event.target.value })
+                  }
+                />
+                <span className="field-hint">
+                  留空跟随 mise{miseDataDir ? `（${miseDataDir}）` : ""}；填写后通过{" "}
+                  <code>MISE_DATA_DIR</code> 传入，只影响本应用发起的安装。
+                </span>
+              </label>
+            </div>
+
+            <div className="settings-actions">
+              <span className="settings-note">
+                设置保存在 <code>{location.view.locationPath}</code>
+              </span>
+              <button
+                className="btn primary"
+                data-location-save
+                disabled={!locationDirty || busy !== null}
+                onClick={() => void saveLocation()}
+              >
+                {busy === "save" ? "保存中…" : "保存位置"}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
 
       <section className="panel" data-settings-proxy>
         <header className="panel-head">

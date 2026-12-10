@@ -164,11 +164,12 @@ pub fn parse_release(json: &serde_json::Value) -> Result<MiseRelease, Error> {
     Ok(MiseRelease { version, assets })
 }
 
-/// zip 内的 `mise/bin/...` 解压到 `%LOCALAPPDATA%`，因此 bin 目录是它的子路径。
-pub fn paths_for(local_appdata: &Path) -> (PathBuf, PathBuf, PathBuf) {
-    let bin_dir = local_appdata.join("mise").join("bin");
+/// zip 内的 `mise/bin/...` 解压到给定根目录，因此 bin 目录是它的子路径。
+/// 默认根是 `%LOCALAPPDATA%`，用户可在设置里换成任意绝对路径（M10-02）。
+pub fn paths_for(install_root: &Path) -> (PathBuf, PathBuf, PathBuf) {
+    let bin_dir = install_root.join("mise").join("bin");
     let exe_path = bin_dir.join("mise.exe");
-    (local_appdata.to_path_buf(), bin_dir, exe_path)
+    (install_root.to_path_buf(), bin_dir, exe_path)
 }
 
 /// 把 bin_dir 合并进 PATH 原文。
@@ -407,6 +408,19 @@ pub fn fetch_latest_release(timeout_secs: u64) -> Result<MiseRelease, Error> {
 /// 两条通道都返回官方校验和，回退不降低安全性。
 #[cfg(windows)]
 pub fn plan(local_appdata: &Path, current_path: &str) -> Result<DownloadPlan, Error> {
+    plan_in(local_appdata, None, current_path)
+}
+
+/// 与 `plan` 相同，但可以指定解压根目录（M10-02）。
+///
+/// `install_root` 为空时用平台默认（`local_appdata`）。zip 内固定是
+/// `mise/bin/...`，所以换根目录只是换解压目标，bin 目录仍由 `paths_for` 推导。
+#[cfg(windows)]
+pub fn plan_in(
+    local_appdata: &Path,
+    install_root: Option<&Path>,
+    current_path: &str,
+) -> Result<DownloadPlan, Error> {
     let (release, source) = match fetch_cdn_release(30) {
         Ok(release) => (release, "cdn"),
         Err(cdn_error) => match fetch_latest_release(30) {
@@ -430,7 +444,7 @@ pub fn plan(local_appdata: &Path, current_path: &str) -> Result<DownloadPlan, Er
             host_arch()
         ),
     })?;
-    let (install_root, bin_dir, exe_path) = paths_for(local_appdata);
+    let (install_root, bin_dir, exe_path) = paths_for(install_root.unwrap_or(local_appdata));
     let already_installed = exe_path.exists();
     let path_contains_bin = merge_path(current_path, &bin_dir.to_string_lossy()).is_none();
 
@@ -720,6 +734,14 @@ mod unsupported {
     }
 
     pub fn plan(_local_appdata: &Path, _current_path: &str) -> Result<DownloadPlan, Error> {
+        Err(reason())
+    }
+
+    pub fn plan_in(
+        _local_appdata: &Path,
+        _install_root: Option<&Path>,
+        _current_path: &str,
+    ) -> Result<DownloadPlan, Error> {
         Err(reason())
     }
 

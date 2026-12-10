@@ -3024,6 +3024,37 @@ td.path,
   flex: none;
 }
 
+/* ============ 一键安装：安装位置（M10-02） ============ */
+/*
+ * 默认折叠：多数人不需要改位置。展开后是一个输入框 + 两个动作，
+ * 不把「路径」塞进主流程——计划里该先看到的是「版本、体积、目标」。
+ */
+.install-path {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+.install-path-input {
+  width: 100%;
+}
+
+/* 纯文字动作：比 ghost 按钮更轻，用于「展开一个可选设置」这种不改变状态的入口。 */
+.text-link {
+  align-self: flex-start;
+  padding: 0;
+  color: var(--primary);
+  font-size: var(--text-xs);
+  text-align: left;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
 </style>
     <style>
       .sg-shell {

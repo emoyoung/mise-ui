@@ -42,6 +42,15 @@ export function MiseOneClick({
   onOpenSettings?: () => void;
 }) {
   const [state, setState] = useState<State>({ status: "idle" });
+  /**
+   * 用户在向导里显式填的安装位置。空 = 不覆盖（用已保存的设置，再退回平台默认）。
+   *
+   * 只有非空才在安装成功后写进配置：默认路径不固化，未来平台默认变化时才能跟随。
+   */
+  const [customRoot, setCustomRoot] = useState("");
+  /** 工具安装位置（MISE_DATA_DIR）。空 = 跟随 mise；与本体位置一起在安装前校验。 */
+  const [customData, setCustomData] = useState("");
+  const [editingPath, setEditingPath] = useState(false);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -86,9 +95,9 @@ export function MiseOneClick({
     };
   }, [onInstalled]);
 
-  const startPlan = useCallback(() => {
+  const startPlan = useCallback((installRoot?: string) => {
     setState({ status: "planning" });
-    planMiseDownload()
+    planMiseDownload(installRoot?.trim() || null)
       .then((plan) => setState({ status: "ready", plan }))
       .catch((error: unknown) =>
         setState({ status: "error", message: error instanceof Error ? error.message : String(error) })
@@ -97,14 +106,14 @@ export function MiseOneClick({
 
   const confirm = useCallback((plan: MiseDownloadPlan) => {
     setState({ status: "running", phase: "download", received: 0, total: 0, source: plan.source });
-    installMiseFromGithub(true).catch((error: unknown) =>
+    installMiseFromGithub(true, customRoot.trim() || null, customData.trim() || null).catch((error: unknown) =>
       setState({ status: "error", message: error instanceof Error ? error.message : String(error) })
     );
-  }, []);
+  }, [customRoot, customData]);
 
   if (state.status === "idle") {
     return (
-      <button className="btn primary" data-mise-install-start onClick={startPlan}>
+      <button className="btn primary" data-mise-install-start onClick={() => startPlan()}>
         一键安装 mise
       </button>
     );
@@ -122,7 +131,7 @@ export function MiseOneClick({
         </p>
         <NetworkHelp message={state.message} onOpenSettings={onOpenSettings} />
         <div className="actions">
-          <button className="btn" onClick={startPlan}>
+          <button className="btn" onClick={() => startPlan(customRoot)}>
             重试
           </button>
         </div>
@@ -143,6 +152,56 @@ export function MiseOneClick({
           安装到 <span className="mono">{plan.binDir}</span>
           <span className="mono"> · {plan.source === "cdn" ? "官方 CDN" : "GitHub"}</span>
         </p>
+
+        {editingPath ? (
+          <div className="install-path">
+            <label className="field">
+              <span className="field-label">安装位置</span>
+              <input
+                className="input install-path-input"
+                data-mise-install-root
+                placeholder={plan.installRoot}
+                value={customRoot}
+                onChange={(event) => setCustomRoot(event.target.value)}
+              />
+              <span className="field-hint">
+                zip 会解压到 <code>&lt;目录&gt;\mise\bin</code>；留空使用上面的默认位置。
+                目录必须已存在或可创建，安装不会覆盖已有的 mise。
+              </span>
+            </label>
+            <label className="field">
+              <span className="field-label">工具安装位置（可选）</span>
+              <input
+                className="input install-path-input"
+                data-mise-install-data-dir
+                placeholder="跟随 mise 自身"
+                value={customData}
+                onChange={(event) => setCustomData(event.target.value)}
+              />
+              <span className="field-hint">
+                留空不干预，沿用 mise 自己的数据目录；填写后作为 MISE_DATA_DIR 传给 mise，
+                只影响本应用发起的安装。
+              </span>
+            </label>
+            <div className="actions">
+              <button
+                className="btn"
+                data-mise-install-replan
+                disabled={customRoot.trim() === plan.installRoot}
+                onClick={() => startPlan(customRoot)}
+              >
+                按此位置重新计算
+              </button>
+              <button className="btn ghost" onClick={() => setEditingPath(false)}>
+                收起
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button className="text-link" data-mise-install-change onClick={() => setEditingPath(true)}>
+            自定义安装位置
+          </button>
+        )}
         {plan.alreadyInstalled ? (
           <p className="warning note-line">{plan.exePath} 已存在，不会覆盖。如需重装，请先移除该文件。</p>
         ) : (

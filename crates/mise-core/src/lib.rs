@@ -19,8 +19,10 @@ pub mod history;
 pub mod install;
 pub mod install_method;
 pub mod lifecycle;
+pub mod location;
 pub mod mise_install;
 pub mod network;
+pub mod paths;
 pub mod preflight;
 pub mod presets;
 pub mod project;
@@ -46,6 +48,8 @@ pub use model::{
     InstallMethod, MiseInfo, OutdatedTool, RegistryTool, RemoteVersion, ToolInstall, ToolSource,
     ToolVersion,
 };
+pub use location::MiseLocation;
+pub use paths::{AppPaths, MigrationReport};
 pub use network::{
     NetworkConfig, OverrideMode, ProxyConfig, ProxyMode, SourceConfig, SourceMode, SourceRow,
     ToolOverride, ToolSpec,

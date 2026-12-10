@@ -1421,3 +1421,49 @@ v0.1 只做自签名，**不申请 SignPath，也不购买商业证书**。分�
 
 **Evidence**
 2026-12-09 真机（CDP）：安装 `jq@1.8.2`（无配置来源）→ 版本行卸载 → 计划只含 `mise uninstall jq@1.8.2` → 确认后结果「已卸载 jq@1.8.2」，关闭弹层后卡片消失，`mise ls jq` 为空。`java@temurin-25.0.4+101.0.LTS`（全局声明、当前默认）：计划含默认版本警告与配置勾选，勾选后出现 `mise unuse --global java@temurin-25.0.4+101.0.LTS`，取消勾选后消失。工具级「卸载全部 java」默认勾选，第二步为 `mise unuse --global java`。`cargo test -p mise-core` 卸载模块 11 项通过。
+
+## ADR-0043 — 应用数据单一入口；mise 位置独立且默认不干预
+**Date:** 2026-12-10
+**Status:** Accepted
+
+**Context**
+三件事此前没有边界：本应用的清单、网络配置、历史、引导状态都直接写在 `app_data_dir()` 根下；mise 本体的安装位置写死 `%LOCALAPPDATA%`；mise 的数据目录完全没有被管理。后果有三个：升级时说不清哪些文件要保留、卸载时说不清要删什么、新用户无法在装 mise 之前指定工具安装位置。开发机就是后者：先装 mise 并手工配了 `MISE_DATA_DIR=E:/workspace/Env/Mise/data`，再装本应用——如果应用默认塞一个推荐路径，已有工具会全部「消失」。
+
+**Decision**
+1. **应用数据只有一个入口** `AppPaths`，根由 Tauri 的 `identifier`（`dev.miseui.app`）解析，三平台默认位置固定，升级不变：
+   - Windows `%APPDATA%\dev.miseui.app`
+   - macOS `~/Library/Application Support/dev.miseui.app`
+   - Linux `~/.local/share/dev.miseui.app`
+2. 根下分两类：`config/`（清单、网络、mise 位置）与 `state/`（引导状态、操作历史、历史导出）。配置可备份，状态可丢弃——分开才能对用户说清。
+3. **0.1.x 的文件在启动时迁移**：只搬不删、不覆盖新位置、幂等；`history.sqlite3` 连同 `-wal` / `-shm` 一起搬，否则会丢掉未 checkpoint 的事务。
+4. **mise 位置独立** `config/mise.json`，两个字段：
+   - `installRoot`：一键安装的解压根（zip 内 `mise/bin/...` 解压到这里）；空 = 平台默认。
+   - `dataDir`：工具与下载目录（`MISE_DATA_DIR`）；**空 = 完全不干预**，沿用 mise 自己的（含系统环境变量与 mise 配置）。
+5. **只注入子进程环境变量**（`MISE_DATA_DIR`、`MISE_INSTALL_PATH`），不写 `~/.config/mise/config.toml`。边界与 ADR-0041 一致：只影响本应用发起的安装。
+6. **检测优先级**：`MISE_UI_MISE_BIN`（仅调试）→ 用户指定的位置（**文件存在才命中**）→ `PATH`。配置指向已删除目录时继续找 PATH，不让整个应用报「找不到 mise」。
+7. **卸载**：Windows NSIS 在卸载前用 `MessageBox` 询问是否删除 `%APPDATA%\dev.miseui.app`；Linux/macOS 没有卸载器，在设置页提供「打开目录」并在文档写明路径。**任何平台都不删 mise 本体与工具**。
+8. **不提供应用内的「清空数据」按钮**：删除用户数据不可逆，交给卸载器与文件管理器更安全。
+
+**Consequences**
+- 升级不会移动或删除数据；老版本的根目录文件会自动就位，用户不会看到「清单没了」。
+- 用户改了 `installRoot` 之后，检测会优先用那里的 mise，即使 PATH 里还有另一个。这是有意的：设置里写的位置就是实际用的那个。想回到 PATH 里的版本，把字段清空即可。
+- `dataDir` 为空时不注入任何变量，因此系统环境变量、mise 配置、项目级设置仍按 mise 自己的优先级工作。
+- 设置页在 mise 缺失时也可用——装 mise 本身就需要先配代理与位置。
+- 卸载时删除数据需要用户在 NSIS 对话框里明确选「是」；默认（关闭对话框/选否）保留。
+- Linux/macOS 的清理只能手动，文档给出确切路径。
+
+**Alternatives**
+- 把应用数据写进安装目录（如 `<install>\data`）：升级/重装会丢，Program Files 也不可写。拒绝。
+- 用一个「数据根」同时管应用数据与 mise 数据：两者的生命周期不同（卸载应用不该带走工具），混在一起会让「删除个人配置」变成危险动作。拒绝。
+- `dataDir` 默认填一个推荐路径：会覆盖已有 mise 用户的数据目录。拒绝（本机就是反例）。
+- 把位置写进 mise 的 `config.toml`：能让终端也生效，但那是用户的文件，且与项目级配置产生优先级纠缠。拒绝。
+- 应用内直接删除数据目录：绕过卸载器、无法确认用户意图。拒绝。
+
+**Evidence**
+2026-12-10 真机（CDP + 文件系统）：
+- 迁移：启动后 `%APPDATA%\dev.miseui.app` 根下只剩 `config/` 与 `state/`；`basket.json` 内容与迁移前一致（java 一项）；`ui-state.json` / `network.json` / `history.sqlite3` 均在新位置。
+- 位置：设置页显示 `dataRoot`、`config/mise.json` 路径与 mise 当前数据目录（`E:/workspace/Env/Mise/data`，来自系统环境变量）。
+- 注入：保存 `dataDir` 后 `detect_mise` 的 `dataDir` 立即变为新值，`cacheDir` 仍为系统值；清空后恢复原值——证明只覆盖 data，不连带改 cache/config。
+- 安装位置：`plan_mise_download({installRoot: "E:/.../probe-mise"})` 返回 `binDir=E:/.../probe-mise\mise\bin`、`alreadyInstalled=false`、`source=cdn`；相对路径被拒（「必须是绝对路径」）。
+- `reveal_path`：相对路径与不存在的路径都被拒，错误文案明确。
+- 核心测试：`cargo test -p mise-core --lib` 215 项（`paths` 5 项、`location` 10 项）。

@@ -751,12 +751,24 @@ export type MiseInstallEvent =
     }
   | { phase: "failed"; message: string };
 
-export function planMiseDownload(): Promise<MiseDownloadPlan> {
-  return invoke<MiseDownloadPlan>("plan_mise_download");
+/**
+ * `installRoot` 是一次性的覆盖；null / 省略时用已保存的位置，再退回平台默认。
+ * 只有用户在向导里显式填过才传，避免把默认路径固化进配置。
+ */
+export function planMiseDownload(installRoot?: string | null): Promise<MiseDownloadPlan> {
+  return invoke<MiseDownloadPlan>("plan_mise_download", { installRoot: installRoot ?? null });
 }
 
-export function installMiseFromGithub(confirmed: boolean): Promise<void> {
-  return invoke<void>("install_mise_from_github", { confirmed });
+export function installMiseFromGithub(
+  confirmed: boolean,
+  installRoot?: string | null,
+  dataDir?: string | null
+): Promise<void> {
+  return invoke<void>("install_mise_from_github", {
+    confirmed,
+    installRoot: installRoot ?? null,
+    dataDir: dataDir ?? null
+  });
 }
 
 
@@ -901,4 +913,58 @@ export function planUninstall(
 
 export function executeUninstall(plan: UninstallPlan, confirmed: boolean): Promise<UninstallResult> {
   return invoke<UninstallResult>("execute_uninstall", { plan, confirmed });
+}
+
+
+// ---------------------------------------------------------------------------
+// 位置：应用数据与 mise 目录（M10）
+// ---------------------------------------------------------------------------
+
+export interface MiseLocation {
+  schemaVersion: number;
+  /** 一键安装的解压根；空 = 平台默认。 */
+  installRoot: string;
+  /** 工具与下载数据目录（MISE_DATA_DIR）；空 = 跟随 mise 自身。 */
+  dataDir: string;
+}
+
+export interface Migration {
+  from: string;
+  to: string;
+}
+
+export interface SettingsView {
+  location: MiseLocation;
+  locationPath: string;
+  /** 本应用的数据根；配置文件在 config/，运行记录在 state/。 */
+  dataRoot: string;
+  configDir: string;
+  stateDir: string;
+  /** 老版本文件刚被搬进子目录的记录（通常为空）。 */
+  migrations: Migration[];
+  /** 迁移失败的文件：界面必须提示。 */
+  migrationFailures: string[];
+  /** mise.json 损坏后按默认值恢复。 */
+  recovered: boolean;
+  /** 平台默认解压根，作为输入框占位；空 = 当前平台不支持一键安装。 */
+  defaultInstallRoot: string;
+}
+
+export const EMPTY_MISE_LOCATION: MiseLocation = {
+  schemaVersion: 1,
+  installRoot: "",
+  dataDir: ""
+};
+
+export function getSettings(): Promise<SettingsView> {
+  return invoke<SettingsView>("get_settings");
+}
+
+export function saveMiseLocation(location: MiseLocation): Promise<SettingsView> {
+  return invoke<SettingsView>("save_mise_location", { location });
+}
+
+/** 在文件管理器里打开一个已存在的绝对路径。 */
+export function revealPath(path: string): Promise<void> {
+  return invoke<void>("reveal_path", { path });
 }
