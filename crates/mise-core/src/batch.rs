@@ -227,14 +227,19 @@ impl BatchSink for StreamSink<'_> {
         let runner = self.runner;
         let binary = self.binary;
 
-        match stream::run_streaming(runner, binary, &plan.args, &mut |kind: StreamKind, line, transient| {
-            emit(BatchEvent::Line {
-                index,
-                stream: kind.as_str().to_string(),
-                line,
-                transient,
-            })
-        }) {
+        match stream::run_streaming(
+            runner,
+            binary,
+            &plan.args,
+            &mut |kind: StreamKind, line, transient| {
+                emit(BatchEvent::Line {
+                    index,
+                    stream: kind.as_str().to_string(),
+                    line,
+                    transient,
+                })
+            },
+        ) {
             Ok(outcome) => install::outcome_from_stream(outcome),
             // 连进程都起不来时才走到这里：把它当作该项失败，交给界面重试。
             Err(error) => InstallOutcome {

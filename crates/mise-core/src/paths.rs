@@ -73,10 +73,7 @@ mod effective_path_tests {
             r"C:\Windows;C:\Windows\System32;C:\Tools"
         );
         // 斜杠方向与大小写不同也算同一段，避免 PATH 越加越长。
-        assert_eq!(
-            merge_path_segments(r"C:\Tools", "c:/tools"),
-            r"C:\Tools"
-        );
+        assert_eq!(merge_path_segments(r"C:\Tools", "c:/tools"), r"C:\Tools");
     }
 }
 

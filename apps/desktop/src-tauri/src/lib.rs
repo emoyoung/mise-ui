@@ -79,11 +79,8 @@ async fn sync_user_environment() -> Result<EnvSyncOutcome, String> {
         let config_changed = if config_dir.is_empty() {
             false
         } else {
-            mise_core::mise_install::set_user_env(
-                mise_core::location::CONFIG_DIR_ENV,
-                &config_dir,
-            )
-            .map_err(|error| error.to_string())?
+            mise_core::mise_install::set_user_env(mise_core::location::CONFIG_DIR_ENV, &config_dir)
+                .map_err(|error| error.to_string())?
         };
         let config_copied = if config_dir.is_empty() {
             None
@@ -878,10 +875,11 @@ fn install_mise_from_github(
                 )
                 .map_err(|error| error.to_string())?;
                 // 复制失败不影响安装：配置目录仍可用，用户可手动放 config.toml。
-                config_copied = mise_core::location::copy_global_config(Path::new(&effective_config))
-                    .ok()
-                    .flatten()
-                    .map(|source| source.display().to_string());
+                config_copied =
+                    mise_core::location::copy_global_config(Path::new(&effective_config))
+                        .ok()
+                        .flatten()
+                        .map(|source| source.display().to_string());
             }
 
             Ok(serde_json::json!({
@@ -1238,6 +1236,9 @@ mod tests {
             Path::new(r"C:/Users/me/AppData/Local/mise-ui-portable"),
             app
         ));
-        assert!(!path_is_within(Path::new(r"C:/Users/me/AppData/Local"), app));
+        assert!(!path_is_within(
+            Path::new(r"C:/Users/me/AppData/Local"),
+            app
+        ));
     }
 }
