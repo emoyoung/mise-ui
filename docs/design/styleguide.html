@@ -2106,14 +2106,27 @@ td.path,
   gap: var(--space-1);
 }
 
-/* 卸载入口平时是 muted，悬停才显出破坏性：它不该和「设为默认」抢注意力。 */
-.card-version-remove {
+/*
+ * 卸载入口平时是 muted，悬停才显出破坏性：它不该和「设为默认」抢注意力。
+ * 必须带上 `.btn.ghost`：单写 `.card-version-remove` 的优先级低于 `.btn.ghost`，
+ * 颜色会被覆盖回前景色，两个按钮看起来一模一样。
+ */
+.btn.ghost.card-version-remove {
   color: var(--muted-foreground);
 }
 
-.card-version-remove:hover {
+.btn.ghost.card-version-remove:hover {
   background: var(--destructive-surface);
   color: var(--destructive);
+}
+
+/* 当前生效版本的禁用删除：不要 `.btn:disabled` 的浅底，那在深色下是一块亮斑。 */
+.btn.ghost.card-version-remove:disabled,
+.btn.ghost.card-version-remove:disabled:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--faint);
+  opacity: 1;
 }
 
 /* 「默认」是状态，不是按钮：不加边框、不加底色，只用一个点标明在生效。 */
@@ -2140,6 +2153,20 @@ td.path,
   gap: var(--space-2);
   justify-content: flex-end;
   margin-top: auto;
+}
+
+/*
+ * 卡脚的卸载删的是**整个工具**（多版本时是全部版本），不是卡片里那一行。
+ * 平时 muted，悬停才显出破坏性——它不该和「管理版本」抢注意力。
+ */
+.tool-card-foot .card-uninstall {
+  margin-right: auto;
+  color: var(--muted-foreground);
+}
+
+.tool-card-foot .card-uninstall:hover {
+  background: var(--destructive-surface);
+  color: var(--destructive);
 }
 
 /*

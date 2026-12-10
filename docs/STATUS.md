@@ -49,7 +49,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
   - 诊断页按 mise 自身 / 环境与配置 / 工具与记录三组重排；「更新检查」改名「工具版本更新检查」。
   - 界面移除里程碑编号，版本号从侧栏脚注移到品牌区第二行（2026-12-09 侧栏重做后为「名称 + 版本」两行）；五个页面 lead 压到 ≤20 字，被删解释进 `?` 提示；术语表落在 `viewModel.ts` 的 `TERMS`。
   - 组合详情抽屉接入 `useDialogFocus`；`Hint` 移出按钮（修非法嵌套）；新增 6 个组件类并重建 styleguide；提示气泡改为 portal + `position: fixed`（不再被 `overflow` 裁剪）。
-- 卸载（M9，ADR-0042）：已安装页每个已安装版本行有「卸载」，多版本工具卡脚有「卸载全部」；弹层写清命令、将删除的目录、默认版本警告与项目配置警告。配置移除是可选项：版本级默认不勾（不勾会说明「以未安装留在列表里，下次安装会重新下载」），工具级默认勾选；勾选后追加 `mise unuse --global`，版本级按配置里的原始请求匹配，工具级移除全部请求。先卸载、成功后才改配置；不碰项目文件；执行前重新取快照重算计划。
+- 卸载（M9，ADR-0042）：已安装卡片**只显示当前生效的一个版本**（默认 → 已安装 → 配置声明的那个），多版本记在卡片右上角（`3 个版本`）。版本管理（工具详情）列出全部版本：未生效的「设为默认」，已安装的可「删除」，**当前生效的删除禁用**并说明原因；工具级卸载在卡片脚（「卸载 / 卸载全部」）。弹层写清命令、将删除的目录、默认版本警告与其他配置警告。配置移除是可选项：版本级默认不勾（不勾会说明「以未安装留在列表里，下次安装会重新下载」），工具级默认勾选；勾选后追加 `mise unuse --global`，版本级按配置里的原始请求匹配，工具级移除全部请求。先卸载、成功后才改配置；不碰项目文件；执行前重新取快照重算计划。版本管理里删除成功只更新抽屉内列表，关闭抽屉后才重读快照。
 - 网络与下载源（M8，ADR-0041）：设置页分代理 / 下载源 / 连通性三块；代理三态（跟随环境 / 不使用 / 自定义），下载源二态（直连 / 国内镜像），按工具覆盖只对 node / go / python / rust / github 出现，java 标「仅代理」。全部通过子进程环境变量注入，**不写 mise 配置**；保存后下一次安装立即生效。mise 本体改为官方 CDN 优先（`VERSION` → `SHASUMS256.txt` → zip），失败回退 GitHub，两条通道都校验 SHA-256。下载失败的错误旁给「启用国内镜像并重试」；计划、批量计划、批量进度与一键安装进度都显示本次下载源。
 - 主题切换（2026-12-09）：顶栏图标按钮按「跟随系统 → 浅色 → 深色」循环，选择存 `localStorage`（纯界面偏好，不写 mise 配置）；首帧在 `index.html` 解析，避免闪白/闪黑；`theme.ts` 的纯函数有单测。
 - 侧栏导航（2026-12-09 重做）：品牌区改成「名称 + 版本」两行，导航项补 16px 线稿图标并按任务分「工具」（安装 / 已安装 / 组合模板）与「环境」（项目 / 诊断）两组，「概览」作为首页不挂标签；分组与顺序只在 `appTypes.ts` 的 `NAV_GROUPS` 定义，侧栏与面包屑同源。已安装数量从「· 7」后缀改为右侧 `.nav-count` 徽标；选中态为浅底 + 1px 内描边 + `--primary` 图标。免责说明从品牌旁的 `UNOFFICIAL` 英文徽章改为页脚中文陈述句；页脚删掉常驻的「写配置前一定先展示计划」说明（计划弹层已讲）。图标在 `components/NavIcon.tsx`（24 网格 / stroke 1.8 / currentColor）。
@@ -136,6 +136,22 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **M5-03 收尾**：在 prerelease 上验 `install()` 实际替换与回滚（含真实 GitHub 端点）；把四步复现结果写回 [RELEASING.md](RELEASING.md)。
 
 ## Verification
+
+2026-12-10 已安装卡片单版本 + 版本管理（M9-02 改版）：
+
+```text
+pnpm test:ui                → 136 passed（installedGroupNote 文案改为「2 个版本 / 2 个版本 · 未设默认」）
+pnpm --filter @mise-ui/desktop exec tsc --noEmit → 通过
+node tools/check-design.mjs  → ok；styleguide.html 重建
+真机卡片（CDP）→ 7 个工具每张卡只有 1 行版本；java 卡 meta「3 个版本」+ 脚「卸载全部 / 管理版本」，
+                  单版本工具脚为「卸载 / 管理版本」
+真机版本管理（CDP）→ java 三行：默认行「使用中 + 删除(disabled)」，其余「设为默认 | 删除」；
+                  行高 44–45px；路径只留 title；浅色/深色均核
+真机嵌套（CDP）→ 抽屉内点「设为默认」打开计划弹层：Esc 只关弹层、抽屉仍在；再 Esc 关抽屉
+真机删除链路（CDP）→ 装 jq@1.7.1 + jq@1.8.2（均无配置来源）→ 抽屉删 1.7.1 → 结果「已卸载 jq@1.7.1」
+                  → 抽屉列表剩 1.8.2 → 关闭抽屉后卡片 meta 消失、脚变「卸载」→ `mise ls jq` 只剩 1.8.2
+                  → 清理后再 `mise ls jq` 为空
+```
 
 2026-12-09 卸载（M9-01~M9-03）：
 
@@ -388,6 +404,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-10（M9-02 改版）** — 反馈「多版本放在版本管理里，卡片只放当前生效版本，管理里支持切换与删除，激活状态不支持删除」。卡片改成取 `默认 → 已安装 → 配置声明` 的第一个，多版本只在右上角写数量；`installedGroupNote` 去掉重复的「N 个默认」。抽屉「已安装版本」行加「设为默认 / 删除」，默认行删除 `disabled` + `title`，去掉可见安装路径（只留 title）。三个实现点：① 删除后不能立刻重读快照（整页 loading 会卸载抽屉与结果面板），改为本地列表更新、关闭抽屉时 `onChanged`；② 抽屉内点「设为默认」会叠一层计划弹层，两个 dialog 都在 `document` 捕获 Escape —— 把 `focus.ts` 改成面板栈，只有最上层响应键盘；③ 删除按钮的 muted 必须写成 `.btn.ghost.card-version-remove`，单类名优先级低于 `.btn.ghost`，会被覆盖成和「设为默认」一样。真机装 jq 两版本删一个走通全链路后清理；`test:ui` 136 项、tsc、`check-design` 全过。
 - **2026-12-09（M9 卸载）** — 按反馈「能安装工具却不能删除工具」实现。先读 mise 帮助确认两个命令不能混：`uninstall` 只删文件不改配置，`unuse` 只删配置并清理不再被引用的安装。定下「版本级卸载默认不改配置、工具级默认连全局配置一起删」；版本级用 `requested_version`（配置里的原始请求）匹配 `unuse`，不能用解析后的安装版本。坑：① 卸载成功后立即 `load()` 会让已安装页（连同弹层）卸载，用户看不到结果——改为关闭弹层时再刷新；② `plan_uninstall` 首次要读 `mise doctor` + `mise ls`，约 1.5s，弹层先显示「正在生成计划」；③ 测试时用 `jq@1.8.2`（无配置来源）真实安装再卸载，避免动用户的工具。`cargo test` 卸载 11 项、`test:ui` 136 项、tsc、build、`check-design`、`check-docs` 全过；浅色/深色与勾选联动已核。
 - **2026-12-09（M8 网络与下载源）** — 按反馈「mise 本体与工具下载受国内网络影响；提供全局代理与国内镜像；不同工具镜像不一样且不能增加负担」实现。先核 mise 能力：2026.12.4 支持 `MISE_NODE_MIRROR_URL`、`MISE_GO_DOWNLOAD_MIRROR`、`MISE_URL_REPLACEMENTS`、`RUSTUP_DIST_SERVER/UPDATE_ROOT`，且遵守 `HTTPS_PROXY`（冷缓存 + 坏代理实测失败）；java 没有任何镜像变量。定下三层模型：代理 → 下载源 → 按工具覆盖，只对有镜像机制的工具给选择器。**不写 mise 配置**，全部经 `binary::run` / `stream::spawn` 注入环境变量；mise 本体改走官方 CDN（`VERSION` + `SHASUMS256.txt`，真实网络验到 2026.12.5），GitHub 作回退。中途修了两个坑：① `reqwest::blocking` 在 Tauri async 命令里直接调用会卡死，改 `spawn_blocking`；② 探测串行 9×8s 太慢，改并发 + 6s。按用户追加要求「下载时能看到用的什么源」，在计划、批量计划、批量进度与一键安装进度都加了下载源标注，「复用」项不显示。`cargo test` 185 项、`test:ui` 136 项、tsc、build、`check-design`、`check-docs` 全过；浅色/深色/失败态真机已核。
 - **2026-12-09（M7-21 发行版选择器）** — 反馈两轮：先是「文字描述跟下拉选择框还是老样式」，换成 styled `<select>` 后是「下拉框里面很丑」。第二个问题无法用 CSS 解决——原生 `select` 的展开列表由系统绘制。最终新增 `components/SelectMenu.tsx`：portal + `position: fixed` 的自绘 listbox，`↑↓` / `Enter` / `Esc` / 输入筛选齐全，选中项带勾，选项右侧标版本数。三个坑：① 弹层初始 `visibility: hidden` 时 `focus()` 无效，改为下一帧聚焦；② `scrollIntoView` 会连带滚动 `overflow: hidden` 的弹层本身，把搜索框顶出去，改为只调列表的 `scrollTop`；③ 抽屉的 Escape 监听在 `document` 捕获阶段，必须抢在 `window` 捕获阶段拦，否则按 Esc 会把整个抽屉关掉。文案侧删掉 `editionSummary()`（53 个发行版名铺成一堵墙）与它的两条测试，未选择时用虚线占位。`pnpm test:ui` 134 项、tsc、`check-design`、`check-docs` 全过；浅色/深色真机已核。
@@ -445,9 +462,9 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-09 — M9 卸载（M9-01~M9-03）；cargo test 200 项；
-              test:ui 136 项；tsc / build / check-design / check-docs 通过；
-              真机 jq 安装→卸载、java 计划与勾选联动已核（截图在 .mise-ui/）
+Last verified: 2026-12-10 — M9-02 改版（卡片单版本 + 版本管理）；
+              cargo test 200 项；test:ui 136 项；tsc / build / check-design / check-docs 通过；
+              真机 jq 两版本删一个、java 三版本禁用删除、嵌套 Esc 已核（截图在 .mise-ui/）
 Next: M9-04 用一个全局声明且可安全删除的工具验 `mise unuse --global`；
       M8-05 在干净 Windows 上验「无代理装 mise → 切镜像装工具」；
       M7-10 补断言与浅色复核；发布线仍待 smoke test → prerelease → 正式发布（M5-05）

@@ -218,12 +218,15 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 `.tool-grid`（`repeat(auto-fill, minmax(340px, 1fr))`，900px 内容区正好两列）+ `.tool-card`（`--card`、1px 边框、`--radius-lg`、16px 内边距、纵向 flex）。
 
-- **卡头** `.tool-card-head`：`.tool-icon`（28px 方底 + 16px 单色 SVG）+ `.tool-card-title`（`.tool-name` 15px semibold + `.tool-desc` 12px muted 单行省略）+ `.tool-card-meta`（12px muted，**只有多版本才出现**：`2 个版本 · 1 个默认`）。
+- **卡头** `.tool-card-head`：`.tool-icon`（28px 方底 + 16px 单色 SVG）+ `.tool-card-title`（`.tool-name` 15px semibold + `.tool-desc` 12px muted 单行省略）+ `.tool-card-meta`（12px muted，**只有多版本才出现**：`3 个版本`；未设默认时写 `3 个版本 · 未设默认`）。
   - 图标来自 `features/tools/toolIcons.ts`（simple-icons v15，CC0）：**一律单色**，品牌色会让整页变成调色盘，也破坏「强调色只有一处」；未收录的工具用 `.tool-icon-text` 首字母标记，两者共用同一个方底，左轴不会错位。
   - 描述来自 `mise registry --json`（`useToolDescriptions`，整个会话缓存一次）；没有描述就不占位、不写「暂无描述」。
   - 版本号保持等宽 13px——工具名与版本号都用等宽时，扫视分不出谁是主体。
-- **卡身** `.card-versions`：内嵌 `--background` 面板 + 1px 边框 + `--radius-md`，一行一个版本，行间发丝线。默认行 `.is-default` 用 `--accent` 表面 + 加粗 + `.installed-default`（6px `--success` 点 + 「默认」）。**不要**给整行铺彩色底——那会变成第二个强调色。
-- **卡脚** `.tool-card-foot`：`margin-top: auto` + 右对齐「管理版本 ›」（`.btn.sm.ghost`），同一行卡片高度不一时按钮仍贴底。
+- **卡身** `.card-versions`：内嵌 `--background` 面板 + 1px 边框 + `--radius-md`，**只放当前生效的那一个版本**：
+  - 取哪一行：默认 → 已安装 → 配置声明的那个（`installedStatus`）。卡片回答的是「现在用的是哪个」，不是「一共有哪些」。
+  - 默认行 `.is-default` 用 `--accent` 表面 + 加粗 + `.installed-default`（6px `--success` 点 + 「默认」）；没有默认时右侧写 muted「未设默认」，不在这里放「设为默认」按钮；未安装（配置请求但没装）才用 `.btn.sm`「安装」。
+  - **不要**在卡片里铺开多行版本、每行带「设为默认 / 卸载」——一张卡会变成版本表格，扫一眼说不出结论，也把「管理版本」架空。多版本的全貌在工具详情（见「工具详情与版本筛选」）。
+- **卡脚** `.tool-card-foot`：`margin-top: auto`；左侧「卸载 / 卸载全部」（`.btn.sm.ghost.card-uninstall`，`margin-right: auto`）是**工具级**动作，右侧「管理版本 ›」进详情。同一行卡片高度不一时按钮仍贴底。
 - 文案只写例外：请求值与版本号相同就不显示「配置请求」；本页不逐行写「已安装」；已下载但没有配置引用才写「无配置引用」；未安装用 `--warning` 文字 + `.btn.sm`「安装」。
 - 版本号本身已含发行版前缀，**不再单独显示发行版徽标**；安装路径不进卡片（`title` 给全文，完整路径在工具详情里）。
 - 顶部工具栏 `.installed-toolbar`：`.seg` 分类筛选 + `?` 提示 + 右侧 `.search`。分类与安装页同一套（`语言 / 工具链 / 实用工具 / 数据 / 基础设施`），精选目录外的工具归「其他」；**0 项的分类不出现**（`全部 7 / 语言 4 / 工具链 2 / 其他 1`），不做「数据 0」这种按钮。筛选作用在**工具**上，命中后仍显示该工具的全部版本。
@@ -232,7 +235,11 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 
 ### 卸载确认（已安装页）
 
-- **入口**：每个已安装版本行在动作区末尾加 `.btn.sm.ghost.card-version-remove`「卸载」——平时 muted，悬停才用 `--destructive` + `--destructive-surface`。它不该和「设为默认」抢注意力。多版本工具的卡脚加「卸载全部」（同样 ghost），单版本不重复放。
+- **入口分两层**：
+  - **工具级**：卡片脚「卸载 / 卸载全部」——删的是整个工具（多版本时含全部版本），所以按钮在卡片上。
+  - **版本级**：工具详情的「已安装版本」每行末尾 `.btn.sm.ghost.card-version-remove`「删除」——平时 muted，悬停才用 `--destructive` + `--destructive-surface`。它不该和「设为默认」抢注意力。
+  - **当前生效的版本不提供删除**：按钮 `disabled` + `title`「当前生效的版本不能删除；先把其他版本设为默认」，并在列表下写一句同样的说明。删掉正在用的版本等于让工具立刻失效；要移除工具请用卡片脚的「卸载」。
+  - 删除按钮的 `muted` 必须写成 `.btn.ghost.card-version-remove`：单类名的优先级低于 `.btn.ghost`，颜色会被覆盖回前景色，与「设为默认」看起来一模一样。禁用态同理要覆盖 `.btn:disabled` 的浅底，否则深色下是一块亮斑。
 - **弹层**：复用 `.overlay.center` + `.card.plan-dialog`。标题写动作（`卸载 node@22.11.0` / `卸载 node 的全部版本`），正文依次是命令、将删除的安装目录、默认版本警告、配置选项、其他配置警告（项目 / `config.override.toml`）。
 - **配置选项** `.check-row`：一行 checkbox + 「同时从全局配置移除（node@22）」；下面一句后果说明「不移除的话，会以未安装留在列表里，下次安装会重新下载」。版本级默认不勾，工具级（全部版本）默认勾选（ADR-0042）。
 - **确认按钮**用 `.btn.danger`（`--destructive-surface` 底 + `--destructive` 文字 + 同色描边），整页只有这一处红色动作；取消仍是 `.btn`。
@@ -240,6 +247,15 @@ Status: v1 生效。所有新界面、改版与修样式都必须遵守本文件
 - 卸载成功后**不要立刻刷新页面**：`state` 进入 loading 会让本页连同弹层卸载，用户看不到结果。关闭弹层时再刷新（`InstalledPage` 用 ref 记录是否有变更）。
 
 ### 工具详情与版本筛选
+
+`.drawer` 内分两段：**已安装版本**（管理）与**可安装版本**（挑选）。
+
+**已安装版本**（`data-installed-section`）
+
+- 一行一个版本：版本号 + `使用中`（`.installed-default` 绿点）/ `未安装`（`.pill.amber`）；安装路径只放 `title`，不占一行——这一行要回答「切哪个、删哪个」，被省略号截断的路径不参与决定。
+- 动作：未生效的写「设为默认」（`.btn.sm`，带边框）→ 走计划确认；生效的写不写按钮、只留禁用「删除」；未安装的给「安装」。
+- 删除在抽屉内打开 `UninstallDialog`（叠在抽屉之上，位置仍是 `fixed`）；卸载成功后**只更新抽屉内的本地列表**，关闭抽屉时才让外壳重读快照——立刻重读会让整页 loading、抽屉与结果面板一起卸载。
+- 关闭抽屉、遮罩、× 都走同一个 `close()`：有卸载改动才 `onChanged()`。两个 dialog 的 Escape 由 `focus.ts` 的面板栈裁决，只有最上层响应。
 
 `.drawer` 内的「可安装版本」区块：发行版下拉 → `.version-filters`（`.seg` 通道 + `.search` 过滤）→ `.version-list`。
 

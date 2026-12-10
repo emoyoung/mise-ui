@@ -442,8 +442,8 @@ test("installedGroupNote 只在多版本时出现，并点明默认数量", () =
   const [bun, node] = installedGroups(tools);
   // 单版本卡片只有一行，不必再写「1 个版本」
   assert.equal(installedGroupNote(node), null);
-  assert.equal(installedGroupNote(bun), "2 个版本 · 未设置默认");
-  assert.equal(installedGroupNote({ ...bun, activeCount: 1 }), "2 个版本 · 1 个默认");
+  assert.equal(installedGroupNote(bun), "2 个版本 · 未设默认");
+  assert.equal(installedGroupNote({ ...bun, activeCount: 1 }), "2 个版本");
 });
 
 function item(tool: string, version: string | null, extra: Partial<BasketItem> = {}): BasketItem {

@@ -467,12 +467,14 @@ export function installedVersionNotes(version: ToolVersion): InstalledNote[] {
 
 /**
  * 工具卡片右上角的副文案：只有多版本才需要说。
- * 单版本卡片里只有一行，「1 个版本」是把看到的东西再写一遍。
+ *
+ * 卡片里已经显示了当前生效的那一行与它的「默认」徽标，这里只补「还有几个」——
+ * 再写「1 个默认」是把同一件事说两遍。未设默认时才点出异常。
  */
 export function installedGroupNote(group: InstalledGroup): string | null {
   if (group.versions.length <= 1) return null;
   const count = `${group.versions.length} 个版本`;
-  return group.activeCount > 0 ? `${count} · ${group.activeCount} 个默认` : `${count} · 未设置默认`;
+  return group.activeCount > 0 ? count : `${count} · 未设默认`;
 }
 
 /**
