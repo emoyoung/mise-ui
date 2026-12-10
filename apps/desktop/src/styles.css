@@ -187,14 +187,45 @@
 }
 
 .sidebar-foot {
-  margin-top: 0;
+  /* 推到底部：菜单不满时不让「引导」和免责说明挤在导航后面。 */
+  margin-top: auto;
   padding-top: var(--space-3);
   border-top: 1px solid var(--sidebar-border);
 }
 
+/* 引导入口是元数据级操作，用轻量文本链接，不用 nav-item 的 32px 按钮：
+   后者点击后会留下一个显眼的焦点框，像一条选中项。 */
+.sidebar-guide {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  text-align: left;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.sidebar-guide:hover {
+  color: var(--sidebar-foreground);
+}
+
+.sidebar-guide:focus-visible {
+  outline: 1px solid var(--sidebar-border);
+  outline-offset: 1px;
+}
+
+.sidebar-guide .nav-icon {
+  width: 16px;
+  height: 16px;
+}
+
 /* 免责说明放在页脚当元数据读，不再做成品牌旁的英文徽章（读不懂、也不解释）。 */
 .sidebar-note {
-  padding: var(--space-2) var(--space-2) 0;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-2);
   color: var(--faint);
   font-size: var(--text-xs);
   line-height: var(--leading-relaxed);

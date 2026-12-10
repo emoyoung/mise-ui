@@ -24,6 +24,105 @@ fn detect_mise() -> Result<mise_core::MiseInfo, String> {
     mise_core::detect_mise().map_err(|error| error.to_string())
 }
 
+/// 把 shims 加入用户 PATH 的结果（M7-29）。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ShimsPathOutcome {
+    shims: String,
+    changed: bool,
+}
+
+/// 同步到用户环境的结果（M7-30）。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EnvSyncOutcome {
+    bin_dir: String,
+    data_dir: Option<String>,
+    config_dir: Option<String>,
+    path_changed: bool,
+    data_changed: bool,
+    config_changed: bool,
+    /// 旧配置被复制到新目录时的来源路径。
+    config_copied: Option<String>,
+}
+
+/// 把应用正在使用的 mise 位置与数据目录同步到**用户级环境变量**（M7-30）。
+///
+/// 只注入子进程时，终端里的 mise 看不到同一份数据：PowerShell 的 `mise list`
+/// 会报 `(missing)`，cmd 甚至找不到 mise。这里写 HKCU 的 PATH 与 `MISE_DATA_DIR`，
+/// 并广播环境变更；已打开的终端仍需新开。
+#[tauri::command]
+async fn sync_user_environment() -> Result<EnvSyncOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let loc = location::active();
+        let base = {
+            let root = loc.install_root.trim();
+            if root.is_empty() {
+                std::env::var("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .map_err(|_| "读不到 LOCALAPPDATA".to_string())?
+            } else {
+                PathBuf::from(root)
+            }
+        };
+        let bin_dir = mise_core::mise_install::paths_for(&base).1;
+        let path_changed = mise_core::mise_install::append_user_path(&bin_dir)
+            .map_err(|error| error.to_string())?;
+        let data_dir = loc.data_dir.trim().to_string();
+        let data_changed = if data_dir.is_empty() {
+            false
+        } else {
+            mise_core::mise_install::set_user_env(mise_core::location::DATA_DIR_ENV, &data_dir)
+                .map_err(|error| error.to_string())?
+        };
+        let config_dir = loc.config_dir.trim().to_string();
+        let config_changed = if config_dir.is_empty() {
+            false
+        } else {
+            mise_core::mise_install::set_user_env(mise_core::location::CONFIG_DIR_ENV, &config_dir)
+                .map_err(|error| error.to_string())?
+        };
+        let config_copied = if config_dir.is_empty() {
+            None
+        } else {
+            mise_core::location::copy_global_config(Path::new(&config_dir))
+                .ok()
+                .flatten()
+                .map(|source| source.display().to_string())
+        };
+        Ok(EnvSyncOutcome {
+            bin_dir: bin_dir.to_string_lossy().to_string(),
+            data_dir: (!data_dir.is_empty()).then_some(data_dir),
+            config_dir: (!config_dir.is_empty()).then_some(config_dir),
+            path_changed,
+            data_changed,
+            config_changed,
+            config_copied,
+        })
+    })
+    .await
+    .map_err(|error| format!("同步环境失败：{error}"))?
+}
+
+/// 把 mise 的 shims 目录加入**用户级** PATH（M7-29）。
+///
+/// 只追加 `HKCU\Environment\Path`，不改系统 PATH、不写 shell profile；
+/// 已包含时不重复写。必须在界面二次确认后调用：它会影响之后新开的终端。
+#[tauri::command]
+async fn append_shims_to_path() -> Result<ShimsPathOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let info = mise_core::detect_mise().map_err(|error| error.to_string())?;
+        let shims = info
+            .shims_dir
+            .ok_or_else(|| "mise 没有报告 shims 目录，无法加入 PATH".to_string())?;
+        let changed = mise_core::mise_install::append_user_path(Path::new(&shims))
+            .map_err(|error| error.to_string())?;
+        Ok(ShimsPathOutcome { shims, changed })
+    })
+    .await
+    .map_err(|error| format!("加入 PATH 失败：{error}"))?
+}
+
 /// 安装方式检测（M4-01）：结论 + 证据链（路径 / doctor 字段 / 自更新可用性）。
 ///
 /// 与 `detect_mise` 分开的理由：`MiseInfo` 只带一个结论，而证据链是「可解释」的独立产物，
@@ -560,22 +659,64 @@ fn scan_project(
 /// 优先级：本次显式传入 > 已保存的设置 > 平台默认（Windows `%LOCALAPPDATA%`）。
 /// 显式传入也做一次校验：向导里的输入框不能绕过 `location::validate` 的绝对路径要求。
 fn resolve_install_root(explicit: Option<&str>) -> Result<PathBuf, String> {
-    if let Some(value) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
+    let root = if let Some(value) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
         let probe = MiseLocation {
             install_root: value.to_string(),
             ..Default::default()
         };
         location::validate(&probe)?;
-        return Ok(PathBuf::from(value));
+        PathBuf::from(value)
+    } else {
+        let saved = location::active();
+        let saved_root = saved.install_root.trim();
+        if !saved_root.is_empty() {
+            PathBuf::from(saved_root)
+        } else {
+            std::env::var("LOCALAPPDATA")
+                .map(PathBuf::from)
+                .map_err(|_| "读不到 LOCALAPPDATA：一键安装目前只支持 Windows".to_string())?
+        }
+    };
+    ensure_outside_app_dir(&root)?;
+    Ok(root)
+}
+
+/// 应用自身安装目录（NSIS 的 `$INSTDIR`，即 exe 所在目录）。
+///
+/// 升级/卸载会删除这个目录，所以 mise 本体不能装进去。默认根 `%LOCALAPPDATA%`
+/// 是它的父级，不会被误判。
+fn app_install_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()?
+        .parent()
+        .map(Path::to_path_buf)
+}
+
+fn ensure_outside_app_dir(root: &Path) -> Result<(), String> {
+    let Some(app_dir) = app_install_dir() else {
+        return Ok(());
+    };
+    if path_is_within(root, &app_dir) {
+        return Err(format!(
+            "安装位置不能放在 mise-ui 自己的安装目录（{}）里：升级或卸载会连同它一起删除。请换一个目录。",
+            app_dir.display()
+        ));
     }
-    let saved = location::active();
-    let saved_root = saved.install_root.trim();
-    if !saved_root.is_empty() {
-        return Ok(PathBuf::from(saved_root));
-    }
-    std::env::var("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .map_err(|_| "读不到 LOCALAPPDATA：一键安装目前只支持 Windows".to_string())
+    Ok(())
+}
+
+/// Windows 路径大小写不敏感，且 `C:\app` 不能匹配成 `C:\app2` 的前缀。
+fn path_is_within(child: &Path, parent: &Path) -> bool {
+    let normalize = |path: &Path| {
+        path.to_string_lossy()
+            .to_lowercase()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_string()
+    };
+    let child = normalize(child);
+    let parent = normalize(parent);
+    child == parent || child.starts_with(&format!("{parent}\\"))
 }
 
 #[tauri::command]
@@ -603,6 +744,7 @@ fn install_mise_from_github(
     confirmed: bool,
     install_root: Option<String>,
     data_dir: Option<String>,
+    config_dir: Option<String>,
 ) -> Result<(), String> {
     if !confirmed {
         return Err("需要显式确认后才能安装".to_string());
@@ -626,11 +768,17 @@ fn install_mise_from_github(
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_string);
+        let explicit_config = config_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
 
         // 参数在下载前校验：位置不合法时不该先花几分钟下载再失败。
         let probe = MiseLocation {
             install_root: explicit_root.clone().unwrap_or_default(),
             data_dir: explicit_data.clone().unwrap_or_default(),
+            config_dir: explicit_config.clone().unwrap_or_default(),
             ..Default::default()
         };
         if let Err(message) = location::validate(&probe) {
@@ -670,11 +818,10 @@ fn install_mise_from_github(
             emit(serde_json::json!({ "phase": "path" }));
             let path_changed = mise_core::mise_install::append_user_path(&plan.bin_dir)
                 .map_err(|e| e.to_string())?;
-
             // 只有用户显式指定过位置才写进配置：平台默认值不固化，未来默认位置
             // 变化时才能跟随（也避免把 `C://Users//<name>` 这类本机路径写进配置）。
             let mut location_saved = false;
-            if explicit_root.is_some() || explicit_data.is_some() {
+            if explicit_root.is_some() || explicit_data.is_some() || explicit_config.is_some() {
                 match app_paths(&app) {
                     Ok(paths) => {
                         let mut saved = location::active();
@@ -683,6 +830,9 @@ fn install_mise_from_github(
                         }
                         if let Some(value) = explicit_data.as_deref() {
                             saved.data_dir = value.to_string();
+                        }
+                        if let Some(value) = explicit_config.as_deref() {
+                            saved.config_dir = value.to_string();
                         }
                         let path = paths.location();
                         match location::save(&path, &saved) {
@@ -699,12 +849,51 @@ fn install_mise_from_github(
                 }
             }
 
+            // 工具安装位置与配置目录：装完 mise 就写进用户环境（M7-30/M7-31）。
+            // 否则终端里的 mise 仍看默认目录，`mise list` 会显示 `(missing)`。
+            let active = location::active();
+            let effective_data = active.data_dir.trim().to_string();
+            let effective_config = active.config_dir.trim().to_string();
+            let mut data_changed = false;
+            let mut shims_changed = false;
+            let mut config_changed = false;
+            let mut config_copied: Option<String> = None;
+            if !effective_data.is_empty() {
+                data_changed = mise_core::mise_install::set_user_env(
+                    mise_core::location::DATA_DIR_ENV,
+                    &effective_data,
+                )
+                .map_err(|error| error.to_string())?;
+                let shims = Path::new(&effective_data).join("shims");
+                shims_changed = mise_core::mise_install::append_user_path(&shims)
+                    .map_err(|error| error.to_string())?;
+            }
+            if !effective_config.is_empty() {
+                config_changed = mise_core::mise_install::set_user_env(
+                    mise_core::location::CONFIG_DIR_ENV,
+                    &effective_config,
+                )
+                .map_err(|error| error.to_string())?;
+                // 复制失败不影响安装：配置目录仍可用，用户可手动放 config.toml。
+                config_copied =
+                    mise_core::location::copy_global_config(Path::new(&effective_config))
+                        .ok()
+                        .flatten()
+                        .map(|source| source.display().to_string());
+            }
+
             Ok(serde_json::json!({
                 "version": plan.version,
                 "exePath": plan.exe_path.to_string_lossy(),
                 "binDir": plan.bin_dir.to_string_lossy(),
                 "pathChanged": path_changed,
                 "locationSaved": location_saved,
+                "dataDir": effective_data,
+                "dataChanged": data_changed,
+                "shimsChanged": shims_changed,
+                "configDir": effective_config,
+                "configChanged": config_changed,
+                "configCopied": config_copied,
             }))
         })();
 
@@ -776,6 +965,10 @@ struct SettingsView {
     /// 平台默认的解压根（Windows `%LOCALAPPDATA%`）。输入框用它当占位提示；
     /// 为空说明当前平台不支持一键安装。
     default_install_root: String,
+    /// mise 默认数据目录（未自定义时展示）。
+    default_data_dir: String,
+    /// mise 默认配置目录（未自定义时展示）。
+    default_mise_config_dir: String,
     /// 老版本数据迁移结果。启动时已迁移过，通常为空；非空说明本次刚搬完。
     migrations: Vec<mise_core::paths::Migration>,
     /// 迁移失败的文件：界面必须提示，不能让人以为数据丢了。
@@ -801,6 +994,12 @@ fn settings_view(
         config_dir: paths.config_dir().to_string_lossy().to_string(),
         state_dir: paths.state_dir().to_string_lossy().to_string(),
         default_install_root: std::env::var("LOCALAPPDATA").unwrap_or_default(),
+        default_data_dir: std::env::var("LOCALAPPDATA")
+            .map(|base| Path::new(&base).join("mise").to_string_lossy().to_string())
+            .unwrap_or_default(),
+        default_mise_config_dir: mise_core::location::default_config_dir()
+            .map(|dir| dir.to_string_lossy().to_string())
+            .unwrap_or_default(),
         migrations: migration.moved,
         migration_failures: migration
             .failed
@@ -844,19 +1043,19 @@ fn reveal_path(path: String) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     let mut command = {
-        let mut command = std::process::Command::new("explorer.exe");
+        let mut command = mise_core::process::hidden_command("explorer.exe");
         command.arg(&target);
         command
     };
     #[cfg(target_os = "macos")]
     let mut command = {
-        let mut command = std::process::Command::new("open");
+        let mut command = mise_core::process::hidden_command("open");
         command.arg(&target);
         command
     };
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut command = {
-        let mut command = std::process::Command::new("xdg-open");
+        let mut command = mise_core::process::hidden_command("xdg-open");
         command.arg(&target);
         command
     };
@@ -937,6 +1136,8 @@ pub fn run() {
     tauri::Builder::default()
         // 应用自身的更新（M5-03）：只在用户点击后检查，不自动下载（ADR-0006）。
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // 目录选择（M7-24）：只开放「选择目录」，不开放文件读写等其余对话框能力。
+        .plugin(tauri_plugin_dialog::init())
         .manage(BatchRunner::default())
         .manage(LifecycleRunner::default())
         .setup(|app| {
@@ -989,6 +1190,8 @@ pub fn run() {
             start_batch,
             cancel_batch,
             detect_install_method,
+            append_shims_to_path,
+            sync_user_environment,
             detect_shell_integration,
             scan_project,
             list_history,
@@ -1012,4 +1215,30 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running mise-ui");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 安装位置防护：`C:/app` 不能把 `C:/app2` 当成子目录；Windows 路径大小写与
+    /// 斜杠方向都要归一化，否则同一目录换个写法就绕过了检查。
+    #[test]
+    fn path_is_within_normalizes_case_and_separators() {
+        let app = Path::new(r"C:/Users/me/AppData/Local/mise-ui");
+        assert!(path_is_within(app, app));
+        assert!(path_is_within(&app.join("sub"), app));
+        assert!(path_is_within(
+            Path::new(r"c:/users/ME/appdata/local/MISE-UI/sub"),
+            app
+        ));
+        assert!(!path_is_within(
+            Path::new(r"C:/Users/me/AppData/Local/mise-ui-portable"),
+            app
+        ));
+        assert!(!path_is_within(
+            Path::new(r"C:/Users/me/AppData/Local"),
+            app
+        ));
+    }
 }

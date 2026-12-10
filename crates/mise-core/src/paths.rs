@@ -20,6 +20,63 @@
 //! **不放在这里的东西**：mise 自己的数据（工具安装、缓存、`config.toml`）。
 //! 那属于用户的 mise，卸载本应用不应该碰它。见 `location.rs`。
 
+/// 当前进程 PATH 与注册表用户 PATH 的并集（M7-29）。
+///
+/// 写入 `HKCU\Environment\Path` 后，Windows 不会改写**已运行进程**的环境块，
+/// 所以 `std::env::var("PATH")` 会一直看到旧值——重新检测就会永远说
+/// 「shims 不在 PATH」。应用发起的子进程统一用这个并集，才能立刻反映注册表事实。
+pub fn effective_path() -> String {
+    let current = std::env::var("PATH").unwrap_or_default();
+    let Ok(user) = crate::mise_install::read_user_path() else {
+        return current;
+    };
+    merge_path_segments(&current, &user)
+}
+
+fn merge_path_segments(current: &str, extra: &str) -> String {
+    let mut parts: Vec<String> = current
+        .split(';')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_string)
+        .collect();
+    let mut seen: std::collections::HashSet<String> =
+        parts.iter().map(|part| normalize_segment(part)).collect();
+    for part in extra
+        .split(';')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+    {
+        if seen.insert(normalize_segment(part)) {
+            parts.push(part.to_string());
+        }
+    }
+    parts.join(";")
+}
+
+fn normalize_segment(path: &str) -> String {
+    path.replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_lowercase()
+}
+
+#[cfg(test)]
+mod effective_path_tests {
+    use super::merge_path_segments;
+
+    #[test]
+    fn effective_path_merge_keeps_order_and_drops_duplicates() {
+        let current = r"C:\Windows;C:\Windows\System32";
+        let user = r"C:\Tools;C:\Windows\System32";
+        assert_eq!(
+            merge_path_segments(current, user),
+            r"C:\Windows;C:\Windows\System32;C:\Tools"
+        );
+        // 斜杠方向与大小写不同也算同一段，避免 PATH 越加越长。
+        assert_eq!(merge_path_segments(r"C:\Tools", "c:/tools"), r"C:\Tools");
+    }
+}
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

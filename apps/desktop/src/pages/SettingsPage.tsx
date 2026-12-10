@@ -4,6 +4,7 @@ import {
   EMPTY_MISE_LOCATION,
   EMPTY_NETWORK_CONFIG,
   errorText,
+  syncUserEnvironment,
   type MiseLocation,
   type NetworkConfig,
   type OverrideMode,
@@ -14,6 +15,7 @@ import {
 } from "../api";
 import type { MiseLocationState, NetworkState } from "../appTypes";
 import { Hint } from "../components/Hint";
+import { DirectoryButton } from "../components/DirectoryButton";
 import { SelectMenu } from "../components/SelectMenu";
 import { ErrorCard, LoadingCard } from "../components/StateCards";
 
@@ -99,6 +101,8 @@ export function SettingsPage({
   const [busy, setBusy] = useState<"save" | "probe" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [envSync, setEnvSync] = useState<"idle" | "confirm" | "busy" | "done">("idle");
+  const [envSyncNote, setEnvSyncNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (state.status !== "ready") return;
@@ -126,6 +130,8 @@ export function SettingsPage({
 
   const savedLocation =
     location.status === "ready" ? location.view.location : EMPTY_MISE_LOCATION;
+  const miseConfigDir =
+    location.status === "ready" ? location.view.defaultMiseConfigDir || null : null;
   const locationDirty = useMemo(
     () => JSON.stringify(locationDraft) !== JSON.stringify(savedLocation),
     [locationDraft, savedLocation]
@@ -157,10 +163,48 @@ export function SettingsPage({
     try {
       await onSaveLocation(locationDraft);
       setNotice("位置已保存，下一次安装与下载立即生效。");
+      // 位置变了，之前「已同步」的判断不再成立。
+      setEnvSync("idle");
+      setEnvSyncNote(null);
     } catch (caught) {
       setError(errorText(caught));
     } finally {
       setBusy(null);
+    }
+  };
+
+  /**
+   * 把位置同步到用户环境变量（M7-30）：先确认，再写 HKCU。
+   * 不同步时，终端里的 mise 与数据目录是两个世界：PowerShell 报 `(missing)`，
+   * cmd 甚至找不到 mise。
+   */
+  const syncEnv = async () => {
+    if (locationDirty) {
+      setEnvSyncNote("请先保存位置，再同步。");
+      return;
+    }
+    if (envSync === "idle") {
+      setEnvSync("confirm");
+      return;
+    }
+    setEnvSync("busy");
+    try {
+      const result = await syncUserEnvironment();
+      setEnvSync("done");
+      setEnvSyncNote(
+        [
+          `已把 ${result.binDir} 加入用户 PATH`,
+          result.dataDir ? `MISE_DATA_DIR=${result.dataDir}` : null,
+          result.configDir ? `MISE_CONFIG_DIR=${result.configDir}` : null,
+          result.configCopied ? `已从 ${result.configCopied} 复制原配置` : null,
+          "已打开的终端需要新开。原数据目录里已装的工具不会自动迁移，显示 (missing) 的在安装页重装即可。"
+        ]
+          .filter(Boolean)
+          .join("；")
+      );
+    } catch (caught) {
+      setEnvSync("idle");
+      setEnvSyncNote(`同步失败：${errorText(caught)}`);
     }
   };
 
@@ -237,18 +281,28 @@ export function SettingsPage({
               </button>
             </div>
 
-            <div className="settings-fields">
+            <div className="settings-fields paths">
               <label className="field">
                 <span className="field-label">mise 本体位置</span>
-                <input
-                  className="input"
-                  data-location-install-root
-                  placeholder={location.view.defaultInstallRoot || "使用 PATH 中的 mise"}
-                  value={locationDraft.installRoot}
-                  onChange={(event) =>
-                    setLocationDraft({ ...locationDraft, installRoot: event.target.value })
-                  }
-                />
+                <div className="input-row">
+                  <input
+                    className="input"
+                    data-location-install-root
+                    placeholder={location.view.defaultInstallRoot || "使用 PATH 中的 mise"}
+                    value={locationDraft.installRoot}
+                    onChange={(event) =>
+                      setLocationDraft({ ...locationDraft, installRoot: event.target.value })
+                    }
+                  />
+                  <DirectoryButton
+                    label="mise 本体位置"
+                    value={locationDraft.installRoot}
+                    defaultPath={location.view.defaultInstallRoot}
+                    onPick={(path) =>
+                      setLocationDraft((current) => ({ ...current, installRoot: path }))
+                    }
+                  />
+                </div>
                 <span className="field-hint">
                   留空用 PATH 中的 mise；填写后优先用该目录下的 <code>mise/bin</code>，
                   一键安装也装到这里。
@@ -256,18 +310,54 @@ export function SettingsPage({
               </label>
               <label className="field">
                 <span className="field-label">工具安装位置</span>
-                <input
-                  className="input"
-                  data-location-data-dir
-                  placeholder={miseDataDir ? `跟随 mise（${miseDataDir}）` : "跟随 mise 自身"}
-                  value={locationDraft.dataDir}
-                  onChange={(event) =>
-                    setLocationDraft({ ...locationDraft, dataDir: event.target.value })
-                  }
-                />
+                <div className="input-row">
+                  <input
+                    className="input"
+                    data-location-data-dir
+                    placeholder={miseDataDir ? `跟随 mise（${miseDataDir}）` : "跟随 mise 自身"}
+                    value={locationDraft.dataDir}
+                    onChange={(event) =>
+                      setLocationDraft({ ...locationDraft, dataDir: event.target.value })
+                    }
+                  />
+                  <DirectoryButton
+                    label="工具安装位置"
+                    value={locationDraft.dataDir}
+                    defaultPath={miseDataDir ?? undefined}
+                    onPick={(path) => setLocationDraft((current) => ({ ...current, dataDir: path }))}
+                  />
+                </div>
                 <span className="field-hint">
                   留空跟随 mise{miseDataDir ? `（${miseDataDir}）` : ""}；填写后通过{" "}
-                  <code>MISE_DATA_DIR</code> 传入，只影响本应用发起的安装。
+                  <code>MISE_DATA_DIR</code> 传入。要让终端也用同一目录，保存后点「同步到用户环境」，
+                  否则终端里的 mise 会报 <code>(missing)</code>。
+                </span>
+              </label>
+              <label className="field">
+                <span className="field-label">配置文件位置</span>
+                <div className="input-row">
+                  <input
+                    className="input"
+                    data-location-config-dir
+                    placeholder={miseConfigDir ? `跟随 mise（${miseConfigDir}）` : "跟随 mise 自身"}
+                    value={locationDraft.configDir}
+                    onChange={(event) =>
+                      setLocationDraft({ ...locationDraft, configDir: event.target.value })
+                    }
+                  />
+                  <DirectoryButton
+                    label="配置文件位置"
+                    value={locationDraft.configDir}
+                    defaultPath={miseConfigDir ?? undefined}
+                    onPick={(path) =>
+                      setLocationDraft((current) => ({ ...current, configDir: path }))
+                    }
+                  />
+                </div>
+                <span className="field-hint">
+                  留空跟随 mise{miseConfigDir ? `（${miseConfigDir}）` : ""}；填写后通过{" "}
+                  <code>MISE_CONFIG_DIR</code> 传入。目录里没有 <code>config.toml</code> 时，
+                  同步会从原全局配置复制一份（不删原文件）。
                 </span>
               </label>
             </div>
@@ -277,6 +367,21 @@ export function SettingsPage({
                 设置保存在 <code>{location.view.locationPath}</code>
               </span>
               <button
+                className="btn"
+                data-env-sync
+                disabled={locationDirty || busy !== null || envSync === "busy" || envSync === "done"}
+                title={locationDirty ? "先保存位置，再同步" : "写入用户 PATH、MISE_DATA_DIR 与 MISE_CONFIG_DIR"}
+                onClick={() => void syncEnv()}
+              >
+                {envSync === "idle"
+                  ? "同步到用户环境"
+                  : envSync === "confirm"
+                    ? "确认同步（新终端生效）"
+                    : envSync === "busy"
+                      ? "同步中…"
+                      : "已同步"}
+              </button>
+              <button
                 className="btn primary"
                 data-location-save
                 disabled={!locationDirty || busy !== null}
@@ -285,6 +390,11 @@ export function SettingsPage({
                 {busy === "save" ? "保存中…" : "保存位置"}
               </button>
             </div>
+            {envSyncNote && (
+              <p className="note-line" data-env-sync-note>
+                {envSyncNote}
+              </p>
+            )}
           </>
         )}
       </section>

@@ -12,7 +12,7 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -83,7 +83,7 @@ impl Runner {
     }
 
     fn spawn(&self, binary: &Path, args: &[String]) -> Result<Child, Error> {
-        let mut command = Command::new(binary);
+        let mut command = crate::process::hidden_command(binary);
         crate::network::apply_active(&mut command);
         crate::location::apply_active(&mut command);
         let child = command
@@ -118,16 +118,19 @@ pub struct StreamOutcome {
 }
 
 /// 逐行执行。`on_line` 在读到每一行时立刻回调（界面据此滚动日志）。
+///
+/// `transient = true` 表示这是一条会被下一次刷新替换的进度行（含合并后的
+/// 「主行 + 字节/速度」），界面应替换同任务的上一条而不是追加。
 pub fn run_streaming(
     runner: &Runner,
     binary: &Path,
     args: &[String],
-    on_line: &mut dyn FnMut(StreamKind, String),
+    on_line: &mut dyn FnMut(StreamKind, String, bool),
 ) -> Result<StreamOutcome, Error> {
     let started = Instant::now();
     let mut child = runner.spawn(binary, args)?;
 
-    let (sender, receiver) = mpsc::channel::<(StreamKind, String)>();
+    let (sender, receiver) = mpsc::channel::<(StreamKind, String, bool)>();
     let stdout_reader = child
         .stdout
         .take()
@@ -140,13 +143,16 @@ pub fn run_streaming(
 
     let mut stdout_tail: VecDeque<String> = VecDeque::new();
     let mut stderr_tail: VecDeque<String> = VecDeque::new();
-    for (stream, line) in receiver {
-        let tail = match stream {
-            StreamKind::Stdout => &mut stdout_tail,
-            StreamKind::Stderr => &mut stderr_tail,
-        };
-        push_tail(tail, &line);
-        on_line(stream, line);
+    for (stream, line, transient) in receiver {
+        // 进度行不进 tail：报错时要看到的是最后几条真实输出，不是几十条下载百分比。
+        if !transient {
+            let tail = match stream {
+                StreamKind::Stdout => &mut stdout_tail,
+                StreamKind::Stderr => &mut stderr_tail,
+            };
+            push_tail(tail, &line);
+        }
+        on_line(stream, line, transient);
     }
 
     // reader 线程在 EOF 后自然退出；join 只是确保不留悬挂线程。
@@ -256,12 +262,15 @@ pub fn run_collect(
 fn read_lines(
     stream: impl Read + Send + 'static,
     kind: StreamKind,
-    sender: mpsc::Sender<(StreamKind, String)>,
+    sender: mpsc::Sender<(StreamKind, String, bool)>,
 ) -> thread::JoinHandle<()> {
     thread::spawn(move || {
         let mut reader = BufReader::new(stream);
         let mut buffer = Vec::new();
-        // 按字节读到 `\n`：mise 的进度输出会夹带 `\r`，按行读才不会把整段进度攒成一行。
+        // 进度主行暂存：mise 的「工具 downloading」与紧随其后的
+        // 「1.6/141.3 MB · 116 kB/s」是同一帧；分两条发出去，界面只能替换其中一条，
+        // 另一条会留下来变成「刷屏日志」。
+        let mut pending: Option<String> = None;
         loop {
             buffer.clear();
             match reader.read_until(b'\n', &mut buffer) {
@@ -269,24 +278,80 @@ fn read_lines(
                 Ok(_) => {}
                 Err(_) => break,
             }
-            let line = String::from_utf8_lossy(&buffer);
-            let cleaned = line.trim_end_matches(['\r', '\n']).trim_end_matches('\r');
-            for part in cleaned.split('\r') {
-                let part = part.trim();
-                if part.is_empty() {
+            let raw = String::from_utf8_lossy(&buffer);
+            let ended = raw.ends_with('\n');
+            let parts: Vec<&str> = raw
+                .trim_end_matches(['\r', '\n'])
+                .split('\r')
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .collect();
+            let last = parts.len().saturating_sub(1);
+
+            for (index, part) in parts.iter().enumerate() {
+                if is_progress_detail(part) {
+                    if let Some(main) = pending.take() {
+                        if !send_line(&sender, kind, format!("{main}\n{part}"), true) {
+                            return;
+                        }
+                        continue;
+                    }
+                }
+                if is_progress_main(part) {
+                    if let Some(main) = pending.take() {
+                        if !send_line(&sender, kind, main, true) {
+                            return;
+                        }
+                    }
+                    pending = Some((*part).to_string());
                     continue;
                 }
-                let text = if part.chars().count() > MAX_LINE_CHARS {
-                    part.chars().take(MAX_LINE_CHARS).collect()
-                } else {
-                    part.to_string()
-                };
-                if sender.send((kind, text)).is_err() {
+                if let Some(main) = pending.take() {
+                    if !send_line(&sender, kind, main, true) {
+                        return;
+                    }
+                }
+                let transient = !ended || index < last;
+                if !send_line(&sender, kind, (*part).to_string(), transient) {
                     return;
                 }
             }
         }
+        // 进程结束时最后一条进度还没有配对的字节行：照常发出去，不吞掉信息。
+        if let Some(main) = pending {
+            let _ = send_line(&sender, kind, main, true);
+        }
     })
+}
+
+/// 一条会被下一次刷新替换的进度主行。
+fn is_progress_main(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    lower.contains("downloading")
+        || (lower.starts_with("mise ") && lower.contains('/') && lower.ends_with('s'))
+        || (line.starts_with('[') && (line.contains('#') || line.contains('=')))
+}
+
+/// 进度主行后面的「字节 / 速度」行；本身没有任务名，不能单独判断归属。
+fn is_progress_detail(line: &str) -> bool {
+    let lower = line.to_ascii_lowercase();
+    lower.contains("kb/s")
+        || lower.contains("mb/s")
+        || (lower.contains(" mb") && lower.contains('/'))
+}
+
+fn send_line(
+    sender: &mpsc::Sender<(StreamKind, String, bool)>,
+    kind: StreamKind,
+    text: String,
+    transient: bool,
+) -> bool {
+    let text = if text.chars().count() > MAX_LINE_CHARS {
+        text.chars().take(MAX_LINE_CHARS).collect()
+    } else {
+        text
+    };
+    sender.send((kind, text, transient)).is_ok()
 }
 
 fn push_tail(tail: &mut VecDeque<String>, line: &str) {
@@ -301,7 +366,7 @@ fn push_tail(tail: &mut VecDeque<String>, line: &str) {
 fn terminate_tree(pid: u32) {
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill")
+        let _ = crate::process::hidden_command("taskkill")
             .args(["/T", "/F", "/PID", &pid.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -311,13 +376,13 @@ fn terminate_tree(pid: u32) {
     #[cfg(unix)]
     {
         // 没有独立的进程组，先温和再强硬；macOS/Linux 的支持随 M5-02 一起验证。
-        let _ = Command::new("kill")
+        let _ = crate::process::hidden_command("kill")
             .args(["-TERM", &pid.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
-        let _ = Command::new("kill")
+        let _ = crate::process::hidden_command("kill")
             .args(["-KILL", &pid.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())

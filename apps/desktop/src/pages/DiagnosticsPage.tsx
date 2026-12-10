@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  appendShimsToPath,
   checkOutdated,
   clearHistory,
   detectInstallMethod,
@@ -127,6 +128,32 @@ export function DiagnosticsPage({
   const [historyActionError, setHistoryActionError] = useState<string | null>(null);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [revealError, setRevealError] = useState<string | null>(null);
+  const [pathFix, setPathFix] = useState<"idle" | "confirm" | "busy" | "done">("idle");
+  const [pathFixNote, setPathFixNote] = useState<string | null>(null);
+
+  /**
+   * 把 shims 加入用户 PATH（M7-29）：先点一次进入确认，再点一次才写入。
+   * 只影响之后新开的终端；已打开的 cmd 不会刷新 PATH。
+   */
+  const fixShimsPath = useCallback(async () => {
+    if (pathFix === "idle") {
+      setPathFix("confirm");
+      return;
+    }
+    setPathFix("busy");
+    try {
+      const result = await appendShimsToPath();
+      setPathFix("done");
+      setPathFixNote(
+        result.changed
+          ? `已把 ${result.shims} 加入用户 PATH；本页点「重新检测」会立即反映，已打开的终端仍需新开。`
+          : `${result.shims} 已经在用户 PATH 中；本页点「重新检测」会立即反映。`
+      );
+    } catch (cause) {
+      setPathFix("idle");
+      setPathFixNote(`加入 PATH 失败：${errorText(cause)}`);
+    }
+  }, [pathFix]);
 
   /** 「需要处理」的动作直接打开对应证据，而不是只滚过去让用户自己再点一次。 */
   const shellDetail = useRef<HTMLDetailsElement | null>(null);
@@ -454,6 +481,37 @@ export function DiagnosticsPage({
                         </li>
                       ))}
                     </ul>
+                    {!info.shimsOnPath && (
+                      <div data-shims-path-fix>
+                        <p className="muted note-line">
+                          Windows 的 cmd 不支持 mise activate。把 shims 加入用户 PATH 后，
+                          新开的 cmd 才能找到 mise 装好的命令。若系统里已安装同名程序（如 java），
+                          系统 PATH 排在用户 PATH 之前，cmd 仍可能命中旧版本；要用 mise 的版本，
+                          请改用 PowerShell 并确保 activate 已生效，或移除旧版本。
+                        </p>
+                        <div className="actions">
+                          <button
+                            className="btn sm"
+                            data-shims-path-append
+                            disabled={pathFix === "busy" || pathFix === "done"}
+                            onClick={() => void fixShimsPath()}
+                          >
+                            {pathFix === "idle"
+                              ? "把 shims 加入用户 PATH"
+                              : pathFix === "confirm"
+                                ? "确认加入（只对新终端生效）"
+                                : pathFix === "busy"
+                                  ? "写入中…"
+                                  : "已加入"}
+                          </button>
+                        </div>
+                        {pathFixNote && (
+                          <p className="note-line" data-shims-path-note>
+                            {pathFixNote}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
                 <p className="muted note-line">

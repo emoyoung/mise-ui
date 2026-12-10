@@ -53,9 +53,19 @@ export function OverviewPage({
   const briefs = toolBriefs(tools, TOOL_LIMIT);
   const hiddenCount = Math.max(0, tools.length - briefs.length);
   // PATH 顺序是提示不是故障（M7-23）：它描述当前进程，GUI 启动时常由启动器造成。
-  const todos = info.warnings
-    .map(warningSummary)
-    .filter((todo) => !isAdvisoryWarning(todo.kind));
+  const todos = [
+    ...info.warnings.map(warningSummary).filter((todo) => !isAdvisoryWarning(todo.kind)),
+    // shims 不在 PATH 是确定的问题：终端里找不到 mise 装好的命令（M7-29）。
+    ...(info.shimsOnPath
+      ? []
+      : [
+          {
+            kind: "shims" as const,
+            title: "shims 不在 PATH",
+            note: "cmd 里找不到 mise 装好的命令；去诊断页把 shims 加入用户 PATH。"
+          }
+        ])
+  ];
   const todoCount = todos.length + (basketCount > 0 ? 1 : 0) + (toolsError ? 1 : 0);
 
   return (

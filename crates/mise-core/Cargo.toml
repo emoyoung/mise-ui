@@ -25,3 +25,5 @@ hex = "0.4"
 zip = "9"
 # 只读写用户级 PATH（HKCU\Environment），不碰系统级。
 winreg = "0.56"
+# 写入 PATH 后广播 WM_SETTINGCHANGE，让资源管理器与新开的终端刷新环境块（M7-29）。
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

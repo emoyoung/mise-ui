@@ -1,28 +1,17 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>mise-ui</title>
-    <script>
-      // 主题在首帧前定好，避免闪白/闪黑：先读用户选择，没有就跟随系统。
-      (() => {
-        let mode = "system";
-        try {
-          const stored = localStorage.getItem("mise-ui-theme");
-          if (stored === "light" || stored === "dark" || stored === "system") mode = stored;
-        } catch {
-          // 存储不可用时按跟随系统处理。
-        }
-        const dark =
-          mode === "system"
-            ? window.matchMedia("(prefers-color-scheme: dark)").matches
-            : mode === "dark";
-        document.documentElement.dataset.theme = dark ? "dark" : "light";
-      })();
-    </script>
+    <!--
+      首帧主题放在外部脚本：打包后的 CSP 是 `script-src 'self'`，内联脚本会被
+      拦掉，`data-theme` 的兜底值会一直生效（看起来像「跟随系统却总是黑的」）。
+      同步脚本阻塞解析，执行完才渲染 body，不会闪。
+    -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

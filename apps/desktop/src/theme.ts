@@ -35,7 +35,7 @@ export function isThemeMode(value: unknown): value is ThemeMode {
   return value === "system" || value === "light" || value === "dark";
 }
 
-/** 系统当前是否偏好深色；非浏览器环境按深色处理（与 `index.html` 的首帧默认一致）。 */
+/** 系统当前是否偏好深色；非浏览器环境按深色处理（仅测试路径会走到）。 */
 export function systemPrefersDark(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
   return window.matchMedia("(prefers-color-scheme: dark)").matches;

@@ -124,8 +124,8 @@ export const VIEW_META: Record<View, { label: string; title: string; lead: strin
     badge: "只读检测"
   },
   tools: {
-    label: "安装",
-    title: "安装工具",
+    label: "浏览",
+    title: "浏览工具",
     lead: "搜索并安装工具，或加入清单统一安装。",
     badge: "按需安装"
   },

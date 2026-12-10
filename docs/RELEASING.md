@@ -1,11 +1,20 @@
 # 发布与更新流程
 
-Last updated: 2026-12-09
-Status: 打包、自签名（含时间戳）与本机端到端更新验签已跑通；发布工作流未创建，v0.1.0 尚未正式发布
+Last updated: 2026-12-10
+Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台构建与 Release 由 `.github/workflows/release.yml` 在 tag 推送时完成
 
 ## 发布说明
 
 v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-NOTES-0.1.0.md)；发布前按该文末清单逐条勾选。
+
+## 三平台发布（v0.1.0 起）
+
+- 触发：推送 `v*` tag（或手动 `workflow_dispatch`）。
+- 矩阵：`macos-latest`（aarch64 与 x86_64 两个 target）、`ubuntu-22.04`、`windows-latest`。
+- 工具：`tauri-apps/tauri-action` 构建并创建 Release，`releaseDraft: false`、`prerelease: false`。
+- 产物：Windows NSIS、macOS dmg（两个架构）、Linux AppImage / deb。
+- **不签名**：三平台都不购买证书，产物会触发 SmartScreen / Gatekeeper / 执行权限提示；Release 说明里给出用户自行确认的方法，风险由用户判断。
+- 若某个平台构建失败，先看该 job 的日志；macOS 交叉编译需确保 rustup target 已安装，Linux 需先装 webkit2gtk-4.1 依赖。
 
 ## 版本策略
 

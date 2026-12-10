@@ -7,6 +7,7 @@ import {
   type MiseInstallEvent
 } from "../../api";
 import { Hint } from "../../components/Hint";
+import { DirectoryButton } from "../../components/DirectoryButton";
 import { NetworkHelp } from "../../components/NetworkHelp";
 import { formatBytes, MISE_INSTALL_HINT } from "../../viewModel";
 
@@ -22,7 +23,14 @@ type State =
       /** 本次实际使用的下载通道；运行态也要能看见，不能只在计划里说一次。 */
       source: "cdn" | "github";
     }
-  | { status: "done"; version: string; pathChanged: boolean }
+  | {
+      status: "done";
+      version: string;
+      pathChanged: boolean;
+      dataDir: string | null;
+      configDir: string | null;
+      configCopied: string | null;
+    }
   | { status: "error"; message: string };
 
 /**
@@ -48,9 +56,25 @@ export function MiseOneClick({
    * 只有非空才在安装成功后写进配置：默认路径不固化，未来平台默认变化时才能跟随。
    */
   const [customRoot, setCustomRoot] = useState("");
-  /** 工具安装位置（MISE_DATA_DIR）。空 = 跟随 mise；与本体位置一起在安装前校验。 */
+  /** 工具安装位置（MISE_DATA_DIR）；自定义根目录时自动派生，也可单独改。 */
   const [customData, setCustomData] = useState("");
+  /** 配置目录（MISE_CONFIG_DIR）；同上。 */
+  const [customConfig, setCustomConfig] = useState("");
+  /** 手动改过的子路径不随根目录重算，避免把用户特意放别处的路径拽回来。 */
+  const [touchedData, setTouchedData] = useState(false);
+  const [touchedConfig, setTouchedConfig] = useState(false);
   const [editingPath, setEditingPath] = useState(false);
+
+  /** 选一个安装根，派生三个默认位置（M7-31）。 */
+  const derive = (root: string, leaf: string) => {
+    const base = root.trim().replace(/[\\/]+$/, "");
+    return base ? `${base}\\${leaf}` : "";
+  };
+  const changeRoot = (value: string) => {
+    setCustomRoot(value);
+    if (!touchedData) setCustomData(derive(value, "mise-data"));
+    if (!touchedConfig) setCustomConfig(derive(value, "mise-config"));
+  };
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -77,7 +101,10 @@ export function MiseOneClick({
         setState({
           status: "done",
           version: payload.result.version,
-          pathChanged: payload.result.pathChanged
+          pathChanged: payload.result.pathChanged,
+          dataDir: payload.result.dataDir ?? null,
+          configDir: payload.result.configDir ?? null,
+          configCopied: payload.result.configCopied ?? null
         });
         onInstalled?.();
       } else {
@@ -106,16 +133,30 @@ export function MiseOneClick({
 
   const confirm = useCallback((plan: MiseDownloadPlan) => {
     setState({ status: "running", phase: "download", received: 0, total: 0, source: plan.source });
-    installMiseFromGithub(true, customRoot.trim() || null, customData.trim() || null).catch((error: unknown) =>
+    installMiseFromGithub(
+      true,
+      customRoot.trim() || null,
+      customData.trim() || null,
+      customConfig.trim() || null
+    ).catch((error: unknown) =>
       setState({ status: "error", message: error instanceof Error ? error.message : String(error) })
     );
-  }, [customRoot, customData]);
+  }, [customRoot, customData, customConfig]);
 
   if (state.status === "idle") {
     return (
-      <button className="btn primary" data-mise-install-start onClick={() => startPlan()}>
-        一键安装 mise
-      </button>
+      <div>
+        <button className="btn primary" data-mise-install-start onClick={() => startPlan()}>
+          一键安装 mise
+        </button>
+        {onOpenSettings && (
+          <p className="note-line">
+            <button type="button" className="text-link" data-onb-network onClick={onOpenSettings}>
+              网络较慢或需要代理？先配置网络
+            </button>
+          </p>
+        )}
+      </div>
     );
   }
 
@@ -153,34 +194,103 @@ export function MiseOneClick({
           <span className="mono"> · {plan.source === "cdn" ? "官方 CDN" : "GitHub"}</span>
         </p>
 
+        <dl className="kv" data-mise-default-paths>
+          <div>
+            <dt>mise 本体</dt>
+            <dd className="mono">{plan.binDir}</dd>
+          </div>
+          <div>
+            <dt>工具目录</dt>
+            <dd className="mono">{plan.defaultDataDir}</dd>
+          </div>
+          <div>
+            <dt>配置目录</dt>
+            <dd className="mono">{plan.defaultConfigDir}</dd>
+          </div>
+        </dl>
+        <p className="field-hint">
+          不自定义时跟随 mise 自身，不写 MISE_DATA_DIR / MISE_CONFIG_DIR；安装成功后只把
+          mise 本体加入用户 PATH。
+        </p>
+
         {editingPath ? (
           <div className="install-path">
             <label className="field">
-              <span className="field-label">安装位置</span>
-              <input
-                className="input install-path-input"
-                data-mise-install-root
-                placeholder={plan.installRoot}
-                value={customRoot}
-                onChange={(event) => setCustomRoot(event.target.value)}
-              />
+              <span className="field-label">安装根目录</span>
+              <div className="input-row">
+                <input
+                  className="input install-path-input"
+                  data-mise-install-root
+                  placeholder={plan.installRoot}
+                  value={customRoot}
+                  onChange={(event) => changeRoot(event.target.value)}
+                />
+                <DirectoryButton
+                  label="安装根目录"
+                  value={customRoot}
+                  defaultPath={plan.installRoot}
+                  onPick={changeRoot}
+                />
+              </div>
               <span className="field-hint">
-                zip 会解压到 <code>&lt;目录&gt;\mise\bin</code>；留空使用上面的默认位置。
-                目录必须已存在或可创建，安装不会覆盖已有的 mise。
+                选一个目录后，下面三项自动派生：本体在 <code>&lt;目录&gt;\mise</code>，
+                工具与配置分别在 <code>&lt;目录&gt;\mise-data</code>、
+                <code>&lt;目录&gt;\mise-config</code>。
               </span>
             </label>
+            <div className="field">
+              <span className="field-label">mise 本体（随根目录）</span>
+              <span className="mono">
+                {customRoot ? `${derive(customRoot, "mise")}\\bin` : plan.binDir}
+              </span>
+            </div>
             <label className="field">
-              <span className="field-label">工具安装位置（可选）</span>
-              <input
-                className="input install-path-input"
-                data-mise-install-data-dir
-                placeholder="跟随 mise 自身"
-                value={customData}
-                onChange={(event) => setCustomData(event.target.value)}
-              />
+              <span className="field-label">工具目录（MISE_DATA_DIR）</span>
+              <div className="input-row">
+                <input
+                  className="input install-path-input"
+                  data-mise-install-data-dir
+                  placeholder="留空跟随 mise"
+                  value={customData}
+                  onChange={(event) => {
+                    setTouchedData(true);
+                    setCustomData(event.target.value);
+                  }}
+                />
+                <DirectoryButton
+                  label="工具目录"
+                  value={customData}
+                  onPick={(value) => {
+                    setTouchedData(true);
+                    setCustomData(value);
+                  }}
+                />
+              </div>
+            </label>
+            <label className="field">
+              <span className="field-label">配置目录（MISE_CONFIG_DIR）</span>
+              <div className="input-row">
+                <input
+                  className="input install-path-input"
+                  data-mise-install-config-dir
+                  placeholder="留空跟随 mise"
+                  value={customConfig}
+                  onChange={(event) => {
+                    setTouchedConfig(true);
+                    setCustomConfig(event.target.value);
+                  }}
+                />
+                <DirectoryButton
+                  label="配置目录"
+                  value={customConfig}
+                  onPick={(value) => {
+                    setTouchedConfig(true);
+                    setCustomConfig(value);
+                  }}
+                />
+              </div>
               <span className="field-hint">
-                留空不干预，沿用 mise 自己的数据目录；填写后作为 MISE_DATA_DIR 传给 mise，
-                只影响本应用发起的安装。
+                新目录里没有 config.toml 时，会从原来的全局配置复制一份（不删除原文件）。
               </span>
             </label>
             <div className="actions">
@@ -250,9 +360,16 @@ export function MiseOneClick({
     <div  data-mise-install-done>
       <p className="install-ok">mise {state.version} 已安装</p>
       <p className="muted note-line">
-        {state.pathChanged
-          ? "已加入用户 PATH，需要新开终端才能使用 mise 命令。"
-          : "PATH 里已有该目录，无需改动。"}
+        {state.pathChanged ? "已把 mise 加入用户 PATH" : "PATH 里已有 mise 目录"}
+        {state.dataDir
+          ? `；工具目录已写入 MISE_DATA_DIR（${state.dataDir}），并把 shims 加入 PATH`
+          : ""}
+        {state.configDir
+          ? `；配置目录已写入 MISE_CONFIG_DIR（${state.configDir}）${
+              state.configCopied ? `，并从 ${state.configCopied} 复制了原配置` : ""
+            }`
+          : ""}
+        。新开的终端才能看到这些设置。切换数据目录后，原目录里已装的工具需要在新目录重装一次。
       </p>
     </div>
   );
