@@ -1,0 +1,525 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import {
+  cancelUpgrade,
+  errorText,
+  isTauri,
+  planUpgrade,
+  startUpgrade,
+  type SourceRow,
+  type UpdateReport,
+  type UpgradeEvent,
+  type UpgradePlan,
+  type UpgradeSelection
+} from "../../api";
+import type { UpgradeFocus } from "../../appTypes";
+import { useDialogFocus } from "../../focus";
+import {
+  applyUpgradeEvent,
+  buildUpgradeSelections,
+  defaultUpgradeKeys,
+  lineCandidateKey,
+  toggleUpgradeKey,
+  toolSourceNote,
+  updateKey,
+  updatePolicyText,
+  upgradePlanItemNote,
+  upgradePlanNote,
+  upgradePlanTargetLocation,
+  upgradeResultNote,
+  upgradeStarted,
+  type ExactUpgradeChoice,
+  type UpgradeState
+} from "../../viewModel";
+
+/**
+ * 升级弹层（M11）：选择目标 → 生成计划 → 确认执行 → 流式结果。
+ *
+ * 硬规则：
+ * - 默认只选“当前请求范围内 / 同版本线”的升级项；跨版本线候选默认不选中；
+ * - 精确锁定项默认升级并改为跟随版本线，可逐项改为“保持精确锁定”；
+ * - 生成计划后把命令、目标版本与配置请求变化展示出来，确认后才执行（ADR-0018）；
+ * - 执行由 Rust 串行完成，取消语义与批量安装一致。
+ */
+export function UpgradeDialog({
+  report,
+  focus,
+  rows,
+  onClose,
+  onDone
+}: {
+  report: UpdateReport;
+  focus: UpgradeFocus | null;
+  rows: SourceRow[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [keys, setKeys] = useState<Set<string>>(() => defaultUpgradeKeys(report, focus));
+  const [exactChoice, setExactChoice] = useState<Record<string, ExactUpgradeChoice>>({});
+  const [state, setState] = useState<UpgradeState>({ status: "select" });
+  const panelRef = useRef<HTMLElement | null>(null);
+  const logRef = useRef<HTMLPreElement | null>(null);
+  const doneNotified = useRef(false);
+
+  const close = () => {
+    if (state.status === "running") return;
+    onClose();
+  };
+
+  useDialogFocus(panelRef, {
+    onEscape: close,
+    resetKey: state.status
+  });
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let stop: (() => void) | null = null;
+    listen<UpgradeEvent>("upgrade://batch", (event) => {
+      setState((current) => applyUpgradeEvent(current, event.payload));
+    })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else stop = unlisten;
+      })
+      .catch(() => {
+        // 浏览器预览没有事件通道；不影响选择与计划阶段。
+      });
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (state.status === "done" && !doneNotified.current) {
+      doneNotified.current = true;
+      onDone();
+    }
+  }, [state.status, onDone]);
+
+  useEffect(() => {
+    const element = logRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+  }, [state]);
+
+  const selections: UpgradeSelection[] = useMemo(
+    () => buildUpgradeSelections(report, keys, exactChoice),
+    [report, keys, exactChoice]
+  );
+  const selectedCount = selections.length;
+
+  const makePlan = async () => {
+    if (selections.length === 0) return;
+    const current = selections;
+    setState({ status: "planning", selections: current });
+    try {
+      const plan = await planUpgrade(current);
+      setState({ status: "confirm", selections: current, plan });
+    } catch (error) {
+      setState({ status: "error", selections: current, message: errorText(error) });
+    }
+  };
+
+  const confirm = async (current: UpgradeSelection[], plan: UpgradePlan) => {
+    setState(upgradeStarted(current, plan));
+    try {
+      await startUpgrade(current, true);
+    } catch (error) {
+      setState({ status: "error", selections: current, plan, message: errorText(error) });
+    }
+  };
+
+  const cancelRunning = async () => {
+    setState((current) =>
+      current.status === "running" ? { ...current, cancelRequested: true } : current
+    );
+    try {
+      await cancelUpgrade();
+    } catch {
+      // 任务可能刚好自己结束；最终状态由 done 事件决定。
+    }
+  };
+
+  const title =
+    state.status === "select"
+      ? "升级工具"
+      : state.status === "planning"
+        ? "生成升级计划"
+        : state.status === "confirm"
+          ? `确认升级 ${state.plan.items.length} 项`
+          : state.status === "running"
+            ? "正在升级"
+            : state.status === "done"
+              ? "升级结束"
+              : "升级失败";
+
+  return (
+    <div
+      className="overlay center"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <section
+        ref={panelRef}
+        tabIndex={-1}
+        className="card plan-dialog upgrade-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="upgradeTitle"
+        aria-describedby="upgradeSub"
+        data-upgrade-dialog={state.status}
+      >
+        <div className="card-head">
+          <div>
+            <span className="card-kicker">工具更新</span>
+            <h2 id="upgradeTitle">{title}</h2>
+            <p className="muted note-line" id="upgradeSub">
+              {state.status === "select"
+                ? "默认只升级当前范围；新版本线需要手动选择。"
+                : state.status === "confirm"
+                  ? "确认后执行；改写配置的项会在安装成功后更新请求。"
+                  : state.status === "running"
+                    ? "串行执行，可随时取消。"
+                    : state.status === "done"
+                      ? "结果已写入操作历史；界面会重新读取快照。"
+                      : "原配置未被本次失败的操作改写。"}
+            </p>
+          </div>
+          <button className="icon-btn" onClick={close} aria-label="关闭升级弹层" disabled={state.status === "running"}>
+            ×
+          </button>
+        </div>
+
+        {state.status === "select" && (
+          <UpgradeSelect
+            report={report}
+            keys={keys}
+            exactChoice={exactChoice}
+            selectedCount={selectedCount}
+            onToggle={(key) => setKeys((current) => toggleUpgradeKey(report, current, key))}
+            onExactChoice={(tool, choice) =>
+              setExactChoice((current) => ({ ...current, [tool.toLowerCase()]: choice }))
+            }
+            onPlan={() => void makePlan()}
+            onClose={onClose}
+          />
+        )}
+
+        {state.status === "planning" && (
+          <div className="install-panel">
+            <p className="muted">正在重新读取本机版本并解析目标版本…</p>
+          </div>
+        )}
+
+        {state.status === "confirm" && (
+          <UpgradeConfirm
+            plan={state.plan}
+            rows={rows}
+            onBack={() => setState({ status: "select" })}
+            onCancel={onClose}
+            onConfirm={() => void confirm(state.selections, state.plan)}
+          />
+        )}
+
+        {state.status === "running" && (
+          <div className="upgrade-running">
+            <div className="batch-progress">
+              <div className="batch-progress-head">
+                <span className="mono">
+                  {state.tool ? `${state.tool} @ ${state.current} → ${state.target}` : "准备中…"}
+                </span>
+                <span className="muted">
+                  第 {Math.min(state.index + 1, state.total)} / {state.total} 项
+                </span>
+              </div>
+              <div className="batch-bar" aria-hidden="true">
+                <span
+                  style={{
+                    width: `${state.total === 0 ? 0 : Math.round((state.index / state.total) * 100)}%`
+                  }}
+                />
+              </div>
+            </div>
+            <pre className="batch-log" data-upgrade-log ref={logRef}>
+              {state.logs.map((entry, index) => (
+                <span key={index} className={entry.transient ? "batch-log-progress" : "batch-log-line"}>
+                  {entry.line}
+                  {index < state.logs.length - 1 ? "\n" : ""}
+                </span>
+              ))}
+            </pre>
+            <div className="install-actions">
+              <button
+                className="btn"
+                data-upgrade-cancel
+                onClick={() => void cancelRunning()}
+                disabled={state.cancelRequested}
+              >
+                {state.cancelRequested ? "正在取消…" : "取消升级"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {state.status === "done" && (
+          <div className="install-panel" data-upgrade-outcome={state.result.failed > 0 ? "partial" : "success"}>
+            <p className="install-ok">{upgradeResultNote(state.result)}</p>
+            {state.result.failedTools.length > 0 && (
+              <p className="error-text" data-upgrade-failed>
+                失败：{state.result.failedTools.join("、")}。可关闭后在工具页重新检查并重试。
+              </p>
+            )}
+            <p className="note-line muted">
+              已改写的配置请求与旧版本清理由 mise 完成；如果终端仍显示旧版本，请新开终端。
+            </p>
+            <div className="install-actions">
+              <button className="btn primary" onClick={onClose}>
+                完成
+              </button>
+            </div>
+          </div>
+        )}
+
+        {state.status === "error" && (
+          <div className="install-panel">
+            <p className="error-text">{state.message}</p>
+            {state.plan && (
+              <p className="muted note-line">
+                本次计划包含 {state.plan.items.length} 项；失败前未完成的项没有执行。
+              </p>
+            )}
+            <div className="install-actions">
+              {state.selections && (
+                <button className="btn" onClick={() => setState({ status: "select" })}>
+                  返回选择
+                </button>
+              )}
+              <button className="btn" onClick={onClose}>
+                关闭
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function UpgradeSelect({
+  report,
+  keys,
+  exactChoice,
+  selectedCount,
+  onToggle,
+  onExactChoice,
+  onPlan,
+  onClose
+}: {
+  report: UpdateReport;
+  keys: Set<string>;
+  exactChoice: Record<string, ExactUpgradeChoice>;
+  selectedCount: number;
+  onToggle: (key: string) => void;
+  onExactChoice: (tool: string, choice: ExactUpgradeChoice) => void;
+  onPlan: () => void;
+  onClose: () => void;
+}) {
+  const empty = report.items.length === 0 && report.lineCandidates.length === 0;
+  return (
+    <div className="install-panel">
+      {empty && (
+        <p className="muted note-line" data-upgrade-empty>
+          {report.warnings.length > 0 ? "没有可升级项；部分工具解析失败，详见下方提示。" : "所有工具都是最新版本。"}
+        </p>
+      )}
+
+      {report.items.length > 0 && (
+        <section className="upgrade-section">
+          <div className="upgrade-group-title">当前范围可升级</div>
+          <ul className="upgrade-list">
+            {report.items.map((item) => {
+              const key = updateKey(item.tool);
+              const checked = keys.has(key);
+              const exact = item.policy === "exact" && Boolean(item.lineRequest);
+              const choice = exactChoice[item.tool.toLowerCase()] ?? "keep";
+              return (
+                <li className="upgrade-row" key={key} data-upgrade-item={item.tool}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    aria-label={`选择升级 ${item.tool}`}
+                    onChange={() => onToggle(key)}
+                  />
+                  <div className="upgrade-row-main">
+                    <div className="upgrade-row-head">
+                      <span className="mono strong">{item.tool}</span>
+                      <span
+                        className="upgrade-target mono"
+                        data-upgrade-target={item.tool}
+                        title={item.releaseUrl ?? undefined}
+                      >
+                        <span className="muted">{item.current}</span>
+                        <span aria-hidden="true"> → </span>
+                        <span className="strong">{item.target}</span>
+                      </span>
+                    </div>
+                    <div className="upgrade-meta">{updatePolicyText(item)}</div>
+                    {exact && (
+                      <div className="upgrade-choice">
+                        <div className="seg" role="group" aria-label={`${item.tool} 升级策略`}>
+                          <button
+                            className={choice === "keep" ? "on" : ""}
+                            data-upgrade-exact-choice="keep"
+                            aria-pressed={choice === "keep"}
+                            onClick={() => onExactChoice(item.tool, "keep")}
+                          >
+                            保持锁定
+                          </button>
+                          <button
+                            className={choice === "line" ? "on" : ""}
+                            data-upgrade-exact-choice="line"
+                            aria-pressed={choice === "line"}
+                            onClick={() => onExactChoice(item.tool, "line")}
+                          >
+                            升级后跟随 {item.lineRequest} 线
+                          </button>
+                        </div>
+                        <span className="upgrade-meta">
+                          {choice === "line"
+                            ? `会改写配置请求为 ${item.lineRequest}，以后由 mise 直接接收同线补丁。`
+                            : "配置继续写精确版本；以后同线补丁仍由本应用检查并一键升级。"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {report.lineCandidates.length > 0 && (
+        <section className="upgrade-section" data-upgrade-lines>
+          <div className="upgrade-group-title">其他版本线（需手动选择）</div>
+          <p className="muted note-line">
+            默认不升级这些项；勾选后会把配置请求改到新版本线。
+          </p>
+          <ul className="upgrade-list">
+            {report.lineCandidates.map((candidate) => {
+              const key = lineCandidateKey(candidate);
+              const checked = keys.has(key);
+              return (
+                <li className="upgrade-row" key={key} data-upgrade-candidate={`${candidate.tool}@${candidate.targetLine}`}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    aria-label={`选择 ${candidate.tool} 新版本线 ${candidate.targetLine}`}
+                    onChange={() => onToggle(key)}
+                  />
+                  <div className="upgrade-row-main">
+                    <div className="upgrade-row-head">
+                      <span className="mono strong">{candidate.tool}</span>
+                      <span className="upgrade-target mono" title={candidate.releaseUrl ?? undefined}>
+                        <span className="muted">{candidate.current}</span>
+                        <span aria-hidden="true"> → </span>
+                        <span className="strong">{candidate.target}</span>
+                      </span>
+                      <span className="pill amber">新版本线 {candidate.targetLine}</span>
+                    </div>
+                    <div className="upgrade-meta">
+                      配置请求：{candidate.requested} → {candidate.targetLine}（跨版本线）
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {report.warnings.length > 0 && (
+        <ul className="notes upgrade-warnings">
+          {report.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+
+      <div className="install-actions">
+        <button className="btn" onClick={onClose}>
+          取消
+        </button>
+        <button
+          className="btn primary"
+          data-upgrade-plan
+          disabled={selectedCount === 0}
+          onClick={onPlan}
+        >
+          升级 {selectedCount} 项
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function UpgradeConfirm({
+  plan,
+  rows,
+  onBack,
+  onCancel,
+  onConfirm
+}: {
+  plan: UpgradePlan;
+  rows: SourceRow[];
+  onBack: () => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="install-panel">
+      <p className="install-note">{upgradePlanNote(plan)}</p>
+      <ul className="upgrade-plan-list">
+        {plan.items.map((item) => {
+          const source = toolSourceNote(rows, item.tool);
+          const location = upgradePlanTargetLocation(item);
+          return (
+            <li className="upgrade-plan-item" key={item.tool} data-upgrade-plan-item={item.tool}>
+              <div className="upgrade-plan-head">
+                <span className="mono strong">{item.tool}</span>
+                <span className="upgrade-target mono">
+                  <span className="muted">{item.current}</span>
+                  <span aria-hidden="true"> → </span>
+                  <span className="strong">{item.target}</span>
+                </span>
+                {item.writesConfig && <span className="pill amber">会写配置</span>}
+              </div>
+              <div className="upgrade-meta">{upgradePlanItemNote(item)}</div>
+              <code className="upgrade-command">{item.display}</code>
+              {location && <div className="upgrade-meta">{location}</div>}
+              {source && <div className="upgrade-meta">下载源：{source}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted note-line">
+        执行前核心层会再次读取本机快照并校验这些目标版本；旧版本清理沿用 mise 的
+        upgrade.prune_after 设置。取消后剩余项不会执行、也不会记为失败。
+      </p>
+      <div className="install-actions">
+        <button className="btn" onClick={onBack}>
+          返回选择
+        </button>
+        <button className="btn" onClick={onCancel}>
+          取消
+        </button>
+        <button className="btn primary" data-upgrade-confirm onClick={onConfirm}>
+          确认升级 {plan.items.length} 项
+        </button>
+      </div>
+    </div>
+  );
+}
+

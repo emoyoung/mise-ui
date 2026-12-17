@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { Basket, BasketItem } from "../api";
-import type { ReadyState } from "../appTypes";
+import type { ReadyState, UpdateState, UpgradeFocus } from "../appTypes";
 import { ToolDetailDrawer } from "../features/tools/ToolDetailDrawer";
 import { UninstallDialog } from "../features/install/UninstallDialog";
 import {
@@ -10,6 +10,8 @@ import {
   installedGroups,
   installedStatus,
   installedVersionNotes,
+  updateForTool,
+  updatePolicyShort,
   type InstalledFilter
 } from "../viewModel";
 import { Hint } from "../components/Hint";
@@ -29,6 +31,9 @@ export function InstalledPage({
   state,
   basket,
   basketWritable,
+  updates,
+  onCheckUpdates,
+  onOpenUpgrade,
   onSetDefault,
   onInstallVersion,
   onAddToBasket,
@@ -40,6 +45,9 @@ export function InstalledPage({
   state: ReadyState;
   basket: Basket;
   basketWritable: boolean;
+  updates: UpdateState;
+  onCheckUpdates: () => void;
+  onOpenUpgrade: (focus?: UpgradeFocus | null) => void;
   /** 已安装版本 → 切换默认版本（出计划再执行）。 */
   onSetDefault: (item: BasketItem) => void;
   /** 配置里请求了但本机没装的版本 → 安装它。 */
@@ -67,6 +75,12 @@ export function InstalledPage({
   const counts = useMemo(() => installedFilterCounts(state.tools), [state.tools]);
   const filterOptions = useMemo(() => installedFilterOptions(counts), [counts]);
   const descriptions = useToolDescriptions();
+  const updateReport =
+    updates.status === "ready"
+      ? updates.report
+      : updates.status === "checking" || updates.status === "error"
+        ? (updates.previous ?? null)
+        : null;
 
   return (
     <>
@@ -97,7 +111,24 @@ export function InstalledPage({
             placeholder="搜索工具或版本"
             aria-label="过滤已安装工具"
           />
+          <button
+            className="btn sm"
+            data-check-updates
+            disabled={updates.status === "checking"}
+            onClick={onCheckUpdates}
+          >
+            {updates.status === "checking" ? "检查中…" : "检查更新"}
+          </button>
         </div>
+      )}
+
+      {updates.status === "error" && (
+        <p className="warning note-line" data-update-error>
+          更新检查失败：{updates.message}{" "}
+          <button className="btn sm ghost" onClick={onCheckUpdates}>
+            重试
+          </button>
+        </p>
       )}
 
       {state.toolsError && <p className="warning">工具列表读取失败：{state.toolsError}</p>}
@@ -147,6 +178,11 @@ export function InstalledPage({
               version: effective.version,
               edition: effective.edition
             };
+            const toolUpdates = updateReport
+              ? updateForTool(updateReport, group.tool)
+              : { item: null, candidates: [] };
+            const upgrade = toolUpdates.item;
+            const candidate = toolUpdates.candidates[0] ?? null;
             return (
               <article className="tool-card" key={group.tool} data-tool-group={group.tool}>
                 <div className="tool-card-head">
@@ -208,6 +244,40 @@ export function InstalledPage({
                     </span>
                   </li>
                 </ul>
+
+                {upgrade && (
+                  <div className="tool-card-update" data-tool-update={group.tool}>
+                    <span className="tool-card-update-text">
+                      可升级到 <span className="mono strong">{upgrade.target}</span>
+                      <span className="muted"> · {updatePolicyShort(upgrade)}</span>
+                    </span>
+                    <button
+                      className="btn sm"
+                      data-tool-upgrade={group.tool}
+                      onClick={() => onOpenUpgrade({ tool: group.tool })}
+                    >
+                      升级
+                    </button>
+                  </div>
+                )}
+                {candidate && (
+                  <div className="tool-card-update is-optional" data-tool-update-line={candidate.targetLine}>
+                    <span className="tool-card-update-text">
+                      {upgrade ? "另有新版本线" : "有新版本线"}{" "}
+                      <span className="mono strong">{candidate.targetLine}</span>
+                      <span className="muted">（{candidate.target}）</span>
+                    </span>
+                    <button
+                      className="btn sm ghost"
+                      data-tool-upgrade-candidate={`${group.tool}@${candidate.targetLine}`}
+                      onClick={() =>
+                        onOpenUpgrade({ tool: group.tool, candidateLine: candidate.targetLine })
+                      }
+                    >
+                      查看
+                    </button>
+                  </div>
+                )}
 
                 <div className="tool-card-foot">
                   {installedCount > 0 && (

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   appendShimsToPath,
-  checkOutdated,
   clearHistory,
   detectInstallMethod,
   detectShellIntegration,
@@ -14,13 +13,12 @@ import {
   type HistoryFailure,
   type HistoryView,
   type InstallMethodReport,
-  type OutdatedTool,
   type ShellIntegrationReport
 } from "../api";
 import { Hint } from "../components/Hint";
 import { LifecycleGuide } from "../features/lifecycle/LifecycleGuide";
 import { AppUpdateCard } from "../features/updater/AppUpdateCard";
-import type { ReadyState } from "../appTypes";
+import type { ReadyState, UpdateState, UpgradeFocus } from "../appTypes";
 import {
   EVIDENCE_KIND_LABEL,
   HISTORY_EMPTY_TEXT,
@@ -48,15 +46,11 @@ import {
   shellRepairGuide,
   shellRepairNote,
   updatePathNote,
+  updatePolicyText,
+  updateSummaryText,
   warningCounts,
   type EnvironmentIssue
 } from "../viewModel";
-
-type OutdatedState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "done"; list: OutdatedTool[] };
 
 /**
  * 安装方式证据链（M4-01）。与 `info.installMethod` 同源，但证据要单独取：
@@ -109,17 +103,19 @@ const HISTORY_PREVIEW = 5;
 export function DiagnosticsPage({
   state,
   platform,
-  onRedetect,
-  onOpenInstall
+  updates,
+  onCheckUpdates,
+  onOpenUpgrade,
+  onRedetect
 }: {
   state: ReadyState;
   platform: string;
+  updates: UpdateState;
+  onCheckUpdates: () => void;
+  onOpenUpgrade: (focus?: UpgradeFocus | null) => void;
   onRedetect: () => void;
-  /** 工具版本检查的出口：去安装页选择新版本。 */
-  onOpenInstall: () => void;
 }) {
   const { info } = state;
-  const [outdated, setOutdated] = useState<OutdatedState>({ status: "idle" });
   const [method, setMethod] = useState<MethodState>({ status: "loading" });
   const [shell, setShell] = useState<ShellState>({ status: "loading" });
   const [history, setHistory] = useState<HistoryState>({ status: "loading" });
@@ -235,16 +231,6 @@ export function DiagnosticsPage({
     }
   }, [confirmClear]);
 
-  const runCheck = useCallback(async () => {
-    setOutdated({ status: "loading" });
-    try {
-      const list = await checkOutdated();
-      setOutdated({ status: "done", list });
-    } catch (error) {
-      setOutdated({ status: "error", message: errorText(error) });
-    }
-  }, []);
-
   const binaryDir = parentPath(info.binaryPath);
   const runReveal = useCallback(async () => {
     if (!binaryDir) return;
@@ -284,16 +270,20 @@ export function DiagnosticsPage({
   const historyEvents = history.status === "ready" ? history.view.events : [];
   const visibleEvents = showAllHistory ? historyEvents : historyEvents.slice(0, HISTORY_PREVIEW);
 
-  const outdatedNote =
-    outdated.status === "idle"
+  const updateReport =
+    updates.status === "ready"
+      ? updates.report
+      : updates.status === "checking" || updates.status === "error"
+        ? (updates.previous ?? null)
+        : null;
+  const updateNote =
+    updates.status === "idle"
       ? "尚未检查"
-      : outdated.status === "loading"
+      : updates.status === "checking"
         ? "正在检查…"
-        : outdated.status === "error"
+        : updates.status === "error"
           ? "检查失败"
-          : outdated.list.length === 0
-            ? "所有工具都是最新版本"
-            : `${outdated.list.length} 项可升级`;
+          : updateSummaryText(updates.report);
 
   return (
     <div className="panel-stack">
@@ -609,48 +599,140 @@ export function DiagnosticsPage({
         <header className="panel-head">
           <div>
             <h2>工具版本</h2>
-            <p>{outdatedNote}</p>
+            <p>{updateNote}</p>
           </div>
           <button
             className="btn sm"
-            onClick={() => void runCheck()}
-            disabled={outdated.status === "loading"}
+            data-diagnostics-check-updates
+            onClick={onCheckUpdates}
+            disabled={updates.status === "checking"}
           >
-            {outdated.status === "loading" ? "检查中…" : "检查更新"}
+            {updates.status === "checking" ? "检查中…" : "检查更新"}
           </button>
         </header>
 
-        {outdated.status === "error" && <p className="error-text">{outdated.message}</p>}
+        <p className="muted note-line">
+          只检查全局配置中已安装的工具；项目配置与环境变量管理的不在此处升级。启动检查可在设置里关闭。
+        </p>
 
-        {outdated.status === "done" && outdated.list.length > 0 && (
+        {updates.status === "error" && (
+          <p className="error-text" data-diagnostics-update-error>
+            {updates.message}
+          </p>
+        )}
+
+        {updates.status === "checking" && (
+          <p className="muted note-line" data-diagnostics-update-checking>
+            正在调用 mise 解析目标版本…
+          </p>
+        )}
+
+        {updateReport && (
           <>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>工具</th>
-                    <th>当前</th>
-                    <th>最新</th>
-                    <th>配置请求</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {outdated.list.map((item) => (
-                    <tr key={item.name} title={item.releaseUrl ?? undefined}>
-                      <td className="mono strong">{item.name}</td>
-                      <td className="mono">{item.current ?? "—"}</td>
-                      <td className="mono">{item.latest ?? "—"}</td>
-                      <td className="mono muted">{item.requested ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="actions">
-              <button className="btn sm" onClick={onOpenInstall}>
-                去安装页升级
-              </button>
-            </div>
+            {updates.status === "error" && (
+              <p className="muted note-line">下面保留的是上一次检查的结果，可能已过期。</p>
+            )}
+
+            {updateReport.items.length > 0 && (
+              <>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>工具</th>
+                        <th>当前</th>
+                        <th>目标版本</th>
+                        <th>配置请求</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {updateReport.items.map((item) => (
+                        <tr key={item.tool} title={item.releaseUrl ?? undefined}>
+                          <td className="mono strong">{item.tool}</td>
+                          <td className="mono">{item.current}</td>
+                          <td className="mono strong" data-diagnostics-target={item.tool}>
+                            {item.target}
+                          </td>
+                          <td className="mono muted">
+                            {item.requested}
+                            <span className="diagnostics-policy">{updatePolicyText(item)}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="actions">
+                  <button
+                    className="btn primary sm"
+                    data-diagnostics-upgrade
+                    onClick={() => onOpenUpgrade(null)}
+                  >
+                    一键升级 · {updateReport.items.length} 项
+                  </button>
+                  <span className="muted note-line">升级前会展示计划并确认；默认不会跨版本线。</span>
+                </div>
+              </>
+            )}
+
+            {updateReport.lineCandidates.length > 0 && (
+              <div className="upgrade-section diagnostics-lines" data-diagnostics-lines>
+                <div className="upgrade-group-title">其他版本线（需手动选择）</div>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>工具</th>
+                        <th>当前</th>
+                        <th>目标线</th>
+                        <th>目标版本</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {updateReport.lineCandidates.map((candidate) => (
+                        <tr key={`${candidate.tool}-${candidate.targetLine}`} title={candidate.releaseUrl ?? undefined}>
+                          <td className="mono strong">{candidate.tool}</td>
+                          <td className="mono">{candidate.current}</td>
+                          <td>
+                            <span className="pill amber">{candidate.targetLine}</span>
+                          </td>
+                          <td className="mono strong">{candidate.target}</td>
+                          <td>
+                            <button
+                              className="btn sm ghost"
+                              data-diagnostics-line-upgrade={`${candidate.tool}@${candidate.targetLine}`}
+                              onClick={() =>
+                                onOpenUpgrade({
+                                  tool: candidate.tool,
+                                  candidateLine: candidate.targetLine
+                                })
+                              }
+                            >
+                              查看
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {updateReport.items.length === 0 && updateReport.lineCandidates.length === 0 && (
+              <p className="muted note-line" data-outdated-empty>
+                所有全局配置工具都是最新版本。
+              </p>
+            )}
+
+            {updateReport.warnings.length > 0 && (
+              <ul className="notes upgrade-warnings">
+                {updateReport.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </section>

@@ -33,6 +33,11 @@ export function InstallPanelView({
           {plan.requiresConfirmation && (
             <p className="warning note-line">预检结论是「需确认」：确认后会立即写入，不会自动回退。</p>
           )}
+          {plan.configNote && (
+            <p className="warning note-line" data-plan-config-note>
+              {plan.configNote}
+            </p>
+          )}
         </>
       )}
 

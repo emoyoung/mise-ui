@@ -1,7 +1,7 @@
-//! 操作历史（M4-05）：**只**记录本应用自己发起的安装动作，存本机 SQLite。
+//! 操作历史（M4-05）：**只**记录本应用自己发起的安装/升级动作，存本机 SQLite。
 //!
 //! 边界（ADR-0026 存储决策 + ADR-0030 表结构）：
-//! - 只写应用发起的动作（单项安装、批量安装的每项结果），不读取、不导入 mise 的其它使用；
+//! - 只写应用发起的动作（单项安装、批量安装的每项结果、工具升级结果），不读取、不导入 mise 的其它使用；
 //! - 不联网、不上报；库文件在应用数据目录，路径由调用方传入，核心层不猜目录；
 //! - 打不开或表结构损坏 → 返回 [`Error`]，**不删库、不重建**（与 ADR-0012 的清单草稿同一纪律）；
 //! - 导出的是人可读的 Markdown 文本，不是 sqlite 文件本身。
@@ -26,6 +26,7 @@ pub const SCHEMA_VERSION: i64 = 1;
 /// 动作类型：一次单项安装、批量安装中的一项。刻意只有这两种。
 pub const KIND_INSTALL: &str = "install";
 pub const KIND_BATCH: &str = "batch";
+pub const KIND_UPGRADE: &str = "upgrade";
 
 /// 单条说明（失败原因等）保留的字符上限：历史是摘要，不是日志。
 const MESSAGE_LIMIT: usize = 300;
@@ -359,6 +360,22 @@ pub fn event_for_install(result: &InstallResult) -> HistoryEvent {
     event
 }
 
+/// 把一次工具升级结果折成历史记录（M11）。`version` 记录升级后的目标版本。
+pub fn event_for_upgrade(
+    tool: &str,
+    target: &str,
+    status: InstallStatus,
+    exit_code: Option<i32>,
+) -> HistoryEvent {
+    let mut event = HistoryEvent::new(KIND_UPGRADE);
+    event.tool = Some(tool.trim().to_string());
+    event.version = Some(target.trim().to_string());
+    event.scope = Some("global".to_string());
+    event.outcome = Some(outcome_label(status).to_string());
+    event.exit_code = exit_code;
+    event
+}
+
 /// 把批量安装中的「某项结束」折成历史记录。`item` 是批次里对应下标的清单项。
 pub fn event_for_batch(
     item: &BasketItem,
@@ -422,7 +439,7 @@ fn render_markdown(events: &[HistoryEvent], exported_at: &str) -> String {
     text.push_str(&format!("- 导出时间（UTC）：{exported_at}\n"));
     text.push_str(&format!("- 记录条数：{}\n", events.len()));
     text.push_str(
-        "- 来源：本机 history.sqlite3；只记录 mise-ui 自己发起的安装动作，不包含 mise 的其它使用。\n",
+        "- 来源：本机 history.sqlite3；只记录 mise-ui 自己发起的安装与工具升级动作，不包含 mise 的其它使用。\n",
     );
     text.push_str("- 注意：内容含本机工具名与版本，分享前请自行检查。\n\n");
     text.push_str("| 时间 (UTC) | 动作 | 工具 | 版本 | 发行版 | 范围 | 结果 | 退出码 | 说明 |\n");
@@ -587,6 +604,25 @@ mod tests {
             env::temp_dir().join(format!("mise-ui-history-{tag}-{}-{id}", std::process::id()));
         fs::create_dir_all(&dir).expect("create temp dir");
         dir
+    }
+
+    #[test]
+    fn upgrade_event_records_target_version_and_status() {
+        let ok = event_for_upgrade("node", "24.24.0", InstallStatus::Succeeded, Some(0));
+        assert_eq!(ok.kind, KIND_UPGRADE);
+        assert_eq!(ok.tool.as_deref(), Some("node"));
+        assert_eq!(ok.version.as_deref(), Some("24.24.0"));
+        assert_eq!(ok.scope.as_deref(), Some("global"));
+        assert_eq!(ok.outcome.as_deref(), Some("succeeded"));
+        assert_eq!(ok.exit_code, Some(0));
+
+        let cancelled = event_for_upgrade(
+            "java",
+            "temurin-25.0.5.1+2.0.LTS",
+            InstallStatus::Cancelled,
+            None,
+        );
+        assert_eq!(cancelled.outcome.as_deref(), Some("cancelled"));
     }
 
     fn event(kind: &str, tool: &str, version: &str, outcome: &str) -> HistoryEvent {
@@ -827,6 +863,7 @@ mod tests {
 
     fn plan(tool: &str, version: &str, scope: Scope) -> InstallPlan {
         InstallPlan {
+            prepare_args: Vec::new(),
             tool: tool.to_string(),
             version: Some(version.to_string()),
             edition: Some("temurin".to_string()),
@@ -848,6 +885,7 @@ mod tests {
                 command: format!("mise install {tool}@{version}"),
             },
             requires_confirmation: false,
+            config_note: None,
         }
     }
 

@@ -17,7 +17,9 @@ import type {
   RegistryTool,
   RemoteVersion,
   ShellIntegrationReport,
-  ToolInstall
+  ToolInstall,
+  UpdateReport,
+  UpgradePlan
 } from "./api.ts";
 import {
   batchLogKey,
@@ -160,7 +162,19 @@ import {
   toolBriefs,
   toolSourceNote,
   updatePathNote,
-  looksLikeNetworkError
+  looksLikeNetworkError,
+  applyUpgradeEvent,
+  buildUpgradeSelections,
+  defaultUpgradeKeys,
+  lineCandidateKey,
+  toggleUpgradeKey,
+  updateKey,
+  updateSummaryText,
+  updateTodoNote,
+  upgradePlanItemNote,
+  upgradePlanNote,
+  upgradeResultNote,
+  upgradeStarted
 } from "./viewModel.ts";
 import { VIEW_META } from "./appTypes.ts";
 import { isThemeMode, nextThemeMode, resolveTheme } from "./theme.ts";
@@ -2242,6 +2256,209 @@ test("toolSourceNote 说明这次从哪下载，并对未知工具保持诚实",
   assert.equal(toolSourceNote(rows, "java"), "仅代理");
   // 设置还没读到时宁可不显示，也不猜。
   assert.equal(toolSourceNote([], "node"), null);
+});
+
+const updateReport: UpdateReport = {
+  items: [
+    {
+      tool: "pnpm",
+      current: "12.7.0",
+      target: "12.29.0",
+      requested: "12",
+      policy: "line",
+      lineRequest: null,
+      releaseUrl: null,
+      source: null
+    },
+    {
+      tool: "node",
+      current: "24.21.0",
+      target: "24.24.0",
+      requested: "24.21.0",
+      policy: "exact",
+      lineRequest: "24",
+      releaseUrl: null,
+      source: null
+    }
+  ],
+  lineCandidates: [
+    {
+      tool: "maven",
+      current: "3.9.16",
+      target: "3.10.3",
+      requested: "3.9.16",
+      currentLine: "3.9",
+      targetLine: "3.10",
+      releaseUrl: null,
+      source: null
+    },
+    {
+      tool: "node",
+      current: "24.21.0",
+      target: "26.15.0",
+      requested: "24.21.0",
+      currentLine: "24",
+      targetLine: "26",
+      releaseUrl: null,
+      source: null
+    }
+  ],
+  warnings: []
+};
+
+test("updateSummaryText and updateTodoNote always name target versions", () => {
+  assert.equal(updateSummaryText(updateReport), "2 项可升级 · 2 个新版本线可用");
+  const note = updateTodoNote(updateReport);
+  assert.match(note, /pnpm 12\.7\.0 → 12\.29\.0/);
+  assert.match(note, /node 24\.21\.0 → 24\.24\.0/);
+  assert.match(note, /maven 有新版本线 3\.10（3\.10\.3）/);
+  assert.match(note, /新版本线需手动选择/);
+  assert.equal(updateSummaryText({ items: [], lineCandidates: [], warnings: [] }), "所有工具都是最新版本");
+  assert.equal(updateTodoNote({ items: [], lineCandidates: [], warnings: [] }), "打开升级面板查看目标版本。");
+});
+
+test("defaultUpgradeKeys selects in-range items and never cross-line candidates", () => {
+  const keys = defaultUpgradeKeys(updateReport);
+  assert.ok(keys.has(updateKey("pnpm")));
+  assert.ok(keys.has(updateKey("node")));
+  assert.ok(!keys.has(lineCandidateKey(updateReport.lineCandidates[0])));
+  // 卡片入口直接点“新版本线”时只选该候选。
+  const focused = defaultUpgradeKeys(updateReport, { tool: "maven", candidateLine: "3.10" });
+  assert.deepEqual([...focused], [lineCandidateKey(updateReport.lineCandidates[0])]);
+  // 只有新版本线的工具，卡片入口也能落到候选上。
+  const fallback = defaultUpgradeKeys(updateReport, { tool: "maven" });
+  assert.deepEqual([...fallback], [lineCandidateKey(updateReport.lineCandidates[0])]);
+});
+
+test("toggleUpgradeKey keeps one target per tool so selections never duplicate", () => {
+  let selected = defaultUpgradeKeys(updateReport);
+  // 选择 node 的跨线候选会替换同线项。
+  selected = toggleUpgradeKey(updateReport, selected, "line:node:26");
+  assert.ok(selected.has("line:node:26"));
+  assert.ok(!selected.has(updateKey("node")));
+  // 再点一次取消。
+  selected = toggleUpgradeKey(updateReport, selected, "line:node:26");
+  assert.ok(!selected.has("line:node:26"));
+});
+
+test("buildUpgradeSelections keeps exact pins locked by default and follows a line only on demand", () => {
+  const selected = new Set([updateKey("pnpm"), updateKey("node"), lineCandidateKey(updateReport.lineCandidates[0])]);
+  const defaultSelections = buildUpgradeSelections(updateReport, selected);
+  assert.deepEqual(
+    defaultSelections.map((entry) => [entry.tool, entry.mode, entry.lineRequest, entry.expectedTarget]),
+    [
+      ["pnpm", "request", null, "12.29.0"],
+      ["node", "exact", "24", "24.24.0"],
+      ["maven", "line", "3.10", "3.10.3"]
+    ]
+  );
+  const follow = buildUpgradeSelections(updateReport, new Set([updateKey("node")]), { node: "line" });
+  assert.equal(follow[0].mode, "line");
+  assert.equal(follow[0].lineRequest, "24");
+});
+
+test("installPlanNote explains that a version-line install resolves the latest patch at execution", () => {
+  const note = installPlanNote(
+    installPlan({
+      version: "24",
+      spec: "node@24",
+      args: ["use", "--global", "node@24"],
+      prepareArgs: ["install", "node@24"],
+      display: "mise install node@24 && mise use --global node@24"
+    })
+  );
+  assert.match(note, /版本线安装/);
+  assert.match(note, /执行时按该线最新解析/);
+  assert.match(note, /写入全局配置/);
+});
+
+test("upgradePlanNote and upgradePlanItemNote make config writes explicit", () => {
+  const plan: UpgradePlan = {
+    items: [
+      {
+        tool: "maven",
+        current: "3.9.16",
+        target: "3.10.3",
+        requested: "3.9.16",
+        nextRequest: "3.10",
+        policy: "exact",
+        mode: "line",
+        lineRequest: "3.10",
+        args: ["upgrade", "--global", "maven@3.10"],
+        display: "mise upgrade --global maven@3.10",
+        writesConfig: true,
+        targetConfig: "C:\\mise\\config.toml"
+      }
+    ],
+    writesConfig: 1
+  };
+  assert.equal(upgradePlanNote(plan), "1 项升级 · 写入配置 1 项");
+  assert.match(upgradePlanItemNote(plan.items[0]), /3\.9\.16 → 3\.10/);
+});
+
+test("applyUpgradeEvent folds streamed logs and results without inventing success", () => {
+  const plan: UpgradePlan = {
+    items: [
+      {
+        tool: "node",
+        current: "24.21.0",
+        target: "24.24.0",
+        requested: "24.21.0",
+        nextRequest: "24",
+        policy: "exact",
+        mode: "line",
+        lineRequest: "24",
+        args: ["upgrade", "--global", "node@24"],
+        display: "mise upgrade --global node@24",
+        writesConfig: true,
+        targetConfig: null
+      }
+    ],
+    writesConfig: 1
+  };
+  const selections = buildUpgradeSelections(updateReport, new Set([updateKey("node")]));
+  let state = upgradeStarted(selections, plan);
+  state = applyUpgradeEvent(state, {
+    kind: "started",
+    index: 0,
+    total: 1,
+    tool: "node",
+    current: "24.21.0",
+    target: "24.24.0",
+    command: plan.items[0].display
+  });
+  state = applyUpgradeEvent(state, {
+    kind: "line",
+    index: 0,
+    stream: "stdout",
+    line: "installing",
+    transient: false
+  });
+  state = applyUpgradeEvent(state, {
+    kind: "finished",
+    index: 0,
+    tool: "node",
+    current: "24.21.0",
+    target: "24.24.0",
+    status: "failed",
+    exitCode: 1,
+    durationMs: 10
+  });
+  state = applyUpgradeEvent(state, {
+    kind: "done",
+    cancelled: false,
+    succeeded: 0,
+    failed: 1,
+    cancelledItems: 0,
+    skipped: 0
+  });
+  assert.equal(state.status, "done");
+  if (state.status === "done") {
+    assert.deepEqual(state.result.failedTools, ["node"]);
+    assert.match(upgradeResultNote(state.result), /失败 1/);
+  } else {
+    assert.fail("expected done state");
+  }
 });
 
 test("directoryDialogOptions 只选目录、单选，并按当前值或兜底值定位", () => {

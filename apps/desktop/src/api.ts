@@ -48,8 +48,123 @@ export interface ToolInstall {
 export interface RemoteVersion {
   version: string;
   edition: string | null;
+  /** 该版本对应的版本线请求（M11），例如 node `24.21.0` → `24`；无规则时为 null。 */
+  lineRequest?: string | null;
   createdAt: string | null;
 }
+
+/** 工具更新检查结果（M11）。 */
+export type UpdatePolicy = "latest" | "line" | "channel" | "exact";
+
+export interface ToolUpdate {
+  tool: string;
+  current: string;
+  target: string;
+  requested: string;
+  policy: UpdatePolicy;
+  /** 精确 pin 可迁移到的版本线（例如 `24` / `temurin-25` / `3.9`）。 */
+  lineRequest: string | null;
+  releaseUrl: string | null;
+  source: ToolSource | null;
+}
+
+/** 跨版本线候选：默认不选中，需用户明确选择（例如 Maven 3.9 → 3.10）。 */
+export interface LineCandidate {
+  tool: string;
+  current: string;
+  target: string;
+  requested: string;
+  currentLine: string;
+  targetLine: string;
+  releaseUrl: string | null;
+  source: ToolSource | null;
+}
+
+export interface UpdateReport {
+  items: ToolUpdate[];
+  lineCandidates: LineCandidate[];
+  warnings: string[];
+}
+
+export type UpgradeMode = "request" | "line" | "exact";
+
+/** 前端选中的升级项；核心层会重新解析并校验 current / expectedTarget 未过期。 */
+export interface UpgradeSelection {
+  tool: string;
+  mode: UpgradeMode;
+  lineRequest?: string | null;
+  current?: string | null;
+  expectedTarget?: string | null;
+}
+
+export interface UpgradePlanItem {
+  tool: string;
+  current: string;
+  target: string;
+  requested: string;
+  nextRequest: string | null;
+  policy: UpdatePolicy;
+  mode: UpgradeMode;
+  lineRequest: string | null;
+  args: string[];
+  display: string;
+  writesConfig: boolean;
+  targetConfig: string | null;
+}
+
+export interface UpgradePlan {
+  items: UpgradePlanItem[];
+  writesConfig: number;
+}
+
+/** 升级推送事件（Tauri `upgrade://batch`）。 */
+export type UpgradeEvent =
+  | {
+      kind: "started";
+      index: number;
+      total: number;
+      tool: string;
+      current: string;
+      target: string;
+      command: string;
+    }
+  | { kind: "line"; index: number; stream: "stdout" | "stderr"; line: string; transient: boolean }
+  | {
+      kind: "finished";
+      index: number;
+      tool: string;
+      current: string;
+      target: string;
+      status: InstallStatus;
+      exitCode: number | null;
+      durationMs: number;
+    }
+  | {
+      kind: "done";
+      cancelled: boolean;
+      succeeded: number;
+      failed: number;
+      cancelledItems: number;
+      skipped: number;
+    }
+  | { kind: "failed"; message: string };
+
+/** 工具更新设置（`config/updates.json`），默认开启启动检查。 */
+export interface UpdateSettings {
+  schemaVersion: number;
+  checkOnStartup: boolean;
+}
+
+export interface UpdateSettingsView {
+  path: string;
+  settings: UpdateSettings;
+  recovered: boolean;
+}
+
+export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = {
+  schemaVersion: 1,
+  checkOnStartup: true
+};
 
 /**
  * registry 里的一条工具（`mise registry --json`）。
@@ -289,7 +404,7 @@ export interface BasketFailure {
  */
 export interface HistoryEvent {
   at: string;
-  /** `install`（单项）或 `batch`（批量中的一项）。 */
+  /** `install`（单项）、`batch`（批量中的一项）或 `upgrade`（工具升级）。 */
   kind: string;
   tool: string | null;
   version: string | null;
@@ -335,7 +450,8 @@ export type PreflightReason =
   | "versionRegression"
   | "editionDiffers"
   | "editionUnknown"
-  | "versionUnspecified";
+  | "versionUnspecified"
+  | "versionLine";
 
 /** 单个清单项的预检结果；`relatedVersion` 是与判定直接相关的已装版本。 */
 export interface PreflightItem {
@@ -377,12 +493,16 @@ export interface InstallPlan {
   scope: Scope;
   spec: string;
   args: string[];
+  /** 版本线安装的前置命令（M11）：先 `mise install` 再执行 `args`；普通安装为空。 */
+  prepareArgs?: string[];
   display: string;
   writesConfig: boolean;
   /** 全局范围的目标配置文件；仅安装时为 null。 */
   targetConfig: string | null;
   preflight: PreflightItem;
   requiresConfirmation: boolean;
+  /** 会把版本线请求改为精确版本时的提醒（设为默认时可能出现）。 */
+  configNote?: string | null;
 }
 
 export type InstallStatus = "succeeded" | "failed" | "cancelled";
@@ -570,11 +690,41 @@ export async function listTools(): Promise<ToolInstall[]> {
 }
 
 /**
- * 只读的更新检查。`mise outdated` 会访问 registry 网络端点，
- * 因此只允许由用户显式触发，不在页面加载时自动执行。
+ * 旧版只读更新检查（`mise outdated --json`），保留兼容；新界面使用 `checkToolUpdates`。
  */
 export async function checkOutdated(): Promise<OutdatedTool[]> {
   return invoke<OutdatedTool[]>("check_outdated");
+}
+
+/**
+ * 工具更新检查（M11）：默认升级项 + 跨版本线候选 + 非致命提示。
+ *
+ * 会访问网络；启动检查受 `updates.json` 开关控制，手动检查由用户点击触发。
+ */
+export async function checkToolUpdates(): Promise<UpdateReport> {
+  return invoke<UpdateReport>("check_tool_updates");
+}
+
+export function getUpdateSettings(): Promise<UpdateSettingsView> {
+  return invoke<UpdateSettingsView>("get_update_settings");
+}
+
+export function saveUpdateSettings(settings: UpdateSettings): Promise<UpdateSettingsView> {
+  return invoke<UpdateSettingsView>("save_update_settings", { settings });
+}
+
+/** 生成升级计划（只读）：核心层重新读快照并解析目标。 */
+export async function planUpgrade(selections: UpgradeSelection[]): Promise<UpgradePlan> {
+  return invoke<UpgradePlan>("plan_upgrade", { selections });
+}
+
+/** 启动一键升级：立即返回，进度通过 `upgrade://batch` 事件推送。 */
+export async function startUpgrade(selections: UpgradeSelection[], confirmed: boolean): Promise<void> {
+  return invoke<void>("start_upgrade", { selections, confirmed });
+}
+
+export async function cancelUpgrade(): Promise<boolean> {
+  return invoke<boolean>("cancel_upgrade");
 }
 
 /**
