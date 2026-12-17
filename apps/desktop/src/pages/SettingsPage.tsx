@@ -11,9 +11,11 @@ import {
   type ProbeResult,
   type ProxyMode,
   type SourceMode,
-  type SourceRow
+  type SourceRow,
+  type UpdateSettings,
+  type UpdateSettingsView
 } from "../api";
-import type { MiseLocationState, NetworkState } from "../appTypes";
+import type { MiseLocationState, NetworkState, UpdateSettingsState } from "../appTypes";
 import { Hint } from "../components/Hint";
 import { DirectoryButton } from "../components/DirectoryButton";
 import { SelectMenu } from "../components/SelectMenu";
@@ -74,28 +76,39 @@ function withOverrideUrl(config: NetworkConfig, id: string, url: string): Networ
 export function SettingsPage({
   state,
   location,
+  updateSettings,
   miseDataDir,
   onReload,
+  onReloadUpdateSettings,
   onPreview,
   onProbe,
   onSave,
   onSaveLocation,
+  onSaveUpdateSettings,
   onReveal
 }: {
   state: NetworkState;
   /** 位置设置单独读取：网络配置坏了不该让位置也看不见。 */
   location: MiseLocationState;
+  /** 工具更新设置的读取状态（启动检查开关）。 */
+  updateSettings: UpdateSettingsState;
   /** mise 当前实际使用的数据目录（来自 `mise doctor`，可能为空）。 */
   miseDataDir?: string | null;
   onReload: () => void;
+  onReloadUpdateSettings: () => void;
   onPreview: (config: NetworkConfig) => Promise<SourceRow[]>;
   onProbe: (config: NetworkConfig) => Promise<ProbeResult[]>;
   onSave: (config: NetworkConfig) => Promise<unknown>;
   onSaveLocation: (location: MiseLocation) => Promise<unknown>;
+  onSaveUpdateSettings: (settings: UpdateSettings) => Promise<UpdateSettingsView>;
   onReveal: (path: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<NetworkConfig>(EMPTY_NETWORK_CONFIG);
   const [locationDraft, setLocationDraft] = useState<MiseLocation>(EMPTY_MISE_LOCATION);
+  const [updateDraft, setUpdateDraft] = useState(true);
+  const [updateSaving, setUpdateSaving] = useState(false);
+  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [rows, setRows] = useState<SourceRow[]>([]);
   const [probes, setProbes] = useState<ProbeResult[] | null>(null);
   const [busy, setBusy] = useState<"save" | "probe" | null>(null);
@@ -124,6 +137,12 @@ export function SettingsPage({
   useEffect(() => {
     if (location.status === "ready") setLocationDraft(location.view.location);
   }, [location]);
+
+  useEffect(() => {
+    if (updateSettings.status === "ready") {
+      setUpdateDraft(updateSettings.view.settings.checkOnStartup);
+    }
+  }, [updateSettings]);
 
   const saved = state.status === "ready" ? state.view.config : EMPTY_NETWORK_CONFIG;
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
@@ -205,6 +224,24 @@ export function SettingsPage({
     } catch (caught) {
       setEnvSync("idle");
       setEnvSyncNote(`同步失败：${errorText(caught)}`);
+    }
+  };
+
+  const saveUpdateSetting = async () => {
+    if (updateSettings.status !== "ready") return;
+    setUpdateSaving(true);
+    setUpdateError(null);
+    setUpdateNotice(null);
+    try {
+      await onSaveUpdateSettings({
+        ...updateSettings.view.settings,
+        checkOnStartup: updateDraft
+      });
+      setUpdateNotice("已保存，下次启动生效；手动检查不受影响。");
+    } catch (caught) {
+      setUpdateError(errorText(caught));
+    } finally {
+      setUpdateSaving(false);
     }
   };
 
@@ -395,6 +432,83 @@ export function SettingsPage({
                 {envSyncNote}
               </p>
             )}
+          </>
+        )}
+      </section>
+
+      <section className="panel" data-settings-updates>
+        <header className="panel-head">
+          <div>
+            <h2>工具更新</h2>
+            <p>启动后检查全局配置中的工具是否有新版本；不检查项目依赖。</p>
+          </div>
+          <Hint label="更新检查范围">
+            启动检查会调用 mise 的 outdated 与 latest 命令，访问 mise registry 与各工具后端来判断可升级项；
+            不引入遥测，不读取或上报你的工具使用。关闭后仍可在已安装页或诊断页手动检查。
+          </Hint>
+        </header>
+
+        {updateSettings.status === "loading" || updateSettings.status === "idle" ? (
+          <p className="muted note-line">正在读取更新设置…</p>
+        ) : updateSettings.status === "error" ? (
+          <>
+            <p className="warning note-line">读取更新设置失败：{updateSettings.message}</p>
+            <div className="actions">
+              <button className="btn sm" onClick={onReloadUpdateSettings}>
+                重试
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {updateSettings.view.recovered && (
+              <p className="warning note-line" data-update-settings-recovered>
+                更新设置文件无法解析，已按默认值打开；原文件没有被覆盖，保存后才会改写。
+              </p>
+            )}
+            <div className="settings-row">
+              <div className="settings-ident">
+                <span className="settings-label">启动时检查工具更新</span>
+                <span className="settings-note">
+                  默认开启。只会检查全局配置里的已安装工具；发现更新后可在概览或已安装页查看目标版本并一键升级。
+                </span>
+              </div>
+              <label className="switch-field">
+                <span className="switch-label">
+                  {updateDraft ? "已开启" : "已关闭"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  className="switch"
+                  aria-checked={updateDraft}
+                  data-update-startup-check
+                  onClick={() => {
+                    setUpdateDraft((current) => !current);
+                    setUpdateNotice(null);
+                    setUpdateError(null);
+                  }}
+                />
+              </label>
+            </div>
+            <div className="settings-actions">
+              <span className="settings-note">
+                设置保存在 <code>{updateSettings.view.path || "config/updates.json"}</code>
+              </span>
+              <button
+                className="btn primary"
+                data-update-settings-save
+                disabled={
+                  updateSaving ||
+                  updateDraft === updateSettings.view.settings.checkOnStartup
+                }
+                onClick={() => void saveUpdateSetting()}
+              >
+                {updateSaving ? "保存中…" : "保存更新设置"}
+              </button>
+            </div>
+            {updateError && <p className="warning note-line">{updateError}</p>}
+            {updateNotice && <p className="settings-notice">{updateNotice}</p>}
           </>
         )}
       </section>

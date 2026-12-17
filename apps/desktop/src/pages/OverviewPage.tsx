@@ -1,4 +1,4 @@
-import type { ReadyState } from "../appTypes";
+import type { ReadyState, UpdateState, UpgradeFocus } from "../appTypes";
 import {
   METHOD_LABEL,
   fileName,
@@ -6,6 +6,8 @@ import {
   methodNote,
   shellSummary,
   toolBriefs,
+  updateSummaryText,
+  updateTodoNote,
   warningSummary
 } from "../viewModel";
 import { Hint } from "../components/Hint";
@@ -29,6 +31,8 @@ export function OverviewPage({
   state,
   basketCount,
   pendingVerify,
+  updates,
+  onOpenUpgrade,
   onOpenBasket,
   onBrowseTools,
   onOpenInstalled,
@@ -37,6 +41,8 @@ export function OverviewPage({
   state: ReadyState;
   basketCount: number;
   pendingVerify: number;
+  updates: UpdateState;
+  onOpenUpgrade: (focus?: UpgradeFocus | null) => void;
   onOpenBasket: () => void;
   onBrowseTools: () => void;
   onOpenInstalled: () => void;
@@ -66,7 +72,17 @@ export function OverviewPage({
           }
         ])
   ];
-  const todoCount = todos.length + (basketCount > 0 ? 1 : 0) + (toolsError ? 1 : 0);
+  const updateReport =
+    updates.status === "ready"
+      ? updates.report
+      : updates.status === "checking" || updates.status === "error"
+        ? (updates.previous ?? null)
+        : null;
+  const updateCount = updateReport
+    ? updateReport.items.length + updateReport.lineCandidates.length
+    : 0;
+  const todoCount =
+    todos.length + (basketCount > 0 ? 1 : 0) + (updateCount > 0 ? 1 : 0) + (toolsError ? 1 : 0);
 
   return (
     <>
@@ -154,7 +170,13 @@ export function OverviewPage({
           <header className="panel-head">
             <div>
               <h2>需要处理</h2>
-              <p>{todoCount > 0 ? `${todoCount} 项` : "没有待处理事项"}</p>
+              <p>
+                {todoCount > 0
+                  ? `${todoCount} 项`
+                  : updates.status === "checking"
+                    ? "正在检查更新…"
+                    : "没有待处理事项"}
+              </p>
             </div>
           </header>
 
@@ -172,6 +194,24 @@ export function OverviewPage({
                 打开清单
               </button>
             </div>
+          )}
+
+          {updateReport && updateCount > 0 && (
+            <div className="todo-action" data-todo="updates">
+              <div className="todo-text">
+                <span className="todo-title">{updateSummaryText(updateReport)}</span>
+                <span className="todo-note">{updateTodoNote(updateReport)}</span>
+              </div>
+              <button className="btn sm" data-open-upgrade onClick={() => onOpenUpgrade(null)}>
+                查看升级
+              </button>
+            </div>
+          )}
+
+          {updates.status === "checking" && (
+            <p className="muted note-line" data-update-checking>
+              正在检查工具更新…
+            </p>
           )}
 
           {todos.length > 0 && (
@@ -206,7 +246,7 @@ export function OverviewPage({
             </div>
           )}
 
-          {todoCount === 0 && (
+          {todoCount === 0 && updates.status !== "checking" && (
             <div className="todo-empty">
               <span className="dot green" />
               <div className="todo-text">
@@ -214,13 +254,15 @@ export function OverviewPage({
                 <span className="todo-note">
                   {tools.length === 0
                     ? "还没有安装工具；装好第一个后，这里会列出需要确认的项。"
-                    : "配置请求与本机版本一致，没有需要处理的项目。"}
+                    : updates.status === "error"
+                      ? "没有可用的工具更新结果；到诊断页手动检查或重试。"
+                      : "配置请求与本机版本一致，没有需要处理的项目。"}
                 </span>
               </div>
             </div>
           )}
 
-          {(todos.length > 0 || toolsError) && (
+          {(todos.length > 0 || toolsError || updates.status === "error") && (
             <div className="panel-foot">
               <button className="btn sm ghost" onClick={onOpenDiagnostics}>
                 查看完整诊断 ›

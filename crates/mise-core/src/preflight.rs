@@ -54,6 +54,8 @@ pub enum PreflightReason {
     EditionUnknown,
     /// 清单项没有指定版本，由 mise 解析 latest，无法离线判断。
     VersionUnspecified,
+    /// 清单项写的是版本线请求（如 `24`、`3.9`、`temurin-25`），具体版本由 mise 在线解析。
+    VersionLine,
 }
 
 impl PreflightReason {
@@ -68,6 +70,7 @@ impl PreflightReason {
             PreflightReason::EditionDiffers => "editionDiffers",
             PreflightReason::EditionUnknown => "editionUnknown",
             PreflightReason::VersionUnspecified => "versionUnspecified",
+            PreflightReason::VersionLine => "versionLine",
         }
     }
 }
@@ -195,6 +198,17 @@ fn classify_item(item: &BasketItem, tools: &[ToolInstall]) -> PreflightItem {
                     PreflightReason::PresentButNotDownloaded,
                     Some(found.version.clone()),
                 ),
+                None if crate::updates::is_line_request(&tool, version) => {
+                    if downloaded.is_empty() {
+                        (PreflightKind::New, PreflightReason::VersionLine, None)
+                    } else {
+                        (
+                            PreflightKind::Verify,
+                            PreflightReason::VersionLine,
+                            downloaded.first().map(|entry| entry.version.clone()),
+                        )
+                    }
+                }
                 None if downloaded.is_empty() => {
                     (PreflightKind::New, PreflightReason::ToolNotInstalled, None)
                 }
@@ -526,6 +540,35 @@ mod tests {
         assert_eq!(entry.reason, PreflightReason::ToolNotInstalled);
         assert!(entry.installed_versions.is_empty());
         assert_eq!(report.summary.new, 1);
+    }
+
+    #[test]
+    fn line_request_is_verify_when_a_version_is_already_installed() {
+        let tools = vec![tool("node", vec![version("24.21.0", true)])];
+        let report = classify(
+            &basket(vec![item("node", Some("24"), None, Scope::Global)]),
+            &tools,
+        );
+        let entry = only(&report);
+
+        assert_eq!(entry.kind, PreflightKind::Verify);
+        assert_eq!(entry.reason, PreflightReason::VersionLine);
+        assert_eq!(entry.related_version.as_deref(), Some("24.21.0"));
+        assert_eq!(entry.command, "mise use --global node@24");
+    }
+
+    #[test]
+    fn line_request_without_any_installed_version_is_new() {
+        let tools = vec![tool("node", vec![version("24.21.0", false)])];
+        let report = classify(
+            &basket(vec![item("node", Some("24"), None, Scope::Global)]),
+            &tools,
+        );
+        let entry = only(&report);
+
+        assert_eq!(entry.kind, PreflightKind::New);
+        assert_eq!(entry.reason, PreflightReason::VersionLine);
+        assert_eq!(entry.command, "mise use --global node@24");
     }
 
     #[test]

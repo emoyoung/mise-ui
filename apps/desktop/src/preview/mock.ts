@@ -20,7 +20,10 @@ import type {
   ProjectScan,
   RemoteVersion,
   ShellIntegrationReport,
-  ToolInstall
+  ToolInstall,
+  UpdateReport,
+  UpgradePlan,
+  UpgradeSelection
 } from "../api";
 
 const MISE_BIN = "C:\\Users\\dev\\AppData\\Local\\mise\\bin\\mise.EXE";
@@ -107,10 +110,41 @@ const REMOTE: Record<string, string[]> = {
   rust: ["1.92.0", "1.91.1"]
 };
 
+function mockLineDepth(tool: string): number {
+  return ["node", "nodejs", "java", "dotnet"].includes(tool)
+    ? 1
+    : ["maven", "gradle", "python", "rust", "bun", "pnpm"].includes(tool)
+      ? 2
+      : 0;
+}
+
+function mockLineRequest(tool: string, version: string): string | null {
+  const edition = editionOf(version);
+  const bare = edition ? version.slice(edition.length + 1) : version;
+  const match = bare.match(/^(\d+)(?:\.(\d+))?/);
+  if (!match) return null;
+  const depth = mockLineDepth(tool);
+  if (depth === 0) return null;
+  const parts = [match[1], match[2]].filter(Boolean).slice(0, depth);
+  const line = parts.join(".");
+  return edition ? `${edition}-${line}` : line;
+}
+
+function mockIsLineRequest(tool: string, version: string): boolean {
+  const depth = mockLineDepth(tool);
+  if (depth === 0) return false;
+  const edition = editionOf(version);
+  const bare = edition ? version.slice(edition.length + 1) : version;
+  if (!/^\d+(?:\.\d+)*$/.test(bare)) return false;
+  const parts = bare.split(".");
+  return parts.length >= 1 && parts.length <= depth;
+}
+
 function remoteVersions(tool: string): RemoteVersion[] {
   return (REMOTE[tool] ?? []).map((version) => ({
     version,
     edition: editionOf(version),
+    lineRequest: mockLineRequest(tool, version),
     createdAt: "2026-11-20T00:00:00Z"
   }));
 }
@@ -156,6 +190,85 @@ const shellIntegrationReport: ShellIntegrationReport = {
       detail: "doctor 报告的 shell 名是 (unknown)，按「未识别」处理"
     }
   ]
+};
+
+const NETWORK_VIEW_SAMPLE = {
+  config: {
+    schemaVersion: 1,
+    proxy: { mode: "system", url: "", noProxy: "localhost,127.0.0.1,::1" },
+    source: { mode: "direct", githubPrefix: "" },
+    overrides: {}
+  },
+  rows: [
+    {
+      id: "node",
+      label: "Node",
+      mechanism: "MISE_NODE_MIRROR_URL",
+      supported: true,
+      effective: "直连 · 官方源",
+      url: "https://nodejs.org/dist",
+      note: ""
+    },
+    {
+      id: "java",
+      label: "Java",
+      mechanism: "仅代理",
+      supported: false,
+      effective: "仅代理",
+      url: null,
+      note: "没有镜像变量，只能走代理。"
+    }
+  ],
+  path: "C:////Users////you////AppData////Roaming////dev.miseui.app////config////network.json",
+  recovered: false
+};
+
+const updateReportSample: UpdateReport = {
+  items: [
+    {
+      tool: "pnpm",
+      current: "12.7.0",
+      target: "12.27.0",
+      requested: "12",
+      policy: "line",
+      lineRequest: null,
+      releaseUrl: "https://github.com/pnpm/pnpm/releases/tag/v12.27.0",
+      source: { type: "mise.toml", path: CONFIG_FILE }
+    },
+    {
+      tool: "node",
+      current: "24.21.0",
+      target: "24.30.0",
+      requested: "24.21.0",
+      policy: "exact",
+      lineRequest: "24",
+      releaseUrl: null,
+      source: { type: "mise.toml", path: CONFIG_FILE }
+    },
+    {
+      tool: "java",
+      current: "temurin-25.0.4+101.0.LTS",
+      target: "temurin-25.0.5+8.0.LTS",
+      requested: "temurin-25.0.4+101.0.LTS",
+      policy: "exact",
+      lineRequest: "temurin-25",
+      releaseUrl: null,
+      source: { type: "mise.toml", path: CONFIG_FILE }
+    }
+  ],
+  lineCandidates: [
+    {
+      tool: "maven",
+      current: "3.9.16",
+      target: "3.10.3",
+      requested: "3.9.16",
+      currentLine: "3.9",
+      targetLine: "3.10",
+      releaseUrl: "https://github.com/apache/maven/releases/tag/maven-3.10.3",
+      source: { type: "mise.toml", path: CONFIG_FILE }
+    }
+  ],
+  warnings: []
 };
 
 const outdatedList: OutdatedTool[] = [
@@ -274,7 +387,11 @@ function specFor(entry: BasketItem): string {
 }
 
 function commandFor(entry: BasketItem): string {
-  return entry.scope === "global" ? `mise use --global ${specFor(entry)}` : `mise install ${specFor(entry)}`;
+  const spec = specFor(entry);
+  if (entry.scope === "global" && entry.version && mockIsLineRequest(entry.tool, entry.version)) {
+    return `mise install ${spec} && mise use --global ${spec}`;
+  }
+  return entry.scope === "global" ? `mise use --global ${spec}` : `mise install ${spec}`;
 }
 
 /** 计划结构与 `crates/mise-core/src/install.rs` 对齐，便于界面按真实字段渲染。 */
@@ -282,6 +399,8 @@ function planFor(entry: BasketItem) {
   const [planItem] = classify({ schemaVersion: 1, items: [entry] }, tools).items;
   const spec = specFor(entry);
   const writesConfig = entry.scope === "global";
+  const lineInstall =
+    writesConfig && Boolean(entry.version) && mockIsLineRequest(entry.tool, entry.version ?? "");
   return {
     tool: entry.tool,
     version: planItem.version,
@@ -289,11 +408,13 @@ function planFor(entry: BasketItem) {
     scope: entry.scope,
     spec,
     args: writesConfig ? ["use", "--global", spec] : ["install", spec],
+    prepareArgs: lineInstall ? ["install", spec] : [],
     display: commandFor(entry),
     writesConfig,
     targetConfig: writesConfig ? CONFIG_FILE : null,
     preflight: planItem,
-    requiresConfirmation: planItem.kind === "verify"
+    requiresConfirmation: planItem.kind === "verify",
+    configNote: null
   };
 }
 
@@ -329,6 +450,10 @@ function classify(basket: Basket, snapshot: ToolInstall[]): PreflightReport {
         kind = "new";
         reason = "presentButNotDownloaded";
         relatedVersion = exact.version;
+      } else if (mockIsLineRequest(tool, version)) {
+        kind = downloaded.length === 0 ? "new" : "verify";
+        reason = "versionLine";
+        relatedVersion = downloaded[0]?.version ?? null;
       } else if (downloaded.length === 0) {
         kind = "new";
         reason = "toolNotInstalled";
@@ -460,6 +585,95 @@ function projectScan(path: string): ProjectScan | null {
     ],
     summary: { total: 4, satisfied: 1, mismatch: 1, missing: 1, unknown: 1 }
   };
+}
+
+/** 预览里的升级执行：逐项推送 `upgrade://batch` 事件。 */
+async function simulateUpgrade(selections: UpgradeSelection[]) {
+  const plan = mockUpgradePlan(selections);
+  const total = plan.items.length;
+  for (let index = 0; index < total; index += 1) {
+    const item = plan.items[index];
+    dispatchEvent("upgrade://batch", {
+      kind: "started",
+      index,
+      total,
+      tool: item.tool,
+      current: item.current,
+      target: item.target,
+      command: item.display
+    });
+    for (const line of [
+      `preview: 运行 ${item.display}`,
+      `preview: ${item.tool} 更新到 ${item.target}（模拟，不产生任何写入）`,
+      "preview: 校验完成"
+    ]) {
+      await delay(undefined, 260);
+      dispatchEvent("upgrade://batch", {
+        kind: "line",
+        index,
+        stream: "stdout",
+        line,
+        transient: false
+      });
+    }
+    await delay(undefined, 180);
+    dispatchEvent("upgrade://batch", {
+      kind: "finished",
+      index,
+      tool: item.tool,
+      current: item.current,
+      target: item.target,
+      status: "succeeded",
+      exitCode: 0,
+      durationMs: 1_100
+    });
+  }
+  dispatchEvent("upgrade://batch", {
+    kind: "done",
+    cancelled: false,
+    succeeded: total,
+    failed: 0,
+    cancelledItems: 0,
+    skipped: 0
+  });
+}
+
+function mockUpgradePlan(selections: UpgradeSelection[]): UpgradePlan {
+  const items = selections.map((selection) => {
+    const update = updateReportSample.items.find((item) => item.tool === selection.tool);
+    const candidate = updateReportSample.lineCandidates.find((item) => item.tool === selection.tool);
+    const current = update?.current ?? candidate?.current ?? "1.0.0";
+    const target = selection.expectedTarget ?? update?.target ?? candidate?.target ?? "1.0.1";
+    const requested = update?.requested ?? candidate?.requested ?? current;
+    const mode = selection.mode;
+    const nextRequest =
+      mode === "request"
+        ? null
+        : mode === "exact"
+          ? target
+          : (selection.lineRequest ?? candidate?.targetLine ?? update?.lineRequest ?? null);
+    const args =
+      mode === "request"
+        ? ["upgrade", "--global", selection.tool]
+        : mode === "exact"
+          ? ["use", "--global", "--pin", `${selection.tool}@${target}`]
+          : ["upgrade", "--global", `${selection.tool}@${nextRequest ?? ""}`];
+    return {
+      tool: selection.tool,
+      current,
+      target,
+      requested,
+      nextRequest,
+      policy: update?.policy ?? "exact",
+      mode,
+      lineRequest: selection.lineRequest ?? update?.lineRequest ?? null,
+      args,
+      display: `mise ${args.join(" ")}`,
+      writesConfig: nextRequest !== null,
+      targetConfig: nextRequest !== null ? CONFIG_FILE : null
+    };
+  });
+  return { items, writesConfig: items.filter((item) => item.writesConfig).length };
 }
 
 /** 示例历史：只演示展示形态，不写文件（页面已标注「示例数据」）。 */
@@ -651,6 +865,87 @@ const handlers: Record<string, MockHandler> = {
     return delay(remoteVersions(tool), 260);
   },
   check_outdated: () => delay(outdatedList, 900),
+  check_tool_updates: () => delay(updateReportSample, 700),
+  get_update_settings: () =>
+    delay(
+      {
+        path: "C:////Users////you////AppData////Roaming////mise-ui////config////updates.json",
+        settings: { schemaVersion: 1, checkOnStartup: true },
+        recovered: false
+      },
+      40
+    ),
+  save_update_settings: (args) =>
+    delay(
+      {
+        path: "C:////Users////you////AppData////Roaming////mise-ui////config////updates.json",
+        settings: args.settings,
+        recovered: false
+      },
+      40
+    ),
+  plan_upgrade: (args) =>
+    delay(mockUpgradePlan((args.selections as UpgradeSelection[]) ?? []), 500),
+  start_upgrade: (args) => {
+    void simulateUpgrade((args.selections as UpgradeSelection[]) ?? []);
+    return delay(undefined);
+  },
+  cancel_upgrade: () => delay(false),
+  get_settings: () =>
+    delay(
+      {
+        location: { schemaVersion: 1, installRoot: "", dataDir: "", configDir: "" },
+        locationPath: "C:////Users////you////AppData////Roaming////dev.miseui.app////config////mise.json",
+        dataRoot: "C:////Users////you////AppData////Roaming////dev.miseui.app",
+        configDir: "C:////Users////you////AppData////Roaming////dev.miseui.app////config",
+        stateDir: "C:////Users////you////AppData////Roaming////dev.miseui.app////state",
+        migrations: [],
+        migrationFailures: [],
+        recovered: false,
+        defaultInstallRoot: "C:////Users////you////AppData////Local",
+        defaultDataDir: "C:////Users////you////AppData////Local////mise",
+        defaultMiseConfigDir: "C:////Users////you////.config////mise"
+      },
+      60
+    ),
+  save_mise_location: (args) =>
+    delay(
+      {
+        location: args.location,
+        locationPath: "C:////Users////you////AppData////Roaming////dev.miseui.app////config////mise.json",
+        dataRoot: "C:////Users////you////AppData////Roaming////dev.miseui.app",
+        configDir: "C:////Users////you////AppData////Roaming////dev.miseui.app////config",
+        stateDir: "C:////Users////you////AppData////Roaming////dev.miseui.app////state",
+        migrations: [],
+        migrationFailures: [],
+        recovered: false,
+        defaultInstallRoot: "C:////Users////you////AppData////Local",
+        defaultDataDir: "C:////Users////you////AppData////Local////mise",
+        defaultMiseConfigDir: "C:////Users////you////.config////mise"
+      },
+      40
+    ),
+  get_network_config: () => delay(NETWORK_VIEW_SAMPLE, 80),
+  preview_network: () => delay(NETWORK_VIEW_SAMPLE.rows, 40),
+  save_network_config: (args) =>
+    delay({ ...NETWORK_VIEW_SAMPLE, config: args.config, recovered: false }, 40),
+  probe_network: () => delay([], 160),
+  reveal_path: () => delay(undefined, 20),
+  sync_user_environment: () =>
+    delay(
+      {
+        binDir: "C:////Users////you////AppData////Local////mise////bin",
+        dataDir: null,
+        configDir: null,
+        pathChanged: false,
+        dataChanged: false,
+        configChanged: false,
+        configCopied: null
+      },
+      80
+    ),
+  append_shims_to_path: () =>
+    delay({ shims: "C:////Users////you////AppData////Local////mise////shims", changed: false }, 80),
   list_presets: () => delay(PRESET_SAMPLE, 140),
   // 预览默认跳过首启：这里要看的是工作台三页，不是引导层。
   load_ui_state: () =>

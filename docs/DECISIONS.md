@@ -1753,3 +1753,94 @@ mise 的三个位置此前是分散的：本体解压根（`install_root`）、�
 
 **Evidence**
 2026-12-10：`cargo test -p mise-core` 217 项、`cargo test -p mise-ui --lib` 1 项、`test:ui` 150 项通过；`tsc` / `build` / `check-design` / `check-docs` 通过；首启位置表单显示三行默认值，根目录改为 `D:\mise` 时派生 `D:\mise\mise-data`、`D:\mise\mise-config`；安装 `done` 事件带 `configDir` / `configChanged` / `configCopied`；设置页新增配置文件位置输入。
+
+## ADR-0052 — 启动后台检查工具更新，并提供可关闭开关
+**Date:** 2026-12-17
+**Status:** Accepted
+
+**Context**
+ADR-0011 曾规定 `mise outdated` 只在用户点击后执行、启动不联网。新需求要求启动后能发现已安装工具的可用升级，同时保留手动检查。`mise outdated --global --json` 与 `mise latest` 都会访问 mise registry / 各工具后端，不能不做说明就自动联网。
+
+**Decision**
+1. 启动后等 `mise` 检测与本地设置读取完成，异步调用 `check_tool_updates` 一次；不阻塞首屏、不轮询、不自动重试。检查只读：`mise ls --global --json`、`mise outdated --global --json`（45s 上限）、精确 pin 的 `mise latest`（30s 上限）、以及检测新版本线时的 `mise outdated --global --bump --json`。
+2. 只检查**全局配置里已安装的工具**；项目配置、环境变量、未安装项不进入升级列表。表外工具不猜版本线。
+3. 新增 `config/updates.json`（`schemaVersion` + `checkOnStartup`，默认 `true`）与设置页「工具更新」开关；关闭后仅保留手动检查。文件损坏按默认值打开并保留原文件（与 ADR-0012 同一纪律）。
+4. 启动检查失败静默降级（概览不报错、不弹窗）；诊断页显示错误与上次结果并允许重试。手动检查在已安装页与诊断页共享同一入口与状态，检查中不重复发起。
+5. 网络目标与开关写入设置页说明与文档；不引入遥测，不上报工具使用，不检查项目包依赖（npm/Cargo 等）。
+
+**Consequences**
+- 用户打开应用即可在概览看到可升级项与目标版本，且可在设置中关闭自动检查。
+- 多一次后台网络请求；检查耗时由各命令超时上限约束，启动不等待它。
+- `check_outdated` 旧命令保留兼容，但新界面统一使用 `check_tool_updates`。
+
+**Alternatives**
+- 每次启动阻塞等待检查：网络慢时首屏被拖住。拒绝。
+- 不做启动检查、只保留手动：不满足需求。拒绝。
+- 默认联网且不提供开关：违反仓库网络披露约束。拒绝。
+- 把所有工具（含项目配置 / 环境变量）一起升级：可能改到项目文件或用户环境，越权。拒绝。
+
+**Evidence**
+2026-12-17：真实 Tauri dev 启动后概览自动出现「3 项可升级 · 2 个新版本线可用」；手动点击「检查更新」成功；设置页显示 `config/updates.json` 路径与开关；`cargo test -p mise-core` 通过，真实只读 live 测试 `checks_real_global_updates_and_plans_without_modifying_config` 通过。
+
+## ADR-0053 — 版本请求策略、LTS/稳定版版本线与 Maven 跨版本线
+**Date:** 2026-12-17
+**Status:** Accepted
+
+**Context**
+安装页「安装」写 `latest`，但工具详情选择一个具体版本时，旧链路执行 `mise use --global tool@<完整版本>`，把 LTS / 稳定版精确写死。mise 的 `mise upgrade` 只升请求范围内版本，`mise outdated --global --json` 因此看不到 `java = "temurin-25.0.4+101.0.LTS"` 的 25 线补丁，也看不到 `node = "24.21.0"` 的 24 线补丁；改用 `mise upgrade --bump` 又会跨过 LTS 线（例如 node 24 → 26），且对带构建元数据的 Java 版本会丢后缀。Maven 的 3.9 与 3.10 差异较大，不能把 3.10 当作默认补丁升级。
+
+**Decision**
+1. **版本请求即升级策略**：`latest` 跟随最新；版本线按工具显式规则表生成（Maven / Python / Rust / Bun / pnpm 等取 `major.minor`，Node / Java / .NET 取 major，Java 保留 edition 前缀如 `temurin-25`；表外工具保持精确锁定，不猜测）。
+2. **安装交互改为行级动作，不用全局开关**：工具详情加载远端版本时由 Rust 返回 `lineRequest`。具体版本视图（全部 / 稳定版）里，选择某个版本默认「锁定此版本」写精确版本；有版本线规则时另给「跟随 X 线」动作（提示里写当前目标），避免“点了 24.21.0 却装 24.30.0”的歧义。LTS 视图每行本来就是版本线，主操作为「跟随 X 线」、次操作为「锁定此版本」。全局版本线安装先 `mise install <spec>` 拉取该线最新（避免 `mise use tool@24` 复用旧补丁），再 `mise use --global <spec>` 写入版本线请求；`InstallPlan.prepare_args` 记录两步命令，计划提示具体版本在执行时按该线最新解析。预检对版本线请求使用独立的 `versionLine` 原因码。
+3. **更新检查**：范围请求走 `mise outdated --global --json`；精确 pin 用规则表求版本线并调用 `mise latest tool@<line>` 求同线目标；再用 `mise outdated --global --bump --json` 的最新总体版本判断是否有更新的版本线。默认列表只放当前范围 / 同线更新；新版本线单独列为 `lineCandidates`，默认不选中。
+4. **升级执行**：计划前重新读快照、重新解析目标并校验 `current` / `expectedTarget` 未过期。范围请求执行 `mise upgrade --global <tool>`（不改配置）；精确 pin 默认**保持锁定**，执行 `mise use --global --pin <tool>@<target>`（只升级到目标版本，不改写用户的精确选择）；用户显式勾选「升级后跟随 X 线」时执行 `mise upgrade --global <tool>@<line>`（改配置为版本线）；跨版本线候选（如 Maven 3.9 → 3.10）必须显式勾选，执行 `mise upgrade --global <tool>@<line>`。**执行路径不使用 `--bump`**。
+5. 升级结果写入操作历史（`kind = "upgrade"`，version 记目标版本）；执行串行、流式输出、可取消，取消不计失败。
+
+**Consequences**
+- 本机真实的 `maven = "3.9.16"` 在同线没有更新时，只显示「有新版本线 3.10（3.10.3）」可选，不会被默认一键升级带过去；`java` / `node` 精确 pin 默认升级到同线新版本并保持精确锁定；只有用户显式选择「升级后跟随 X 线」才改写配置请求。
+- 表外工具（如 `github:can1357/oh-my-pi`）不支持版本线时保持锁定，不做猜测。
+- 跨版本线当前只提示 `outdated --bump` 的最新总体版本线；更早的中间版本线尚未做 `ls-remote` 分组展开。
+- 已安装版本的「设为默认」仍写精确版本；当当前配置是版本线时，`InstallPlan.config_note` 会在计划弹层明确提醒“写入精确版本会停止跟随该版本线”。要从精确版本回到版本线，走升级弹层的「升级后跟随 X 线」或重新选版本。
+
+**Alternatives**
+- 继续写精确版本，仅靠一键升级时手动选目标：无法在启动检查里看到 LTS 紧急修复。拒绝。
+- 无论请求精度都用 `--bump`：会跨 LTS / 主版本并可能丢 Java 构建后缀。拒绝。
+- 用通用 semver 推断版本线：Maven 3.9 vs 3.10、Python 3.12、Go 的 `prefix:` 规则各不相同，猜错会装错版本。拒绝。
+- 把 3.10 作为 Maven 3.9 的默认升级：差异过大，不能替用户决定。拒绝。
+- 工具详情用全局「跟随版本线 / 精确锁定」开关：同一开关会把“选择 24.21.0 精确版本”悄悄解释成“跟随 24 线并安装 24.30.0”，对指定版本的用户不直观；改为行级动作。拒绝。
+- 精确 pin 升级默认改回版本线：升级动作不应默认改变用户的锁定语义；默认保持锁定，改线必须显式勾选。拒绝。
+
+**Evidence**
+2026-12-17 真实环境只读验证：
+- `check_tool_updates` 返回 `items`：`java temurin-25.0.4+101.0.LTS → temurin-25.0.5.1+2.0.LTS`、`node 24.21.0 → 24.24.0`、`pnpm 12.7.0 → 12.29.0`；`line_candidates`：`maven 3.9.16 → 3.10.3（3.9 → 3.10）`、`node 24.21.0 → 26.15.0（24 → 26）`。
+- `plan_upgrade` 真实 live 测试分别验证 Request / Line / Exact 三种命令与 `expected_target` 校验：Line 生成 `mise upgrade --global node@24`，Exact 生成 `mise use --global --pin ...`，均不含 `--bump`；未改真实配置。
+- 交互优化后（2026-12-17 续）：预览中「全部 / 稳定版」具体版本行主操作为「锁定此版本」，「跟随 24 线」只作次操作；LTS 视图主操作为「跟随 24 线」、次操作为「锁定此版本」；升级弹层中精确 pin 默认「保持锁定」（`mise use --global --pin`），「升级后跟随 24 线」需手动切换；工具详情提示与 `InstallPlan` 文案写明版本线执行时解析最新；「设为默认」覆盖版本线时计划弹层显示提醒。
+- 离线单测覆盖 Maven / Node / Java / Python / Rust / 未知工具的版本线、精确 pin 判别、预检 `versionLine`、版本线安装的 prepare 参数、事件序列化与前端选择/事件折叠。
+
+## ADR-0054 — 升级入口沿用现有页面，仍然只通过计划弹层执行
+**Date:** 2026-12-17
+**Status:** Accepted
+
+**Context**
+旧设计约定概览/工具页只展示状态、诊断页只读；工具版本检查只给「去安装页升级」。新需求要求启动检查、手动检查、一键升级并标出目标版本，必须在现有信息架构里提供写入入口，同时不破坏 ADR-0018 的计划先行。
+
+**Decision**
+1. **不新增页面**：概览「需要处理」增加可升级摘要（列出目标版本摘要）；已安装卡片显示「可升级到 <目标>」/「有新版本线」并提供本工具入口；诊断页「工具版本」保留手动检查，显示当前→目标版本与配置请求，并提供「一键升级」/「查看」；设置页增加启动检查开关。
+2. 新增 `UpgradeDialog`：列出升级项（默认选当前范围/同线项，跨版本线默认不选）、精确 pin 的「保持锁定（默认）/ 升级后跟随 X 线」选择、发布说明提示（悬停标题，不跳转 WebView）；生成计划后显示每项命令、目标版本、配置请求变化、目标配置与下载源，确认后才调用执行。工具详情按行给「锁定此版本 / 跟随 X 线」，不使用全局模式开关。
+3. 执行复用串行流式与取消语义，进度通过 `upgrade://batch` 推送；完成后重新读取工具快照并重新检查更新。
+4. 诊断页仍以只读检查与证据为主；所有写入只经 `UpgradeDialog → plan_upgrade → 确认 → start_upgrade`，页面行内不直接写配置。
+
+**Consequences**
+- 概览与已安装页可以看到目标版本，不必先跳到安装页；诊断页仍能作为手动检查入口。
+- 新增 `config/updates.json`、一组 Tauri 命令（`check_tool_updates` / `get_update_settings` / `save_update_settings` / `plan_upgrade` / `start_upgrade` / `cancel_upgrade`）与一个弹层，不新增页面。
+- 原设计文档中「诊断页只读」「页面不放升级按钮」需要按本 ADR 更新：页面只放入口，写入仍在计划确认后发生。
+
+**Alternatives**
+- 新增独立「更新」页面：页面结构此前冻结，非必要。拒绝。
+- 概览「一键升级」直接执行：绕过计划与配置改写确认。拒绝。
+- 只把升级放在诊断只读表格里：用户难以在已安装页看到目标版本。拒绝。
+
+**Evidence**
+2026-12-17：
+- 预览（`pnpm preview:ui` 1421）实际浏览器：启动后概览显示更新待办；打开升级弹层显示目标版本，精确 pin 默认「保持锁定」；生成计划显示「写入配置 2 项」与精确命令，切换「升级后跟随 24 线」才出现 `mise upgrade --global node@24`；确认后模拟事件流到完成；已安装页显示各卡片目标版本与「有新版本线 3.10（3.10.3）」；诊断页显示手动检查与目标版本表格；设置页显示开关与路径；工具详情「全部/稳定版」默认「锁定此版本」，「LTS」默认「跟随 X 线」。
+- 真机 Tauri dev（CDP 9223，交互优化前运行）：启动自动检查真实全局配置，概览显示 3 项 + 2 条新版本线；打开弹层并生成只读计划，显示 `mise upgrade --global java@temurin-25`、`mise upgrade --global node@24`、`mise upgrade --global pnpm` 与目标配置；诊断页手动检查刷新成功；设置页显示 `%APPDATA%\dev.miseui.app\config\updates.json` 与默认开启开关。**未点击确认执行**，真实 `mise.toml` 保持不变。交互优化后精确 pin 默认保持锁定，已通过 `plan_upgrade` Exact 模式 live 测试与预览计划确认（`mise use --global --pin ...`）。

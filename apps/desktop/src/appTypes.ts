@@ -6,7 +6,9 @@ import type {
   NetworkView,
   PreflightReport,
   SettingsView,
-  ToolInstall
+  ToolInstall,
+  UpdateReport,
+  UpdateSettingsView
 } from "./api";
 
 export type View =
@@ -29,6 +31,13 @@ export type OnboardingState = { step: OnboardingStep; recovered: boolean } | nul
 
 export type ReadyState = { info: MiseInfo; tools: ToolInstall[]; toolsError: string | null };
 
+/** 打开升级弹层时的预选焦点：卡片上的单工具入口。 */
+export type UpgradeFocus = {
+  tool: string;
+  /** 指定跨版本线候选的 targetLine；省略表示默认升级项。 */
+  candidateLine?: string;
+};
+
 /** 网络设置的读取状态。设置页在 mise 缺失时也必须可用（装 mise 本身就要用代理/镜像）。 */
 /** 位置设置的读取状态。与网络分开：两者失败互不影响。 */
 export type MiseLocationState =
@@ -42,6 +51,23 @@ export type NetworkState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; view: NetworkView };
+
+/**
+ * 工具更新检查状态（M11）。启动后台检查与手动检查共用这一份状态：
+ * `ready` 里保留上次结果和时间，检查中不把旧结果清掉导致界面闪烁。
+ */
+export type UpdateState =
+  | { status: "idle" }
+  | { status: "checking"; previous?: UpdateReport; checkedAt?: string }
+  | { status: "ready"; report: UpdateReport; checkedAt: string; trigger: "startup" | "manual" }
+  | { status: "error"; message: string; previous?: UpdateReport; checkedAt?: string };
+
+/** 工具更新设置（`config/updates.json`）的读取状态。 */
+export type UpdateSettingsState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; view: UpdateSettingsView };
 
 export type LoadState =
   | { status: "loading" }
