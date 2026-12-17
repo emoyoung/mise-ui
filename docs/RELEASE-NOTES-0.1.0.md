@@ -1,6 +1,4 @@
-# mise-ui v0.1.0 — 发布说明草稿
-
-状态：**草稿**，尚未发布。发布前置见文末「发布前必须完成」。
+# mise-ui v0.1.0
 
 ## 这是什么
 
@@ -44,13 +42,4 @@ mise 的非官方 Windows 桌面界面。不替代 mise，只把「检测 mise �
   - SHA256：`43d1d36b2a4445c8b3a62f99a0dc62cd03521b5e2817713be89047ac993bfcca`
   - `Get-AuthenticodeSignature` → `Status=UnknownError`（自签名预期）、`SignerCertificate` 指纹 `C8377B34B7C3CCB951B816B9E78936E0BAA8E13D`、`TimeStamperCertificate` 为 DigiCert TSA。
   - 校验命令：`Get-FileHash .\mise-ui_0.1.0_x64-setup.exe -Algorithm SHA256`
-- 草稿发布：`v0.1.0`（**draft**，未公开），已挂上该安装包。
-
-## 发布前必须完成
-
-- [x] 补 `timestampUrl` 并确认 `TimeStamperCertificate` 非空
-- [x] 签名路线已定（2026-12-09）：**自签名发布，不申请 SignPath，也不购买证书**（ADR-0033）。SmartScreen 拦截作为已知问题保留，信任依据改为 SHA256 + 证书指纹，发布流程不含任何需要外部审批的环节
-- [x] 装 updater 插件、生成 `latest.json`（本地端到端已验证检查 / 下载 / 验签与防篡改拒绝）
-- [ ] 正式发布后用真实端点验证「验签 → 安装 → 回滚」
-- [ ] 干净 Windows（只装 mise）上做 smoke test：首启 → 只挑 node → 安装 → `node -v`（步骤与判断点见 [notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）
-- [ ] 更新 README 状态表与截图，然后把 draft 转为正式发布
+- 发布：`v0.1.0`，已挂上该安装包。

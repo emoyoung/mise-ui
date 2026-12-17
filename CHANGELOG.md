@@ -17,6 +17,14 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
   - 兼容已有的精确锁定配置：`mise outdated` 看不到的 LTS / 稳定版同线补丁（如 `java = "temurin-25.0.4+101.0.LTS"`、`node = "24.21.0"`）会在检查时按版本线解析目标并升级到同线最新；默认保持精确锁定，也可显式选择升级后跟随版本线。不依赖会跨 LTS / 主版本的 `--bump` 执行升级。
 - 设置页与 `config/updates.json`：新增工具更新检查设置与文件损坏提示（按默认值打开且不覆盖原文件）。
 
+### Changed
+
+- 版本号改由 `tools/check-version.mjs` 统一写入与校验，已进 `pnpm check` 与 CI。
+
+### Fixed
+
+- 发布工作流不再写死 v0.1.0 的 Release 说明：改为按推送的 tag 读取 `docs/RELEASE-NOTES-<version>.md` 作为 GitHub Release 正文，文件缺失时发布直接失败；下次发版前需先写说明文件（详见 `docs/RELEASING.md`）。
+
 ## [0.1.0] - 2026-12-10
 
 第一个正式版本：Windows / macOS / Linux 三平台（均未签名）。下面是自项目开始以来用户可见的能力与修复。

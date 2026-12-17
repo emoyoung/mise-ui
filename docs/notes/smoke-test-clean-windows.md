@@ -43,5 +43,5 @@
 ## 回填位置
 
 - 结果写进 `docs/STATUS.md` 的 `## Verification`（命令 + 输出）与 `## Session log`（一句话事实）
-- `docs/RELEASE-NOTES-0.1.0.md` 的发布前清单对应项打勾
+- `docs/notes/release-checklist-0.1.0.md` 的发布前清单对应项打勾
 - 若发现缺陷：先修，再重跑本清单，不要把带缺陷的结果写成通过

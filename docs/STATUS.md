@@ -43,7 +43,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 - 环境同步（M7-30，ADR-0050）：**首启一键安装成功后自动**把 mise 本体加入用户 PATH；若设置了工具安装位置，同时写 `MISE_DATA_DIR`、把 `<data>\shims` 加入 PATH，并广播。此前只注入子进程，终端里的 mise 会看默认目录（`mise list` 显示 `(missing)`），cmd 也可能找不到 mise。设置页保留「同步到用户环境」用于事后修改。
 - 三目录模型（M7-31，ADR-0051）：自定义根 `R` → 本体 `R\mise`（bin `R\mise\bin`）、数据 `R\mise-data`、配置 `R\mise-config`。首启先显示三行默认值；打开自定义后根目录联动派生，工具/配置可单独改，手动改过的不随根重算。默认不接管 mise 原生位置；安装与同步写 `MISE_CONFIG_DIR`，新目录没有 `config.toml` 时从旧全局配置复制。首启主按钮下方加低调的网络/代理入口。
 - 导航命名与页脚（M7-32）：侧边栏「安装」→「浏览」、页面标题「浏览工具」、工具页卡片「选择工具」；底部「重新查看引导」改为轻量入口并推到底部。
-- 发布（v0.1.0）：新增 `.github/workflows/release.yml`，tag 推送触发 macOS（双架构）/ Linux / Windows 构建并创建 Release；三平台均未签名，Release 说明给出用户自行确认方式。
+- 发布（v0.1.0）：新增 `.github/workflows/release.yml`，tag 推送触发 macOS（双架构）/ Linux / Windows 构建并创建 Release；三平台均未签名。Release 说明由工作流按 tag 读取 `docs/RELEASE-NOTES-<version>.md`（缺文件则 job 失败）。
 - 工具更新与一键升级（M11，ADR-0052~0054）：
   - **启动检查**：首屏就绪后后台检查一次（受 `config/updates.json` 控制，默认开启，可在设置页关闭）；启动失败静默降级。已安装页与诊断页可手动检查，共享同一状态。
   - **检查口径**：`mise outdated --global --json` 处理范围内更新；精确 pin 按工具版本线规则（Maven/Python/Rust/Bun/pnpm 为 `major.minor`，Node/Java/.NET 为 major，Java 带 edition）调用 `mise latest` 求同线目标；跨版本线候选由 `outdated --bump` 的最新总体版本给出、单独列出且默认不选。
@@ -81,7 +81,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 - 文案策略（M6-01 / M6-04，ADR-0035）：解释性内容进 `?` 提示（`.hint`，`Hint.tsx`，悬停与键盘聚焦都出气泡、`aria-describedby` 关联），页面正文只留「做什么」。
 - 契约与测试：`cargo test -p mise-core` 168 项通过 + 10 项夹具；`pnpm test:ui` 108 项通过；另有 5 项真实环境测试默认 `#[ignore]`（`live.rs` 4 项 + 一键下载 1 项），用 `-- --ignored` 按需运行。
 - 打包与签名（M5-04，ADR-0033）：NSIS 按用户安装、无需提权、带中英语言选择；自签名 + DigiCert 时间戳；产物 4,148,296 字节（约 3.96 MiB）。
-- 开发工具：`pnpm preview:ui`（1421）用示例数据跑同一套组件，不调用 mise、不写草稿；`check-desktop.mjs` 走 CDP 做真机断言并出截图；`check-docs` / `check-design` / `check-prototype` 进 `pnpm check` 与 CI。
+- 开发工具：`pnpm preview:ui`（1421）用示例数据跑同一套组件，不调用 mise、不写草稿；`check-desktop.mjs` 走 CDP 做真机断言并出截图；`check-docs` / `check-version` / `check-design` / `check-prototype` 进 `pnpm check` 与 CI。
 - 原型 `docs/design/prototype.html` 可独立打开走通全流程；M0 已签收，页面结构冻结，视觉停留在 M0、不随设计系统回写。
 
 **不能做什么**
@@ -123,7 +123,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 
 发布
 
-- 没有发布工作流（`.github/workflows` 只有 `ci.yml`）；v0.1.0 是 draft Release。
+- Release 说明必须事先写进 `docs/RELEASE-NOTES-<version>.md` 并提交，缺文件时 release job 直接失败；`workflow_dispatch` 没有 tag，不能用来发版。v0.1.0 的 GitHub Release 说明仍是旧的内联文本。
 - 自签名未经受信任分发，SmartScreen 仍会拦截首次运行（ADR-0033，已接受的代价）。
 
 ## M0 签收记录
@@ -158,6 +158,37 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
 
 ## Verification
+
+2026-12-17 版本号脚本 `tools/check-version.mjs`：
+
+```text
+node tools/check-version.mjs               → version check ok (0.1.0, 9 locations)
+失败例（apps/desktop/package.json 临时改 9.9.9）→ exit 1：
+  version check failed:
+  - apps/desktop/package.json: expected 0.1.0, actual 9.9.9
+--sync 自测（源头临时改 0.1.1）→ version sync ok (0.1.1, 9 locations)；
+  9 处同步后 git diff 仅版本号变化；--sync 0.1.0 → version sync ok (0.1.0, 9 locations)，全部恢复 0.1.0
+pnpm check                          → 通过（docs 29 个 markdown；version 0.1.0 9 处；design 37 对令牌；prototype 137.4 KB；tsc + vite build）
+pnpm test:ui                        → 150 passed / 0 failed
+cargo test -p mise-core             → 217 passed + 10 夹具 / 0 failed（6 ignored：lib 2 + live 4）
+cargo test -p mise-ui --lib         → 1 passed / 0 failed
+cargo fmt --all -- --check          → 通过
+```
+
+2026-12-17 发布说明不再写死 v0.1.0（`.github/workflows/release.yml` 按 tag 读取 `docs/RELEASE-NOTES-<version>.md`）：
+
+```text
+pnpm check                          → 通过（docs 29 个 markdown；design 37 对令牌；prototype 137.4 KB；tsc + vite build）
+pnpm test:ui                        → 150 passed / 0 failed
+cargo test -p mise-core             → 217 passed + 10 夹具 / 0 failed（6 ignored：lib 2 + live 4）
+cargo test -p mise-ui --lib         → 1 passed / 0 failed
+cargo fmt --all -- --check          → 通过
+release.yml 读取步骤（Git Bash 本地模拟）：
+  - v0.2.0 + 临时 RELEASE-NOTES-0.2.0.md → exit 0；GITHUB_OUTPUT 的 body 与文件逐字节一致、不含 0.1.0
+  - v0.9.9（文件不存在）→ exit 1，报错点名 docs/RELEASE-NOTES-0.9.9.md 并指向 docs/RELEASING.md；输出为空
+  - ref=main（workflow_dispatch）→ exit 1，报错说明只能由 v* tag 触发
+  - grep '0\.1\.0' .github/workflows/release.yml → 0 处
+```
 
 2026-12-17 工具更新与一键升级（M11，ADR-0052~0054）：
 
@@ -554,7 +585,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 工程与流程
 
 - 无组件级前端测试；UI 回归依赖 CDP 脚本与纯逻辑单测。
-- 无发布工作流；发布目前靠本机脚本与手工 `gh release`。
+- 发布说明需人工维护 `docs/RELEASE-NOTES-<version>.md`；缺失时 release job 会失败（不会发出空说明）。
 - `rusqlite` 的 `bundled` 需要 C 编译器（Windows = MSVC），空 target 冷跑 `cargo check` 约 3 分钟。
 - CI 缓存按 ref 隔离：PR 缓存不能给 `main` 复用，合并后首次运行会重建一次。
 - 文档改动会触发整轮 CI（含 Windows 约 105s），因为它们是 `main` 的必需检查；这是刻意取舍。
@@ -565,12 +596,13 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 | --- | --- | --- |
 | 图标资产来源 | 当前为 `>_` 占位；公开发布前替换品牌资产 | 产品/设计 |
 | 组件级前端测试 | 需要 DOM 断言时再评估 Vitest + Testing Library | 架构 |
-| 发布工作流 | M5-05 之后把「构建 → 签名 → 上传 → 生成 latest.json」写进 Actions | 维护者 |
 
-已关闭：产品/仓库名（`mise-ui`）、仓库可见性（公开）、清单草稿持久化（ADR-0012）、项目页复制命令（ADR-0013）、发行版如何确定（ADR-0016）、预检如何分类（ADR-0017）、Windows 包格式（NSIS，M5-04）、代码签名（自签名发布、不申请证书，ADR-0033）、英文文档（`README.en.md` / `CONTRIBUTING.en.md` 已完成，M5-04）。
+已关闭：产品/仓库名（`mise-ui`）、仓库可见性（公开）、清单草稿持久化（ADR-0012）、项目页复制命令（ADR-0013）、发行版如何确定（ADR-0016）、预检如何分类（ADR-0017）、Windows 包格式（NSIS，M5-04）、代码签名（自签名发布、不申请证书，ADR-0033）、英文文档（`README.en.md` / `CONTRIBUTING.en.md` 已完成，M5-04）、发布工作流（`release.yml` 已建，按 tag 读取 `docs/RELEASE-NOTES-<version>.md`）。
 
 ## Session log
 
+- **2026-12-17（版本号脚本与校验）** — 新增 `tools/check-version.mjs`：单一来源 `apps/desktop/src-tauri/tauri.conf.json` 的 `version`，校验/同步其余 8 组位置（根/桌面 `package.json`、两个 `Cargo.toml`、`appTypes.ts`、`mise_install.rs`、`network.rs` 的 User-Agent、`Cargo.lock` 的 mise-core/mise-ui 两个 `[[package]]` 块）；支持 `--check` / `--sync [<version>]`，结构缺失与源头非 SemVer 报错。已接入 `pnpm check` 与 CI `docs / prototype` 作业；`RELEASING.md` 版本策略与发布步骤同步，CHANGELOG 记入 Unreleased。验证：check-version 失败/同步自测、`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check` 全过，版本号保持 0.1.0。
+- **2026-12-17（Release 说明按 tag 读取）** — `.github/workflows/release.yml` 的 `releaseBody` 改为 `steps.release_notes.outputs.body`，新增 `Load release notes`（`shell: bash`，checkout 后、构建前）：按 `GITHUB_REF_NAME` 去掉 `v` 定位 `docs/RELEASE-NOTES-<version>.md`，缺文件或非 `v*` ref（含 `workflow_dispatch`）直接失败；`RELEASE-NOTES-0.1.0.md` 改为纯 Release 正文，内部发布前清单移到 `docs/notes/release-checklist-0.1.0.md`；`RELEASING.md` 补约定与检查项，CHANGELOG 记入 Unreleased。验证：`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check`、读取步骤本地三例模拟全过。
 - **2026-12-17（M11 交互优化）** — 针对“想指定版本的交互是否受困扰”调整：工具详情去掉全局「跟随版本线 / 精确锁定」开关，改为行级动作——具体版本（全部/稳定版）默认「锁定此版本」写精确版本，有规则时另给 ghost「跟随 X 线」（title 标当前目标）；LTS 视图主操作「跟随 X 线」、次操作「锁定此版本」。精确 pin 升级默认改为「保持锁定」（`mise use --global --pin`），「升级后跟随 X 线」需显式切换；版本线安装计划与预检说明写明“具体版本由 mise 在执行时按该线最新解析”；「设为默认」若把版本线改为精确版本，`InstallPlan.config_note` 在计划弹层提醒。预览实际验证行级按钮、默认计划命令与精确 pin 行为；`cargo test -p mise-core --lib` 232、`pnpm test:ui` 157、`tsc` 通过。
 - **2026-12-17（M11 工具更新与一键升级）** — 按产品反馈解决「LTS/稳定版精确写死、一键升级不工作」。先核对 mise 机制：精确 pin 不进入 `outdated` 默认结果，`--bump` 会跨 LTS 且对 Java 丢构建后缀；Maven 3.9→3.10 需单独决策。落地：`updates.rs` 版本线规则表（Maven/Python/Rust/Bun/pnpm `major.minor`；Node/Java/.NET major + edition；表外锁定）、`update_settings.rs`（`config/updates.json` 默认开启）、`check_tool_updates`（outdated 范围内 + 精确 pin `mise latest` 同线 + `--bump` 新线候选）、`plan_upgrade` / `run_upgrade`（Request/Line/Exact + 跨线显式；不使用 `--bump`；执行前校验 expectedTarget）、`upgrade://batch` 事件与 `kind=upgrade` 历史；工具详情默认「跟随版本线」、全局线安装先 `mise install` 再 `use`；前端概览待办、已安装卡片目标版本/检查按钮、诊断工具版本面板、`UpgradeDialog`、设置开关。真实 Tauri 启动/手动检查/只读计划已验（未确认写入）；预览事件流到完成已验。新增 ADR-0052~0054，M11-01~05 Done、M11-06 待隔离环境真实写入验证。`cargo test -p mise-core` 231、`test:ui` 156、`tsc/build/check-design` 通过。
 - **2026-12-10（M7-23 PATH 顺序提示）** — 反馈「PATH 顺序冲突为何会误报」。原因是分类错误：`mise doctor` 只比较**当前进程** PATH 里 shims 的位置，GUI 应用继承的是启动器的环境（本机 39 个目录里是 `target\debug`、`node_modules\.bin`、WorkBuddy 运行时，还有一个坏条目 `E`）；而用户真实终端第一个 `node` 命中 mise 的 shim，profile 里也已有 `mise activate`。doctor 原文是 "may cause"，不检查同名命令是否真的被遮蔽。改为：`isAdvisoryWarning("path-order")` 归为提示，概览与诊断页都不计入「需要处理」；`warningCounts` 分开计数，配置行写「1 条告警 · 1 条提示」；证据区保留原文并给 `which node` / `where node` 核对方法。不做「一键改 PATH / 写 profile」——Windows 用户 PATH 压不过机器 PATH，写坏会让 cmd / git / 终端一起失灵。`test:ui` 144 项、tsc、build、check-design、check-docs 全过；真机「需要处理」2 → 1。
@@ -642,13 +674,16 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 ```text
 Last verified: 2026-12-17 — M11 工具更新与一键升级（含交互优化）：cargo test -p mise-core 232 + 10 fixtures（5 项 ignored live；真实只读计划 live 通过）；
               cargo test -p mise-ui --lib 1；test:ui 157；cargo check -p mise-ui；tsc / build / check-design 通过；
-              预览浅色 + 真机 Tauri 深色实际打开验证；真实 mise.toml 未改写（M11-06 待隔离环境执行）
+              预览浅色 + 真机 Tauri 深色实际打开验证；真实 mise.toml 未改写（M11-06 待隔离环境执行）；
+              版本号脚本 `tools/check-version.mjs` 接入 `pnpm check` 与 CI，release.yml 按 tag 读取发布说明
 Next: M11-06 在隔离配置中实际执行一次升级写入（同线 + 精确 pin 迁移）；
+      发版用 `node tools/check-version.mjs --sync x.y.z` 更新 9 处版本号；
       M10-03 打包产物卸载询问；M10-04 未装 mise 的向导 UI；M8-05 干净 Windows；M5-05 发布；
       M7-10 更新 `check-desktop` 断言（含 M11 入口与旧诊断结构）
 Blocked by: M11-06 需要隔离配置或可安全升级的工具；M10-03 需要打包；M10-04 需要未装 mise 的环境；
             M8-05 与 M5-05 需要干净 Windows
-Read first: docs/STATUS.md（本节 + Known gaps）, docs/ROADMAP.md（M11）, docs/DECISIONS.md（ADR-0052~0054）
+Read first: docs/STATUS.md（本节 + Known gaps）, docs/ROADMAP.md（M11）, docs/DECISIONS.md（ADR-0052~0054）,
+            docs/notes/ui-ux-revamp-plan.md
 ```
 
 ### 结构与边界速查
