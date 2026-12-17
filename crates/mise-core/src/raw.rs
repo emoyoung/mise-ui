@@ -66,6 +66,7 @@ impl From<RawRemoteVersion> for RemoteVersion {
         Self {
             edition: crate::edition::from_version(&raw.version),
             version: raw.version,
+            line_request: None,
             created_at: raw.created_at,
         }
     }

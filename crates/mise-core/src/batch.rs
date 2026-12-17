@@ -227,10 +227,10 @@ impl BatchSink for StreamSink<'_> {
         let runner = self.runner;
         let binary = self.binary;
 
-        match stream::run_streaming(
+        let mut run = |args: &[String]| match stream::run_streaming(
             runner,
             binary,
-            &plan.args,
+            args,
             &mut |kind: StreamKind, line, transient| {
                 emit(BatchEvent::Line {
                     index,
@@ -249,7 +249,15 @@ impl BatchSink for StreamSink<'_> {
                 stderr: error.to_string(),
                 duration_ms: 0,
             },
+        };
+
+        if !plan.prepare_args.is_empty() {
+            let prepared = run(&plan.prepare_args);
+            if prepared.status != InstallStatus::Succeeded {
+                return prepared;
+            }
         }
+        run(&plan.args)
     }
 }
 

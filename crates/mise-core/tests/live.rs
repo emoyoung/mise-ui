@@ -61,6 +61,96 @@ fn reads_real_installed_tools() {
 }
 
 #[test]
+#[ignore = "requires a real mise installation on PATH or MISE_UI_MISE_BIN, network, and a global config"]
+fn checks_real_global_updates_and_plans_without_modifying_config() {
+    let report = mise_core::check_tool_updates().expect("check_tool_updates should succeed");
+    println!("items: {}", report.items.len());
+    for item in &report.items {
+        println!(
+            "  item {} {} -> {} requested={} policy={:?} line={:?}",
+            item.tool, item.current, item.target, item.requested, item.policy, item.line_request
+        );
+    }
+    for candidate in &report.line_candidates {
+        println!(
+            "  line {} {} -> {} ({} -> {})",
+            candidate.tool,
+            candidate.current,
+            candidate.target,
+            candidate.current_line,
+            candidate.target_line
+        );
+    }
+    for warning in &report.warnings {
+        println!("  warning: {warning}");
+    }
+
+    if let Some(item) = report
+        .items
+        .iter()
+        .find(|item| item.policy != mise_core::UpdatePolicy::Exact)
+    {
+        let plan = mise_core::plan_upgrade(vec![mise_core::UpgradeSelection {
+            tool: item.tool.clone(),
+            mode: mise_core::UpgradeMode::Request,
+            line_request: None,
+            current: Some(item.current.clone()),
+            expected_target: Some(item.target.clone()),
+        }])
+        .expect("request-mode plan should succeed");
+        assert_eq!(plan.items[0].target, item.target);
+        assert!(!plan.items[0].writes_config);
+        assert!(!plan.items[0].args.iter().any(|arg| arg == "--bump"));
+    }
+
+    if let Some(item) = report
+        .items
+        .iter()
+        .find(|item| item.policy == mise_core::UpdatePolicy::Exact && item.line_request.is_some())
+    {
+        let line = item.line_request.clone().expect("line request");
+        let plan = mise_core::plan_upgrade(vec![mise_core::UpgradeSelection {
+            tool: item.tool.clone(),
+            mode: mise_core::UpgradeMode::Line,
+            line_request: Some(line),
+            current: Some(item.current.clone()),
+            expected_target: Some(item.target.clone()),
+        }])
+        .expect("line-mode plan should succeed");
+        assert_eq!(plan.items[0].target, item.target);
+        assert!(plan.items[0].writes_config);
+        assert!(plan.items[0].display.contains("@"));
+        assert!(!plan.items[0].args.iter().any(|arg| arg == "--bump"));
+
+        let exact_plan = mise_core::plan_upgrade(vec![mise_core::UpgradeSelection {
+            tool: item.tool.clone(),
+            mode: mise_core::UpgradeMode::Exact,
+            line_request: item.line_request.clone(),
+            current: Some(item.current.clone()),
+            expected_target: Some(item.target.clone()),
+        }])
+        .expect("exact-lock plan should succeed");
+        assert_eq!(exact_plan.items[0].target, item.target);
+        assert!(exact_plan.items[0].args.iter().any(|arg| arg == "--pin"));
+        assert!(exact_plan.items[0].writes_config);
+    }
+
+    if let Some(candidate) = report.line_candidates.first() {
+        let plan = mise_core::plan_upgrade(vec![mise_core::UpgradeSelection {
+            tool: candidate.tool.clone(),
+            mode: mise_core::UpgradeMode::Line,
+            line_request: Some(candidate.target_line.clone()),
+            current: Some(candidate.current.clone()),
+            expected_target: Some(candidate.target.clone()),
+        }])
+        .expect("cross-line plan should succeed");
+        assert_eq!(plan.items[0].target, candidate.target);
+        assert!(plan.items[0].writes_config);
+        assert!(!plan.items[0].args.iter().any(|arg| arg == "--bump"));
+    }
+}
+
+#[test]
 #[ignore = "requires a real mise installation on PATH or MISE_UI_MISE_BIN"]
 fn reads_real_registry_entries() {
     let entries = mise_core::list_registry().expect("list_registry should succeed");

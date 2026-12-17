@@ -147,11 +147,62 @@ fn list_tools() -> Result<Vec<mise_core::ToolInstall>, String> {
     mise_core::list_tools().map_err(|error| error.to_string())
 }
 
-/// 只读的更新检查：调用 `mise outdated --json`，不执行任何升级。
-/// 会访问 registry 网络端点，因此只能由前端用户操作触发。
+/// 只读的旧版更新检查（保留兼容）：`mise outdated --json`。
+/// 新界面使用 `check_tool_updates`；此命令不再在启动时被调用。
 #[tauri::command]
 fn check_outdated() -> Result<Vec<mise_core::OutdatedTool>, String> {
     mise_core::list_outdated().map_err(|error| error.to_string())
+}
+
+/// 工具更新检查（M11）：默认升级项 + 跨版本线候选 + 非致命提示。
+///
+/// 会访问网络，启动检查需受 `updates.json` 开关控制；命令本身只读，不写配置。
+/// 放到阻塞线程池执行，避免网络检查占用 IPC 线程。
+#[tauri::command]
+async fn check_tool_updates() -> Result<mise_core::UpdateReport, String> {
+    tauri::async_runtime::spawn_blocking(mise_core::updates::check_tool_updates)
+        .await
+        .map_err(|error| format!("检查更新失败：{error}"))?
+        .map_err(|error| error.to_string())
+}
+
+/// 更新检查设置（`config/updates.json`）：启动时是否自动检查工具更新。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateSettingsView {
+    path: String,
+    settings: mise_core::UpdateSettings,
+    recovered: bool,
+}
+
+fn update_settings_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app_paths(app).map(|paths| paths.update_settings())
+}
+
+#[tauri::command]
+fn get_update_settings(app: AppHandle) -> Result<UpdateSettingsView, String> {
+    let path = update_settings_path(&app)?;
+    let loaded = mise_core::get_update_settings(&path).map_err(|error| error.to_string())?;
+    Ok(UpdateSettingsView {
+        path: path.display().to_string(),
+        settings: loaded.settings,
+        recovered: loaded.recovered,
+    })
+}
+
+#[tauri::command]
+fn save_update_settings(
+    app: AppHandle,
+    settings: mise_core::UpdateSettings,
+) -> Result<UpdateSettingsView, String> {
+    let path = update_settings_path(&app)?;
+    mise_core::save_update_settings(&path, &settings).map_err(|error| error.to_string())?;
+    let loaded = mise_core::get_update_settings(&path).map_err(|error| error.to_string())?;
+    Ok(UpdateSettingsView {
+        path: path.display().to_string(),
+        settings: loaded.settings,
+        recovered: false,
+    })
 }
 
 /// 按需读取某个工具的可安装版本（`mise ls-remote --json <tool>`）。
@@ -418,6 +469,93 @@ fn cancel_batch(batch: State<'_, BatchRunner>) -> Result<bool, String> {
         .0
         .lock()
         .map_err(|_| "batch state poisoned".to_string())?;
+    match slot.as_ref() {
+        Some(runner) => {
+            runner.cancel();
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
+/// 当前升级任务的状态：同一时间只允许一个升级批次。
+#[derive(Default)]
+struct UpgradeRunner(std::sync::Mutex<Option<mise_core::Runner>>);
+
+/// 生成升级计划（M11）：只读 + 网络解析目标；执行前再确认。
+#[tauri::command]
+async fn plan_upgrade(
+    selections: Vec<mise_core::UpgradeSelection>,
+) -> Result<mise_core::UpgradePlan, String> {
+    tauri::async_runtime::spawn_blocking(move || mise_core::plan_upgrade(selections))
+        .await
+        .map_err(|error| format!("生成升级计划失败：{error}"))?
+        .map_err(|error| error.to_string())
+}
+
+/// 启动一键升级：命令立即返回，进度通过 `upgrade://batch` 事件推送。
+///
+/// 核心层会重新生成计划并校验 selections 未过期；必须显式 `confirmed = true`。
+#[tauri::command]
+fn start_upgrade(
+    app: AppHandle,
+    upgrade: State<'_, UpgradeRunner>,
+    selections: Vec<mise_core::UpgradeSelection>,
+    confirmed: bool,
+) -> Result<(), String> {
+    if !confirmed {
+        return Err("升级需要显式确认".to_string());
+    }
+    let runner = {
+        let mut slot = upgrade
+            .0
+            .lock()
+            .map_err(|_| "upgrade state poisoned".to_string())?;
+        if slot.is_some() {
+            return Err("已有一个升级任务正在执行".to_string());
+        }
+        let runner = mise_core::Runner::new();
+        *slot = Some(runner.clone());
+        runner
+    };
+    let history_app = app.clone();
+    std::thread::spawn(move || {
+        let emit_app = app.clone();
+        let mut emit = move |event: mise_core::UpgradeEvent| {
+            if let mise_core::UpgradeEvent::Finished {
+                tool,
+                target,
+                status,
+                exit_code,
+                ..
+            } = &event
+            {
+                record_history(
+                    &history_app,
+                    mise_core::history::event_for_upgrade(tool, target, *status, *exit_code),
+                );
+            }
+            let _ = emit_app.emit("upgrade://batch", event);
+        };
+        if let Err(error) = mise_core::run_upgrade(selections, true, &runner, &mut emit) {
+            emit(mise_core::UpgradeEvent::Failed {
+                message: error.to_string(),
+            });
+        }
+        if let Ok(mut slot) = app.state::<UpgradeRunner>().0.lock() {
+            *slot = None;
+        }
+    });
+    Ok(())
+}
+
+/// 取消当前升级任务：置位信号并终止进程树；没有任务时返回 false。
+#[tauri::command]
+fn cancel_upgrade(upgrade: State<'_, UpgradeRunner>) -> Result<bool, String> {
+    let slot = upgrade
+        .0
+        .lock()
+        .map_err(|_| "upgrade state poisoned".to_string())?;
     match slot.as_ref() {
         Some(runner) => {
             runner.cancel();
@@ -1139,6 +1277,7 @@ pub fn run() {
         // 目录选择（M7-24）：只开放「选择目录」，不开放文件读写等其余对话框能力。
         .plugin(tauri_plugin_dialog::init())
         .manage(BatchRunner::default())
+        .manage(UpgradeRunner::default())
         .manage(LifecycleRunner::default())
         .setup(|app| {
             if let Ok(dir) = app.path().app_data_dir() {
@@ -1177,6 +1316,12 @@ pub fn run() {
             list_tools,
             list_remote_versions,
             check_outdated,
+            check_tool_updates,
+            get_update_settings,
+            save_update_settings,
+            plan_upgrade,
+            start_upgrade,
+            cancel_upgrade,
             list_registry,
             list_presets,
             load_basket,

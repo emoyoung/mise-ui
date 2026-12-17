@@ -74,6 +74,9 @@ pub struct RemoteVersion {
     /// `None` 表示该版本没有发行版前缀，按工具的默认发行版理解。
     #[serde(default)]
     pub edition: Option<String>,
+    /// 该版本对应的版本线请求（M11）；`None` 表示工具没有版本线规则或无法解析。
+    #[serde(default)]
+    pub line_request: Option<String>,
     pub created_at: Option<String>,
 }
 

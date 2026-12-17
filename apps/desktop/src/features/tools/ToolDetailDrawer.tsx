@@ -145,6 +145,16 @@ export function ToolDetailDrawer({
   const rows = matched.slice(0, limit);
   const total = activeGroup ? activeGroup.versions.length : 0;
   const installed = installedVersions.length > 0;
+  /** 每条版本线当前最新的具体版本（组内已按版本倒序）；用于在操作提示里标出预计目标。 */
+  const lineTargets = useMemo(() => {
+    const targets = new Map<string, string>();
+    for (const entry of activeGroup?.versions ?? []) {
+      if (entry.lineRequest && !targets.has(entry.lineRequest)) {
+        targets.set(entry.lineRequest, entry.version);
+      }
+    }
+    return targets;
+  }, [activeGroup]);
 
   /** 远端列表里标出「这个版本本机已经有」——否则用户分不清哪个要装、哪个只需激活。 */
   const installedMap = useMemo(() => {
@@ -401,11 +411,26 @@ export function ToolDetailDrawer({
                       </p>
                     )}
 
+                    {lineTargets.size > 0 && (
+                      <p className="muted note-line" data-version-line-note>
+                        {channel === "lts"
+                          ? `每条线只列最新补丁：「跟随 X 线」写入版本线请求；「锁定此版本」写入精确版本。`
+                          : "具体版本默认精确锁定；「跟随 X 线」会把配置请求改为版本线，由 mise 接收同线补丁更新。"}
+                      </p>
+                    )}
+
                     <ul className="version-list" data-remote-list>
                       {rows.map((entry) => {
                         const spec = { tool: name, version: entry.version, edition: activeEdition ?? null };
+                        const line = entry.lineRequest ?? null;
+                        const lineSpec = line
+                          ? { tool: name, version: line, edition: activeEdition ?? null }
+                          : null;
+                        const lineTarget = line ? (lineTargets.get(line) ?? "执行时解析") : null;
                         const known = installedMap.get(`${entry.version}#${activeEdition ?? ""}`);
-                        const inBasket = Boolean(findItem(basket, spec));
+                        const exactInBasket = Boolean(findItem(basket, spec));
+                        const lineInBasket = lineSpec ? Boolean(findItem(basket, lineSpec)) : false;
+                        const inBasket = exactInBasket || lineInBasket;
                         const entryChannel = versionChannel(name, entry.version);
                         return (
                           <li className="version-row" key={entry.version}>
@@ -438,12 +463,68 @@ export function ToolDetailDrawer({
                               )
                             ) : inBasket ? (
                               <span className="muted">已在清单</span>
+                            ) : line && channel === "lts" ? (
+                              <div className="version-actions">
+                                <button
+                                  className="btn sm"
+                                  data-basket-add-line={`${name}@${line}`}
+                                  data-basket-request={`${name}@${line}`}
+                                  disabled={!writable}
+                                  title={`写入版本线请求 ${name}@${line}；当前目标 ${lineTarget}`}
+                                  onClick={() =>
+                                    lineSpec &&
+                                    onAdd({ ...lineSpec, scope: "global", sources: ["tools"] })
+                                  }
+                                >
+                                  跟随 {line} 线
+                                </button>
+                                <button
+                                  className="btn sm ghost"
+                                  data-basket-add={`${name}@${entry.version}`}
+                                  disabled={!writable}
+                                  title={`写入精确版本 ${name}@${entry.version}`}
+                                  onClick={() =>
+                                    onAdd({ ...spec, scope: "global", sources: ["tools"] })
+                                  }
+                                >
+                                  锁定此版本
+                                </button>
+                              </div>
+                            ) : line ? (
+                              <div className="version-actions">
+                                <button
+                                  className="btn sm"
+                                  data-basket-add={`${name}@${entry.version}`}
+                                  data-basket-request={`${name}@${entry.version}`}
+                                  disabled={!writable}
+                                  title={`写入精确版本 ${name}@${entry.version}`}
+                                  onClick={() =>
+                                    onAdd({ ...spec, scope: "global", sources: ["tools"] })
+                                  }
+                                >
+                                  锁定此版本
+                                </button>
+                                <button
+                                  className="btn sm ghost"
+                                  data-basket-add-line={`${name}@${line}`}
+                                  disabled={!writable}
+                                  title={`写入版本线请求 ${name}@${line}；当前目标 ${lineTarget}`}
+                                  onClick={() =>
+                                    lineSpec &&
+                                    onAdd({ ...lineSpec, scope: "global", sources: ["tools"] })
+                                  }
+                                >
+                                  跟随 {line} 线
+                                </button>
+                              </div>
                             ) : (
                               <button
                                 className="btn sm"
                                 data-basket-add={`${name}@${entry.version}`}
                                 disabled={!writable}
-                                onClick={() => onAdd({ ...spec, scope: "global", sources: ["tools"] })}
+                                onClick={() =>
+                                  onAdd({ ...spec, scope: "global", sources: ["tools"] })
+                                }
                               >
                                 加入清单
                               </button>

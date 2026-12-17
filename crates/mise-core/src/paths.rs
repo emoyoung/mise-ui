@@ -181,6 +181,11 @@ impl AppPaths {
         self.config_dir().join("mise.json")
     }
 
+    /// 工具更新检查设置（启动检查开关）。见 `update_settings.rs`。
+    pub fn update_settings(&self) -> PathBuf {
+        self.config_dir().join("updates.json")
+    }
+
     pub fn history(&self) -> PathBuf {
         self.state_dir().join("history.sqlite3")
     }
@@ -274,6 +279,7 @@ mod tests {
         assert!(paths.basket().ends_with("config/basket.json"));
         assert!(paths.network().ends_with("config/network.json"));
         assert!(paths.location().ends_with("config/mise.json"));
+        assert!(paths.update_settings().ends_with("config/updates.json"));
     }
 
     #[test]

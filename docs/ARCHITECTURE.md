@@ -1,7 +1,7 @@
 # 架构说明
 
-Last updated: 2026-12-09
-Status: M1–M4 与 M6 已接入命令层与界面；M5 的打包、自签名与更新链路已实现，发布未执行
+Last updated: 2026-12-17
+Status: M1–M4、M6 与 M11 已接入命令层与界面；M5 的打包、自签名与更新链路已实现，发布未执行
 
 ## 目标
 
@@ -76,7 +76,8 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 ├── config/                 # 可备份的设置
 │   ├── basket.json         # 安装清单草稿
 │   ├── network.json        # 代理 / 镜像 / 按工具覆盖
-│   └── mise.json           # mise 本体位置与 MISE_DATA_DIR
+│   ├── mise.json           # mise 本体位置与 MISE_DATA_DIR
+│   └── updates.json        # 启动时工具更新检查开关
 └── state/                  # 运行记录，可丢弃
     ├── ui-state.json       # 首启引导是否完成
     ├── history.sqlite3     # 操作历史（含 -wal / -shm）
@@ -129,8 +130,13 @@ mise 子进程：HTTPS_PROXY / MISE_NODE_MIRROR_URL / MISE_GO_DOWNLOAD_MIRROR /
 | `mise config --json` | 配置文件与工具 | `[{path, tools[], override}]` |
 | `mise settings --json` | 设置 | JSON object（可为空） |
 | `mise outdated --json` | 可升级工具（需网络） | map: tool → `{name, requested, current, bump, latest, release_url, source}` |
+| `mise ls --global --json` | 全局配置工具（M11） | 同 `ls --json`，只含全局配置请求 |
+| `mise outdated --global --json` / `--bump --json` | 范围内 / 总体可升级（M11） | 同 `outdated --json`；`--bump` 的 `latest` 为总体最新 |
+| `mise latest <tool>@<request>` | 解析版本线最新（M11） | 纯文本一行版本；无 JSON |
+| `mise upgrade --global <tool>[@<request>]` | 范围内 / 指定版本线升级（M11，写操作） | 成功后读回配置确认 |
+| `mise use --global --pin <tool>@<version>` | 保持精确锁定的升级（M11，写操作） | 写入完整版本字符串 |
 
-M1 已捕获上述全部夹具（`crates/mise-core/tests/fixtures/`，路径脱敏为 `C:\Users\dev`）。
+M1 已捕获 `doctor` / `ls` / `ls-remote` / `registry` / `outdated` 夹具（`crates/mise-core/tests/fixtures/`，路径脱敏为 `C:\Users\dev`）；M11 新增的 `--global` / `latest` 命令契约由真实只读 live 测试与离线单测验证。
 
 **发行版不是字段，是前缀**：`ls --json` 与 `ls-remote --json` 都没有 `edition`，发行版编码在版本字符串里（`cpython-3.12.0`、`temurin-21.0.1+12`、`graalvm-community-innovation-25.0.3`）。因此 `raw` 层保留 mise 原样字段，`model` 层增加**派生**字段 `edition`（`crates/mise-core/src/edition.rs`，规则见 ADR-0016）。派生字段不可直接反序列化，只能经 `raw` → `model` 转换产生。
 
@@ -204,13 +210,14 @@ M1 当前实现只做了「路径关键字 + `self_update_available`」两步；
 | --- | --- | --- |
 | 诊断 | `mise doctor --json` | 只读；启动/刷新 |
 | 已装工具 | `mise ls --json` | 只读；可带 `--installed` |
-| 可升级 | `mise outdated --json` | 只读；失败不阻塞主流程 |
+| 可升级（旧） | `mise outdated --json` | 只读；保留兼容，新界面用 M11 服务 |
+| 更新检查（M11） | `mise outdated --global [--bump] --json`、`mise latest <tool>@<line>` | 只读；启动后台或手动触发，见下节 |
 | 可用版本 | `mise ls-remote <tool> --json` | 只读；按需加载，不启动时全量拉 |
 | registry | `mise registry --json` | 只读；缓存（建议 24h），搜索时懒加载 |
 | 仅安装 | `mise install <tool>@<version>` | 不写配置；用于 scope=install |
-| 安装并全局 | `mise use --global <tool>@<version>` | 写全局配置；需预检展示 |
+| 安装并全局 | `mise use --global <tool>@<version>` | 写全局配置；需预检展示；版本线请求先 `mise install` 再 `use` |
 | 卸载 | `mise uninstall <tool>@<version>` | 需要用户确认；不自动清理配置 |
-| 升级工具 | `mise upgrade [tool]` | 具体标志在 M1 验证 |
+| 升级工具（M11） | `mise upgrade --global <tool>[@<line>]` | 范围/版本线升级；必须经计划确认 |
 | 自更新 | `mise self-update` | 仅在 `self_update_available` |
 | WinGet 更新 | `winget upgrade --id jdx.mise -e` | 可能需要 UAC，由系统处理 |
 | Scoop 更新 | `scoop update mise` | 需要 scoop 在 PATH |
@@ -447,7 +454,52 @@ plan_batch(items)            start_batch(items, confirmed)          cancel_batch
 - **需确认整批确认**：批内含 `verify` 项时，整批必须显式确认。
 - **远端查询超时**：`ls-remote` 30s 上限，超时终止并报 `Error::Timeout`；界面取消入口尚未提供。
 
-当前阶段边界：M2-01~M2-06、M3、M4、M5-01 与 M6 均已接入；托盘、并行安装、远端查询取消不在 v0.1 范围。
+当前阶段边界：M2-01~M2-06、M3、M4、M5-01、M6 与 M11 均已接入；托盘、并行安装、远端查询取消不在 v0.1 范围。
+
+## 工具更新与一键升级（M11 / ADR-0052~0054）
+
+```text
+启动/手动触发 check_tool_updates()
+  ├─ mise ls --global --json                     （本地快照）
+  ├─ mise outdated --global --json               （范围内升级，45s 超时）
+  ├─ 精确 pin：规则表 → line_request → mise latest <tool>@<line>（30s 超时）
+  └─ 精确 pin：mise outdated --global --bump --json（最新总体版本 → 新版本线候选）
+  ▼
+UpdateReport { items[], lineCandidates[], warnings[] }
+  ├─ items：默认升级项（range / exact 同线）         policy = latest | line | channel | exact
+  ├─ lineCandidates：跨版本线候选（默认不选中）      currentLine / targetLine / target
+  └─ warnings：单个版本线解析失败等非致命提示
+
+UpgradeDialog → plan_upgrade(selections)（只读，重新读快照 + 重新解析）
+  → UpgradePlan.items { current, target, requested, nextRequest, args[], display,
+                        writesConfig, targetConfig }
+  → 确认 → start_upgrade(selections, confirmed)
+      → run_upgrade 重新生成计划并校验 expectedTarget/current 未过期
+      → 串行 stream + 事件 upgrade://batch（started / line* / finished / done / failed）
+      → 历史 event_for_upgrade（kind = upgrade，version = 目标版本）
+      → 完成刷新工具快照并重新检查更新
+```
+
+版本线规则表（`updates::line_depth`，没有条目就保持精确锁定）：
+
+| 粒度 | 工具 | 例子 |
+| --- | --- | --- |
+| major | node / nodejs / java / dotnet | `24.21.0 → 24`、`temurin-25.0.4+101.0.LTS → temurin-25`、`8.0.428 → 8` |
+| major.minor | maven / gradle / python / rust / bun / pnpm / ruby / php | `3.9.16 → 3.9`、`cpython-3.12.16 → cpython-3.12`、`1.85.1 → 1.85` |
+| 无规则 | 其他（含 `github:*`、Go） | 不生成版本线，保持精确锁定 |
+
+命令映射（**执行路径不使用 `--bump`**）：
+
+| 选择 | 命令 | 配置 |
+| --- | --- | --- |
+| 范围/通道内升级 | `mise upgrade --global <tool>` | 不改 |
+| 精确 pin → 保持锁定（默认） | `mise use --global --pin <tool>@<target>` | 写全新精确版本 |
+| 精确 pin → 跟随版本线（显式选择） | `mise upgrade --global <tool>@<line>` | 改为版本线请求 |
+| 跨版本线候选（需勾选） | `mise upgrade --global <tool>@<new-line>` | 改为新版本线请求 |
+
+安装侧联动：工具详情加载远端版本时 Rust 填充 `RemoteVersion.lineRequest`。具体版本行默认精确锁定（「锁定此版本」），有规则时另给「跟随 X 线」；LTS 视图每行是版本线，主操作为「跟随 X 线」、次操作为「锁定此版本」。`InstallPlan.prepare_args` 在全局版本线安装时先跑 `mise install <spec>`（避免 `mise use tool@24` 复用旧补丁），再跑 `mise use --global <spec>`。预检对版本线请求使用独立 `PreflightReason::versionLine`，不把它当作精确版本比较；`InstallPlan.config_note` 在「设为默认」会把版本线请求改成精确版本时给出提醒。
+
+`config/updates.json` 控制启动检查开关（默认开启）；`check_tool_updates` 只读且异步放入 blocking 线程池，启动失败静默降级，诊断页显示结果/错误并允许重试。只检查全局配置中的已安装工具；项目配置、环境变量、未安装项不参与。
 
 ## 安全模型
 
@@ -457,7 +509,7 @@ plan_batch(items)            start_batch(items, confirmed)          cancel_batch
 | 任意文件写入 | 固定范围；路径 canonicalize；禁止 `..` 逃逸 |
 | 提权 | 不主动 `sudo`/管理员；包管理器需要时由系统弹窗 |
 | 远程内容 | CSP；不加载远程脚本；registry 数据只展示 |
-| 网络请求 | mise 子命令（`outdated`/`ls-remote`/`registry`）、一键安装（`api.github.com` + release 下载）、updater 端点；均由用户显式触发；域名固定、不可配置；不引入遥测与自建上报（ADR-0011 / ADR-0034） |
+| 网络请求 | mise 子命令（`outdated`/`latest`/`ls-remote`/`registry`）、一键安装（`api.github.com` + release 下载）、updater 端点；工具更新启动检查由 `config/updates.json` 开关控制（默认开启，ADR-0052），其余由用户显式触发；域名固定、不可配置；不引入遥测与自建上报（ADR-0011 / ADR-0034） |
 | 更新劫持 | Tauri updater 公钥验签；HTTPS；发布工件签名 |
 | 日志泄露 | 默认本地；导出前提示；不自动上传 |
 | 恶意 mise 配置 | 只读解析；不自动执行 task；安装前展示来源 |
@@ -481,7 +533,7 @@ canonical(path) starts_with(canonical(allowed_root))
 
 ## 性能
 
-- 启动只跑 1 次 `doctor --json`；`ls --json` 随后读取；`outdated` 只在用户点击「检查更新」时运行（ADR-0011）。
+- 启动跑 1 次 `doctor --json` 与 `ls --json`；工具更新检查在首屏就绪后后台运行一次（受 `updates.json` 开关控制，45s/30s 子命令超时，ADR-0052）；其余 `outdated` 只在手动触发时运行。
 - registry 全量约数 MB，禁止启动时加载；搜索时懒加载并缓存。
 - `ls-remote` 按工具/版本弹窗加载，缓存短期结果。
 - 前端不轮询；后端事件推送；窗口隐藏时暂停刷新。
@@ -511,6 +563,8 @@ crates/
     src/model.rs           输出模型（camelCase）
     src/parse.rs           JSON → 模型 + 诊断字段组装
     src/edition.rs         发行版前缀解析（ADR-0016）
+    src/updates.rs         版本线规则、更新检查、升级计划/执行（M11）
+    src/update_settings.rs 启动检查开关（config/updates.json）
     src/basket.rs          清单模型、判重、归一、草稿原子读写
     src/preflight.rs       预检分类（纯函数）
     src/install.rs         单项计划与执行

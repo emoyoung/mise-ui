@@ -31,6 +31,8 @@ pub mod shell_integration;
 pub mod stream;
 pub mod ui_state;
 pub mod uninstall;
+pub mod update_settings;
+pub mod updates;
 
 use std::fmt;
 
@@ -69,6 +71,12 @@ pub use shell_integration::{ShellEvidence, ShellEvidenceKind, ShellIntegrationRe
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;
 pub use uninstall::{UninstallOutcome, UninstallPlan, UninstallResult, UninstallStatus};
+pub use update_settings::{Loaded as UpdateSettingsLoaded, UpdateSettings};
+pub use updates::{
+    check_tool_updates, plan_upgrade, run_plan, run_upgrade, LineCandidate, ToolUpdate,
+    UpdatePolicy, UpdateReport, UpgradeEvent, UpgradeItemResult, UpgradeMode, UpgradePlan,
+    UpgradePlanItem, UpgradeResult, UpgradeSelection,
+};
 
 /// 远端版本查询的上限： 会走网络，没有上限就会无限等。
 const REMOTE_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
@@ -76,6 +84,7 @@ const REMOTE_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 /// 解析契约的公开入口，供夹具测试与调试工具复用。
 pub mod contract {
     pub use crate::parse::{outdated, registry, remote_versions, tools};
+    pub use crate::updates::{is_exact_request, is_line_request, line_request, policy_for_request};
 }
 
 #[derive(Debug)]
@@ -247,6 +256,7 @@ pub fn list_tools() -> Result<Vec<ToolInstall>, Error> {
 }
 
 /// 读取某个工具可安装的版本列表（`mise ls-remote --json <tool>`）。
+/// 每个条目附带由 Rust 侧规则派生的版本线请求（例如 node `24.21.0` → `24`）。
 pub fn list_remote_versions(tool: &str) -> Result<Vec<RemoteVersion>, Error> {
     let tool = tool.trim();
     if tool.is_empty() {
@@ -263,7 +273,32 @@ pub fn list_remote_versions(tool: &str) -> Result<Vec<RemoteVersion>, Error> {
     ];
     let runner = stream::Runner::new();
     let text = stream::run_collect(&binary, &args, REMOTE_LIST_TIMEOUT, &runner)?;
-    parse::remote_versions(&text)
+    let mut versions = parse::remote_versions(&text)?;
+    for entry in &mut versions {
+        entry.line_request = updates::line_request(tool, &entry.version, entry.edition.as_deref());
+    }
+    Ok(versions)
+}
+
+/// 检查全局配置工具的可升级项（M11）：默认升级项、跨版本线候选与非致命提示。
+///
+/// 会访问网络（`mise outdated` / `mise latest`），由启动后台检查或用户手动触发。
+/// 只读：不写配置、不安装任何工具。
+pub fn check_tool_updates_report() -> Result<updates::UpdateReport, Error> {
+    updates::check_tool_updates()
+}
+
+/// 读取工具更新设置（启动检查开关）。
+pub fn get_update_settings(path: &std::path::Path) -> Result<update_settings::Loaded, Error> {
+    update_settings::load(path)
+}
+
+/// 保存工具更新设置；只写应用自己的 `config/updates.json`。
+pub fn save_update_settings(
+    path: &std::path::Path,
+    settings: &update_settings::UpdateSettings,
+) -> Result<(), Error> {
+    update_settings::save(path, settings)
 }
 
 /// 读取 registry 快照（`mise registry --json`），用于工具搜索。

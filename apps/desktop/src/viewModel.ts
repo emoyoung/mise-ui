@@ -12,6 +12,7 @@ import type {
   InstallPlan,
   InstallStatus,
   LifecycleAction,
+  LineCandidate,
   LifecycleElevation,
   LifecycleOutcome,
   LifecyclePlan,
@@ -38,7 +39,14 @@ import type {
   ShellIntegrationReport,
   ShellMode,
   ToolInstall,
-  ToolVersion
+  ToolVersion,
+  UpdatePolicy,
+  UpdateReport,
+  UpgradeEvent,
+  UpgradePlan,
+  UpgradePlanItem,
+  UpgradeSelection,
+  ToolUpdate
 } from "./api";
 
 /**
@@ -1044,6 +1052,8 @@ export function preflightNote(item: PreflightItem): string {
       return `本机同版本装的是 ${item.relatedVersion ?? installed}，但清单项没有发行版信息；先确认发行版再执行。`;
     case "versionUnspecified":
       return `未指定版本，由 mise 解析 latest；本机已有 ${installed}，无法离线判断是否会新增。`;
+    case "versionLine":
+      return `配置请求的是版本线 ${target}，由 mise 在线解析该线最新版本（可能高于列表中点击的版本）；本机已有 ${installed || "无已装版本"}，执行前请确认。`;
   }
 }
 
@@ -1086,6 +1096,8 @@ export function preflightShortNote(item: PreflightItem): string {
       return "发行版未知，需确认";
     case "versionUnspecified":
       return "版本未指定，由 mise 解析 latest";
+    case "versionLine":
+      return `版本线请求 ${item.version ?? ""}，由 mise 解析具体版本`;
     default:
       return "准备安装";
   }
@@ -1100,7 +1112,8 @@ export const PREFLIGHT_REASON_LABEL: Record<PreflightReason, string> = {
   versionRegression: "版本回退",
   editionDiffers: "发行版不同",
   editionUnknown: "发行版未指定",
-  versionUnspecified: "版本未指定"
+  versionUnspecified: "版本未指定",
+  versionLine: "版本线未指定具体版本"
 };
 
 /**
@@ -1136,6 +1149,9 @@ export function installPlanNote(plan: InstallPlan): string {
       ? `写入全局配置 ${plan.targetConfig}`
       : "写入全局配置（配置文件路径未报告）"
     : "不写配置：只下载到 mise 数据目录";
+  if (plan.prepareArgs && plan.prepareArgs.length > 0) {
+    return `版本线安装：${plan.display}；${target}。具体版本由 mise 在执行时按该线最新解析。`;
+  }
   return `将执行 ${plan.display}；${target}。`;
 }
 
@@ -2130,7 +2146,7 @@ export function projectRequestLabel(request: ProjectRequest): string {
 // ---------------------------------------------------------------------------
 
 export const HISTORY_NOTE =
-  "只记录本应用发起的安装动作，保存在应用数据目录的 history.sqlite3；不上报，也不读取 mise 的其他使用记录。";
+  "只记录本应用发起的安装与工具升级动作，保存在应用数据目录的 history.sqlite3；不上报，也不读取 mise 的其他使用记录。";
 
 /** 空态必须说明「为什么是空的」，而不是只显示一行占位。 */
 export const HISTORY_EMPTY_TEXT = "还没有操作记录。完成一次安装后，这里会显示时间、动作、结果与退出码。";
@@ -2142,6 +2158,7 @@ export const HISTORY_EXPORT_WARNING = "导出前提示：会包含本机工具�
 export function historyKindLabel(kind: string): string {
   if (kind === "install") return "单项安装";
   if (kind === "batch") return "批量安装";
+  if (kind === "upgrade") return "工具升级";
   return kind;
 }
 
@@ -2365,6 +2382,360 @@ export const MISE_MANUAL_COMMAND = [
 
 /** 首启「未装 mise」的一句话：不再解释应用与 mise 的关系。 */
 export const ONBOARDING_MISSING_LEAD = "本机尚未安装 mise。选择一种方式安装，完成后返回继续。";
+
+// ---------------------------------------------------------------------------
+// 工具更新与一键升级（M11）
+//
+// 检查与执行在 Rust（`crates/mise-core/src/updates.rs`）；这里只负责：
+// 把“当前请求 / 目标版本 / 版本线”翻译成中文、把用户选择映射成升级选择，
+// 以及把推送事件折成界面状态。
+// ---------------------------------------------------------------------------
+
+export const UPDATE_POLICY_LABEL: Record<UpdatePolicy, string> = {
+  latest: "跟随最新版",
+  line: "跟随版本线",
+  channel: "跟随通道",
+  exact: "精确锁定"
+};
+
+export function updatePolicyText(update: Pick<ToolUpdate, "policy" | "requested" | "lineRequest">): string {
+  if (update.policy === "latest") return "跟随最新版";
+  if (update.policy === "channel") return `跟随通道 ${update.requested}`;
+  if (update.policy === "exact") {
+    return update.lineRequest
+      ? `精确锁定 ${update.requested}（可改为跟随 ${update.lineRequest} 线）`
+      : `精确锁定 ${update.requested}`;
+  }
+  return `跟随 ${update.requested} 线`;
+}
+
+/** 卡片上的短策略标签：只补目标版本看不出来的升级范围，长说明留给详情与计划。 */
+export function updatePolicyShort(update: Pick<ToolUpdate, "policy" | "requested" | "lineRequest">): string {
+  if (update.policy === "latest") return "跟随最新版";
+  if (update.policy === "exact") {
+    return update.lineRequest ? `可改为跟随 ${update.lineRequest} 线` : "精确锁定";
+  }
+  if (update.policy === "channel") return `跟随 ${update.requested}`;
+  return `跟随 ${update.requested} 线`;
+}
+
+export function updateTargetLabel(item: Pick<ToolUpdate | LineCandidate, "current" | "target">): string {
+  return `${item.current} → ${item.target}`;
+}
+
+export function updateSummaryText(report: UpdateReport): string {
+  const items = report.items.length;
+  const lines = report.lineCandidates.length;
+  if (items === 0 && lines === 0) return "所有工具都是最新版本";
+  const parts: string[] = [];
+  if (items > 0) parts.push(`${items} 项可升级`);
+  if (lines > 0) parts.push(`${lines} 个新版本线可用`);
+  return parts.join(" · ");
+}
+
+/** 概览待办里的一行摘要：目标版本必须直接可见，不能只说“有更新”。 */
+export function updateTodoNote(report: UpdateReport, limit = 2): string {
+  const parts: string[] = [];
+  const shownItems = report.items.slice(0, limit);
+  for (const item of shownItems) {
+    parts.push(`${item.tool} ${item.current} → ${item.target}`);
+  }
+  if (report.items.length > limit) parts.push(`等 ${report.items.length} 项可升级`);
+  const candidateSlots = Math.max(report.items.length === 0 ? limit : 1, limit - shownItems.length);
+  const shownCandidates = report.lineCandidates.slice(0, candidateSlots);
+  for (const candidate of shownCandidates) {
+    parts.push(`${candidate.tool} 有新版本线 ${candidate.targetLine}（${candidate.target}）`);
+  }
+  if (report.lineCandidates.length > shownCandidates.length) {
+    parts.push(`等 ${report.lineCandidates.length} 个新版本线`);
+  }
+  if (parts.length === 0) return "打开升级面板查看目标版本。";
+  return `${parts.join(" · ")}。默认只升当前范围；新版本线需手动选择。`;
+}
+
+export function updateForTool(
+  report: UpdateReport,
+  tool: string
+): { item: ToolUpdate | null; candidates: LineCandidate[] } {
+  const key = tool.trim().toLowerCase();
+  return {
+    item: report.items.find((entry) => entry.tool.toLowerCase() === key) ?? null,
+    candidates: report.lineCandidates.filter((entry) => entry.tool.toLowerCase() === key)
+  };
+}
+
+export function updateKey(tool: string): string {
+  return `item:${tool.toLowerCase()}`;
+}
+
+export function lineCandidateKey(candidate: Pick<LineCandidate, "tool" | "targetLine">): string {
+  return `line:${candidate.tool.toLowerCase()}:${candidate.targetLine}`;
+}
+
+export type ExactUpgradeChoice = "line" | "keep";
+
+export function upgradeKeyTool(key: string, report: UpdateReport): string | null {
+  if (key.startsWith("item:")) {
+    const item = report.items.find((entry) => updateKey(entry.tool) === key);
+    return item?.tool ?? null;
+  }
+  if (key.startsWith("line:")) {
+    const candidate = report.lineCandidates.find((entry) => lineCandidateKey(entry) === key);
+    return candidate?.tool ?? null;
+  }
+  return null;
+}
+
+/** 默认只选中当前请求/同线可升级项；跨版本线候选默认不选中（M11）。 */
+export function defaultUpgradeKeys(report: UpdateReport, focus?: { tool: string; candidateLine?: string } | null): Set<string> {
+  if (focus) {
+    const key = focus.candidateLine
+      ? `line:${focus.tool.toLowerCase()}:${focus.candidateLine}`
+      : updateKey(focus.tool);
+    if (report.items.some((item) => updateKey(item.tool) === key) ||
+        report.lineCandidates.some((item) => lineCandidateKey(item) === key)) {
+      return new Set([key]);
+    }
+    // 卡片上的“有新版本线”入口没有同线更新时，直接选中该工具的新版本线。
+    const fallback = report.lineCandidates.find((item) => item.tool.toLowerCase() === focus.tool.toLowerCase());
+    return fallback ? new Set([lineCandidateKey(fallback)]) : new Set();
+  }
+  return new Set(report.items.map((item) => updateKey(item.tool)));
+}
+
+/** 同一工具只能选一个升级目标：跨线候选与同线升级互斥。 */
+export function toggleUpgradeKey(report: UpdateReport, selected: Set<string>, key: string): Set<string> {
+  const tool = upgradeKeyTool(key, report);
+  const next = new Set(selected);
+  if (next.has(key)) {
+    next.delete(key);
+    return next;
+  }
+  if (tool) {
+    for (const existing of [...next]) {
+      if (upgradeKeyTool(existing, report)?.toLowerCase() === tool.toLowerCase()) {
+        next.delete(existing);
+      }
+    }
+  }
+  next.add(key);
+  return next;
+}
+
+export function buildUpgradeSelections(
+  report: UpdateReport,
+  selected: Iterable<string>,
+  exactChoice: Record<string, ExactUpgradeChoice> = {}
+): UpgradeSelection[] {
+  const keys = new Set(selected);
+  const selections: UpgradeSelection[] = [];
+  for (const item of report.items) {
+    if (!keys.has(updateKey(item.tool))) continue;
+    if (item.policy === "exact" && item.lineRequest) {
+      const choice = exactChoice[item.tool.toLowerCase()] ?? "keep";
+      selections.push({
+        tool: item.tool,
+        mode: choice === "keep" ? "exact" : "line",
+        lineRequest: item.lineRequest,
+        current: item.current,
+        expectedTarget: item.target
+      });
+    } else {
+      selections.push({
+        tool: item.tool,
+        mode: "request",
+        lineRequest: null,
+        current: item.current,
+        expectedTarget: item.target
+      });
+    }
+  }
+  for (const candidate of report.lineCandidates) {
+    if (!keys.has(lineCandidateKey(candidate))) continue;
+    selections.push({
+      tool: candidate.tool,
+      mode: "line",
+      lineRequest: candidate.targetLine,
+      current: candidate.current,
+      expectedTarget: candidate.target
+    });
+  }
+  return selections;
+}
+
+export function upgradePlanNote(plan: UpgradePlan): string {
+  const parts = [`${plan.items.length} 项升级`];
+  if (plan.writesConfig > 0) {
+    parts.push(`写入配置 ${plan.writesConfig} 项`);
+  } else {
+    parts.push("不改配置请求");
+  }
+  return parts.join(" · ");
+}
+
+export function upgradePlanItemNote(item: UpgradePlanItem): string {
+  if (item.nextRequest) {
+    return item.mode === "exact"
+      ? `保持精确锁定：${item.requested} → ${item.nextRequest}`
+      : `配置请求：${item.requested} → ${item.nextRequest}`;
+  }
+  return `配置请求不变（${item.requested}）`;
+}
+
+export function upgradePlanTargetLocation(item: UpgradePlanItem): string | null {
+  if (!item.writesConfig) return null;
+  return item.targetConfig ? `写入 ${item.targetConfig}` : "写入全局配置（路径未报告）";
+}
+
+export type UpgradeLogLine = {
+  stream: "stdout" | "stderr";
+  line: string;
+  transient?: boolean;
+  key?: string;
+};
+
+export type UpgradeResultSummary = {
+  cancelled: boolean;
+  succeeded: number;
+  failed: number;
+  cancelledItems: number;
+  skipped: number;
+  failedTools: string[];
+};
+
+export type UpgradeState =
+  | { status: "select" }
+  | { status: "planning"; selections: UpgradeSelection[] }
+  | { status: "confirm"; selections: UpgradeSelection[]; plan: UpgradePlan }
+  | {
+      status: "running";
+      selections: UpgradeSelection[];
+      plan: UpgradePlan;
+      index: number;
+      total: number;
+      tool: string;
+      current: string;
+      target: string;
+      logs: UpgradeLogLine[];
+      failedTools: string[];
+      succeededTools: string[];
+      cancelRequested: boolean;
+    }
+  | { status: "done"; selections: UpgradeSelection[]; plan: UpgradePlan; result: UpgradeResultSummary }
+  | { status: "error"; selections?: UpgradeSelection[]; plan?: UpgradePlan | null; message: string };
+
+export function upgradeStarted(selections: UpgradeSelection[], plan: UpgradePlan): UpgradeState {
+  return {
+    status: "running",
+    selections,
+    plan,
+    index: 0,
+    total: plan.items.length,
+    tool: "",
+    current: "",
+    target: "",
+    logs: [],
+    failedTools: [],
+    succeededTools: [],
+    cancelRequested: false
+  };
+}
+
+export function applyUpgradeEvent(state: UpgradeState, event: UpgradeEvent): UpgradeState {
+  if (event.kind === "failed") {
+    return {
+      status: "error",
+      selections: state.status === "running" ? state.selections : undefined,
+      plan: state.status === "running" ? state.plan : undefined,
+      message: event.message
+    };
+  }
+  if (event.kind === "done") {
+    if (state.status !== "running") return state;
+    return {
+      status: "done",
+      selections: state.selections,
+      plan: state.plan,
+      result: {
+        cancelled: event.cancelled,
+        succeeded: event.succeeded,
+        failed: event.failed,
+        cancelledItems: event.cancelledItems,
+        skipped: event.skipped,
+        failedTools: state.failedTools
+      }
+    };
+  }
+  if (state.status !== "running") return state;
+
+  if (event.kind === "started") {
+    return {
+      ...state,
+      index: event.index,
+      total: event.total,
+      tool: event.tool,
+      current: event.current,
+      target: event.target,
+      logs: trimLogs([
+        ...state.logs,
+        { stream: "stdout", line: `▶ ${event.command}` }
+      ])
+    };
+  }
+  if (event.kind === "line") {
+    const key = batchLogKey(event.line);
+    const entry: UpgradeLogLine = {
+      stream: event.stream,
+      line: event.line,
+      transient: event.transient,
+      key
+    };
+    if (!entry.transient) {
+      return { ...state, logs: trimLogs([...state.logs, entry]) };
+    }
+    const existingIndex = key
+      ? state.logs.findIndex((candidate) => candidate.transient && candidate.key === key)
+      : -1;
+    if (existingIndex >= 0) {
+      const next = [...state.logs];
+      next[existingIndex] = entry;
+      return { ...state, logs: next };
+    }
+    return { ...state, logs: trimLogs([...state.logs, entry]) };
+  }
+
+  const succeededTools =
+    event.status === "succeeded" ? [...state.succeededTools, event.tool] : state.succeededTools;
+  const failedTools =
+    event.status === "failed" ? [...state.failedTools, event.tool] : state.failedTools;
+  const label =
+    event.status === "succeeded"
+      ? `✓ ${event.tool} ${event.current} → ${event.target} 完成`
+      : event.status === "cancelled"
+        ? `■ ${event.tool} 已取消`
+        : `✗ ${event.tool} 升级失败（退出码 ${event.exitCode ?? "未报告"}）`;
+  return {
+    ...state,
+    succeededTools,
+    failedTools,
+    logs: trimLogs([
+      ...state.logs.filter((entry) => !entry.transient),
+      {
+        stream: event.status === "failed" ? "stderr" : "stdout",
+        line: label
+      }
+    ])
+  };
+}
+
+export function upgradeResultNote(result: UpgradeResultSummary): string {
+  const head = result.cancelled ? "已取消" : result.failed > 0 ? "部分完成" : "全部完成";
+  const parts = [`成功 ${result.succeeded}`];
+  if (result.failed) parts.push(`失败 ${result.failed}`);
+  if (result.cancelledItems) parts.push(`取消 ${result.cancelledItems}`);
+  if (result.skipped) parts.push(`未执行 ${result.skipped}`);
+  return `${head}：${parts.join(" · ")}。`;
+}
 
 /** 首启「已装 mise」的一句话：状态 + 下一步。 */
 export function onboardingReadyLead(version: string): string {

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
+  DEFAULT_UPDATE_SETTINGS,
   basketFailure,
   cancelBatch,
+  checkToolUpdates,
   detectMise,
   errorText,
   getNetworkConfig,
   getSettings,
+  getUpdateSettings as fetchUpdateSettings,
   isMiseMissing,
   isTauri,
   listTools,
@@ -21,6 +24,7 @@ import {
   saveBasket,
   saveMiseLocation,
   saveNetworkConfig,
+  saveUpdateSettings as persistUpdateSettings,
   scanProject,
   startBatch,
   type Basket,
@@ -30,7 +34,8 @@ import {
   type MiseLocation,
   type NetworkConfig,
   type Scope,
-  type ToolInstall
+  type ToolInstall,
+  type UpdateSettings
 } from "./api";
 import {
   EMPTY_BASKET,
@@ -60,6 +65,9 @@ import {
   type NetworkState,
   type OnboardingState,
   type PreflightState,
+  type UpdateSettingsState,
+  type UpdateState,
+  type UpgradeFocus,
   type View
 } from "./appTypes";
 import { BrowserCard, ErrorCard, LoadingCard, MissingCard } from "./components/StateCards";
@@ -77,6 +85,7 @@ import { ToolsPage } from "./pages/ToolsPage";
 import { BasketDrawer } from "./features/basket/BasketDrawer";
 import { PlanDialog } from "./features/install/PlanDialog";
 import { OnboardingOverlay } from "./features/onboarding/OnboardingOverlay";
+import { UpgradeDialog } from "./features/updates/UpgradeDialog";
 
 /**
  * 应用外壳：只负责「取数、跨页状态、页面切换」。
@@ -95,6 +104,14 @@ export default function App() {
   const [preflight, setPreflight] = useState<PreflightState>({ status: "idle" });
   const [batch, setBatch] = useState<BatchState>(EMPTY_BATCH);
   const [onboarding, setOnboarding] = useState<OnboardingState>(null);
+  // 工具更新（M11）：启动后台检查与手动检查共用一份状态。
+  const [updates, setUpdates] = useState<UpdateState>({ status: "idle" });
+  const [updateSettings, setUpdateSettings] = useState<UpdateSettingsState>({ status: "idle" });
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeFocus, setUpgradeFocus] = useState<UpgradeFocus | null>(null);
+  const updatesRef = useRef<UpdateState>({ status: "idle" });
+  const updateChecking = useRef(false);
+  const startupCheckRequested = useRef(false);
   // 首启判定是异步的：界面与验收脚本都需要区分「还在读」和「确认不显示」。
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
   /** 工具页搜索框的聚焦信号：概览「安装新工具」跳转时递增。 */
@@ -143,6 +160,98 @@ export default function App() {
     } catch (error) {
       setNetwork({ status: "error", message: errorText(error) });
     }
+  }, []);
+
+  useEffect(() => {
+    updatesRef.current = updates;
+  }, [updates]);
+
+  const loadUpdateSettings = useCallback(async () => {
+    if (!isTauri()) {
+      setUpdateSettings({
+        status: "ready",
+        view: { path: "", settings: DEFAULT_UPDATE_SETTINGS, recovered: false }
+      });
+      return;
+    }
+    setUpdateSettings({ status: "loading" });
+    try {
+      setUpdateSettings({ status: "ready", view: await fetchUpdateSettings() });
+    } catch (error) {
+      setUpdateSettings({ status: "error", message: errorText(error) });
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadUpdateSettings();
+  }, [loadUpdateSettings]);
+
+  /**
+   * 运行一次工具更新检查（M11）。启动触发与手动触发共用：
+   * 检查中不重复发起；失败保留上一次结果供界面回退显示。
+   */
+  const runUpdateCheck = useCallback(async (trigger: "startup" | "manual" = "manual") => {
+    if (!isTauri() || updateChecking.current) return;
+    updateChecking.current = true;
+    const current = updatesRef.current;
+    const previous =
+      current.status === "ready"
+        ? current.report
+        : current.status === "checking"
+          ? current.previous
+          : current.status === "error"
+            ? current.previous
+            : undefined;
+    const checkedAt =
+      current.status === "ready" || current.status === "checking" || current.status === "error"
+        ? current.checkedAt
+        : undefined;
+    setUpdates({ status: "checking", previous, checkedAt });
+    try {
+      const report = await checkToolUpdates();
+      setUpdates({
+        status: "ready",
+        report,
+        checkedAt: new Date().toISOString(),
+        trigger
+      });
+    } catch (error) {
+      setUpdates({ status: "error", message: errorText(error), previous, checkedAt });
+    } finally {
+      updateChecking.current = false;
+    }
+  }, []);
+
+  // 启动检查：等 mise 就绪与设置读取完成后触发一次；设置读取失败时静默跳过，保留手动检查。
+  useEffect(() => {
+    if (!isTauri() || startupCheckRequested.current) return;
+    if (state.status !== "ready") return;
+    if (updateSettings.status === "idle" || updateSettings.status === "loading") return;
+    startupCheckRequested.current = true;
+    if (updateSettings.status === "ready" && updateSettings.view.settings.checkOnStartup) {
+      void runUpdateCheck("startup");
+    }
+  }, [state.status, updateSettings, runUpdateCheck]);
+
+  const saveUpdateSetting = useCallback(async (settings: UpdateSettings) => {
+    const view = await persistUpdateSettings(settings);
+    setUpdateSettings({ status: "ready", view });
+    return view;
+  }, []);
+
+  const openUpgrade = useCallback((focus: UpgradeFocus | null = null) => {
+    const current = updatesRef.current;
+    const report =
+      current.status === "ready"
+        ? current.report
+        : current.status === "checking"
+          ? current.previous
+          : current.status === "error"
+            ? current.previous
+            : undefined;
+    if (!report) return;
+    setUpgradeFocus(focus);
+    setUpgradeOpen(true);
   }, []);
 
   // 启动时读一次本地配置（不联网）：计划与批量要在下载前显示「用的是什么源」。
@@ -210,6 +319,11 @@ export default function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const handleUpgradeDone = useCallback(() => {
+    void load();
+    void runUpdateCheck("manual");
+  }, [load, runUpdateCheck]);
 
   const readBasket = useCallback(async () => {
     if (!isTauri()) {
@@ -606,6 +720,8 @@ export default function App() {
               state={state}
               basketCount={basketCount ?? 0}
               pendingVerify={pendingVerify}
+              updates={updates}
+              onOpenUpgrade={openUpgrade}
               onOpenBasket={() => setBasketOpen(true)}
               onBrowseTools={browseTools}
               onOpenInstalled={() => setView("installed")}
@@ -630,6 +746,9 @@ export default function App() {
               state={state}
               basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
               basketWritable={basket.status === "ready"}
+              updates={updates}
+              onCheckUpdates={() => void runUpdateCheck("manual")}
+              onOpenUpgrade={openUpgrade}
               onSetDefault={(item) => openPlan(item, "default")}
               onInstallVersion={(item) => openPlan(item, "install")}
               onAddToBasket={addToBasket}
@@ -653,8 +772,10 @@ export default function App() {
             <DiagnosticsPage
               state={state}
               platform={platformFamily(navigator.userAgent)}
+              updates={updates}
+              onCheckUpdates={() => void runUpdateCheck("manual")}
+              onOpenUpgrade={openUpgrade}
               onRedetect={() => void load()}
-              onOpenInstall={browseTools}
             />
           )}
           {state.status === "ready" && view === "project" && (
@@ -665,8 +786,11 @@ export default function App() {
             <SettingsPage
               state={network}
               location={location}
+              updateSettings={updateSettings}
               miseDataDir={lastDataDir}
               onReload={() => void loadNetwork()}
+              onReloadUpdateSettings={() => void loadUpdateSettings()}
+              onSaveUpdateSettings={saveUpdateSetting}
               onReveal={(path) => revealPath(path)}
               onSaveLocation={async (next: MiseLocation) => {
                 const view = await saveMiseLocation(next);
@@ -717,6 +841,26 @@ export default function App() {
         onOpenSettings={openNetworkSettings}
         onEnableMirror={enableMirror}
       />
+
+      {upgradeOpen && (
+        <UpgradeDialog
+          key={`${upgradeFocus?.tool ?? "all"}:${upgradeFocus?.candidateLine ?? ""}`}
+          report={
+            updates.status === "ready"
+              ? updates.report
+              : updates.status === "checking" || updates.status === "error"
+                ? (updates.previous ?? { items: [], lineCandidates: [], warnings: [] })
+                : { items: [], lineCandidates: [], warnings: [] }
+          }
+          focus={upgradeFocus}
+          rows={networkRows}
+          onClose={() => {
+            setUpgradeOpen(false);
+            setUpgradeFocus(null);
+          }}
+          onDone={handleUpgradeDone}
+        />
+      )}
 
       {planTarget && (
         <PlanDialog
