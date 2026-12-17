@@ -1,6 +1,6 @@
 # 并行开发协议
 
-Last updated: 2026-12-09
+Last updated: 2026-12-17
 Status: 生效（依据 ADR-0021）
 
 多会话并行开发的操作约定。目的不是"用上工作树"，而是把冲突从**不可预测**降为**可预测**：
@@ -17,8 +17,7 @@ Status: 生效（依据 ADR-0021）
 | `../mise-ui-m4` | `feat/m4-lifecycle` | M4-01、M4-03、M4-04 | `crates/mise-core/src/install_method.rs`、`pages/DiagnosticsPage.tsx` |
 | `../mise-ui-m5` | `feat/m5-project-scan` | M5-01 | `crates/mise-core/src/project.rs`、`pages/ProjectPage.tsx`、`features/project/` |
 
-所有特性树都从 `refactor/frontend-split` 开出。**不要**从更早的提交开新树：
-那会拿到 2094 行的单文件 `App.tsx`，等于把冲突重新引进来。
+上表是历史分工。新任务从最新 main 开出，有公共依赖时优先合并公共改动。
 
 ## 共享注册点（只追加，不重排）
 
@@ -131,22 +130,12 @@ git -c http.proxy=http://127.0.0.1:7897 push -u origin <branch>
 
 `gh` 走 Go 的 TLS 栈，用默认环境代理即可。**不要**用关闭 TLS 校验的方式绕过网络问题。
 
-## 文档单写者
+## 交接与合并
 
-`docs/STATUS.md`、`CHANGELOG.md`、`ROADMAP.md`、`docs/design/styleguide.html` 每任务都要改，
-多人同时改必然互相覆盖（本仓库已发生过一次）。
-
-- 特性树**不直接改**上述文件；把事实写进 `docs/notes/<branch>.md`（一树一文件，永不冲突）；
-- 合并时由集成树按 `docs/notes/<branch>.md` 统一改写 STATUS / CHANGELOG，并重建 styleguide；
-- 例外：`DECISIONS.md` 的新 ADR 由该树自己追加到**文件末尾**，开工时先占编号。
-
-## 合并顺序
-
-`refactor` → `m3` → `m4` → `m5`。
-
-- 特性树都基于 refactor，先合 refactor 才能让后续 PR 的 diff 只含自己的改动；
-- m4 与 m5 之间无依赖，顺序可换，但 `docs/design/styleguide.html` 只由集成树重建一次，
-  避免三棵树各自生成导致 `check-design` 互相判定失败。
+- 每个功能从最新 main 建独立工作树。公共接口先合并，依赖它的分支再同步。独立分支没有冲突时无需逐个追平 main。
+- 验证和待办留在 PR。用户可见变化各写一个 `docs/changes/<topic>.md`，重要决策各写一个 `docs/decisions/<topic>.md`。里程碑与发布由一人汇总，日常无需集成分支。
+- 改 CSS 的分支运行 `node docs/design/build.mjs` 并提交生成物。冲突时先合并源文件，再重新生成，不手工拼接 HTML。
+- 推送前跑 `pnpm check`，检查范围与合并条件见 [贡献指南](../../CONTRIBUTING.md)。
 
 ## 禁区
 

@@ -43,6 +43,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 ### 代码与文档
 
 - [ ] `STATUS.md` 反映本次发布内容与验证
+- [ ] 将 `docs/changes/` 下的变更片段整理到 Unreleased，删除已收录的片段
 - [ ] `CHANGELOG.md` 将 `Unreleased` 改为目标版本与日期
 - [ ] 已创建 `docs/RELEASE-NOTES-<version>.md`（正文即 GitHub Release 说明，缺文件则 release job 失败）
 - [ ] `node tools/check-version.mjs` 通过（版本号 9 处一致）
@@ -53,7 +54,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 
 ### 构建
 
-- [ ] CI 全绿（Windows 必跑；macOS/Linux 按阶段）
+- [ ] 在待发布提交手动运行 CI，确认三平台全部通过
 - [ ] 产物包含 updater 签名（启用自动更新后）
 - [ ] Windows 安装包可安装/卸载/覆盖升级
 - [ ] 安装包在干净 Windows VM 上通过 smoke test
@@ -80,7 +81,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 
 ## 发布步骤
 
-1. 从 `main` 创建 `release/x.y.z` 分支（仅版本/CHANGELOG/发布说明变更）。
+1. 从 `main` 创建 `release/x.y.z` 分支（版本、变更片段汇总、发布说明与验收记录）。
 2. 用 `node tools/check-version.mjs --sync x.y.z` 更新版本号并跑 `node tools/check-version.mjs` 校验；更新 CHANGELOG；写 `docs/RELEASE-NOTES-<version>.md`；跑完整检查；提交 `chore: release x.y.z`。
 3. 合并回 `main`（squash 或 merge commit，按仓库规则）。
 4. 打 annotated tag `vX.Y.Z` 并推送；`.github/workflows/release.yml` 构建三平台产物并从 `docs/RELEASE-NOTES-<version>.md` 读取 Release 说明创建 Release。
@@ -92,8 +93,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 
 ```bash
 pnpm install
-pnpm check                                   # docs / version / design / prototype / web build
-cargo test -p mise-core
+pnpm check:all                               # 本机全量检查
 pnpm tauri build                             # 产出 NSIS 安装包
 ```
 

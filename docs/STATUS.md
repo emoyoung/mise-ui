@@ -6,6 +6,8 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 
 ## Current state
 
+DEV-01 · 本地检查与历史回放已通过。普通 PR 在描述里交接，用户可见变化写独立片段。按改动选择检查，远端结果见对应 PR 的 Checks。
+
 **能做什么**
 
 识别与安装 mise
@@ -158,6 +160,8 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
 
 ## Verification
+
+2026-12-17 DEV-01 · `pnpm check:all` 通过（范围测试 11、UI 157、Rust 232 + 10 夹具、格式、规则、前端构建与本机桌面检查）。隔离仓库用 `git merge-tree` 重演 #30/#31，保留其他改动，仅停止每分支改 STATUS 并拆分 CHANGELOG 时，冲突从 2 个文件降到 0。工作流 YAML 解析通过，`node tools/check-scope.mjs --ci` 对 25 个合并提交模拟 PR、push、手动触发共 75 组；按现有六作业基准，PR 作业数由 150 减为 107。未测远端耗时。
 
 2026-12-17 版本号脚本 `tools/check-version.mjs`：
 
@@ -601,6 +605,8 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-17（DEV-01）** — 改用 PR 交接与独立变更片段，按范围选择本地与 CI 检查。
+
 - **2026-12-17（版本号脚本与校验）** — 新增 `tools/check-version.mjs`：单一来源 `apps/desktop/src-tauri/tauri.conf.json` 的 `version`，校验/同步其余 8 组位置（根/桌面 `package.json`、两个 `Cargo.toml`、`appTypes.ts`、`mise_install.rs`、`network.rs` 的 User-Agent、`Cargo.lock` 的 mise-core/mise-ui 两个 `[[package]]` 块）；支持 `--check` / `--sync [<version>]`，结构缺失与源头非 SemVer 报错。已接入 `pnpm check` 与 CI `docs / prototype` 作业；`RELEASING.md` 版本策略与发布步骤同步，CHANGELOG 记入 Unreleased。验证：check-version 失败/同步自测、`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check` 全过，版本号保持 0.1.0。
 - **2026-12-17（Release 说明按 tag 读取）** — `.github/workflows/release.yml` 的 `releaseBody` 改为 `steps.release_notes.outputs.body`，新增 `Load release notes`（`shell: bash`，checkout 后、构建前）：按 `GITHUB_REF_NAME` 去掉 `v` 定位 `docs/RELEASE-NOTES-<version>.md`，缺文件或非 `v*` ref（含 `workflow_dispatch`）直接失败；`RELEASE-NOTES-0.1.0.md` 改为纯 Release 正文，内部发布前清单移到 `docs/notes/release-checklist-0.1.0.md`；`RELEASING.md` 补约定与检查项，CHANGELOG 记入 Unreleased。验证：`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check`、读取步骤本地三例模拟全过。
 - **2026-12-17（M11 交互优化）** — 针对“想指定版本的交互是否受困扰”调整：工具详情去掉全局「跟随版本线 / 精确锁定」开关，改为行级动作——具体版本（全部/稳定版）默认「锁定此版本」写精确版本，有规则时另给 ghost「跟随 X 线」（title 标当前目标）；LTS 视图主操作「跟随 X 线」、次操作「锁定此版本」。精确 pin 升级默认改为「保持锁定」（`mise use --global --pin`），「升级后跟随 X 线」需显式切换；版本线安装计划与预检说明写明“具体版本由 mise 在执行时按该线最新解析”；「设为默认」若把版本线改为精确版本，`InstallPlan.config_note` 在计划弹层提醒。预览实际验证行级按钮、默认计划命令与精确 pin 行为；`cargo test -p mise-core --lib` 232、`pnpm test:ui` 157、`tsc` 通过。
@@ -648,12 +654,20 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Handoff
 
+```text
+Handoff:
+- Last verified: DEV-01 · pnpm check:all 通过，历史 PR 回放 25 组通过
+- Next: M11-06 在隔离环境验证升级写入
+- Blocked by: 真实升级需要隔离配置
+- Files to read: CONTRIBUTING.md, .github/workflows/ci.yml, tools/check-scope.mjs
+```
+
 ### 新窗口接手清单（按顺序做，10 分钟能进入状态）
 
 1. 读 [AGENTS.md](../AGENTS.md) → 本文件 → [ROADMAP.md](ROADMAP.md) → [DECISIONS.md](DECISIONS.md)（重点 ADR-0012/0017/0020/0033/0034/0035）。
-2. 确认环境可跑：`pnpm install` → `pnpm test:core`（168 单测 + 10 夹具）→ `pnpm test:ui`（108 项）→ `pnpm build` → `pnpm check`。
+2. 首次准备环境运行 `pnpm install`，日常先用 `pnpm check:plan` 预览，再运行 `pnpm check`。
 3. 想动 UI 前先读 [design/README.md](design/README.md) 与 `DESIGN-SYSTEM.md`：**先令牌、再组件、再页面**，否则 `check-design.mjs` 会拦颜色字面量与 <12px 字号。
-4. 直接在 `main` 上开发会被拒绝（分支保护 + `enforce_admins`）：**建分支 → 提交 → 开 PR → 四作业绿 → squash 合并**。
+4. 直接在 `main` 上开发会被拒绝（分支保护 + `enforce_admins`）：**建分支 → 提交 → 开 PR → 必需检查通过或按范围跳过 → squash 合并**。
 
 ### 本机特殊事项（踩过的坑，别重踩）
 

@@ -43,7 +43,7 @@ See [STATUS](docs/STATUS.md) (Chinese) and [ROADMAP](docs/ROADMAP.md) for detail
 
 ```bash
 pnpm install
-pnpm check          # docs, design system, prototype, web build
+pnpm check          # checks selected by changed files (pnpm check:all for all local checks)
 pnpm test:ui        # view-model tests
 pnpm tauri dev      # desktop shell; needs Rust and the Tauri prerequisites
 ```

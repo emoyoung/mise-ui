@@ -12,15 +12,20 @@
     "dev": "pnpm --filter @mise-ui/desktop dev",
     "build": "pnpm --filter @mise-ui/desktop build",
     "tauri": "mise x rust -- pnpm --dir apps/desktop exec tauri",
-    "test:core": "mise x rust -- cargo test -p mise-core",
+    "test:core": "mise x rust -- cargo test --locked -p mise-core",
     "test:live": "mise x rust -- cargo test -p mise-core --test live -- --ignored --nocapture",
     "check:docs": "node tools/check-docs.mjs",
     "check:version": "node tools/check-version.mjs",
     "check:prototype": "node tools/check-prototype.mjs",
     "check:desktop": "node tools/check-desktop.mjs",
     "check:design": "node tools/check-design.mjs",
-    "check": "node tools/check-docs.mjs && node tools/check-version.mjs && node tools/check-design.mjs && node tools/check-prototype.mjs && pnpm build",
+    "check": "node tools/check.mjs",
     "test:ui": "node --experimental-strip-types --test apps/desktop/src/viewModel.test.ts apps/desktop/src/features/tools/toolIcons.test.ts",
-    "preview:ui": "pnpm --filter @mise-ui/desktop exec vite --port 1421 --strictPort"
+    "preview:ui": "pnpm --filter @mise-ui/desktop exec vite --port 1421 --strictPort",
+    "check:plan": "node tools/check-scope.mjs",
+    "check:rules": "node --test tools/check-scope.test.mjs && node tools/check-docs.mjs && node tools/check-version.mjs && node tools/check-design.mjs && node tools/check-prototype.mjs",
+    "check:fmt": "mise x rust -- cargo fmt --all -- --check",
+    "check:shell": "mise x rust -- cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml",
+    "check:all": "node tools/check.mjs --all"
   }
 }

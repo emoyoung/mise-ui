@@ -1,8 +1,8 @@
 # 决策记录（ADR）
 
-Last updated: 2026-12-08
+Last updated: 2026-12-17
 
-本文件记录**已接受**的产品与架构决策。新决策只追加，不重写历史；被取代时标注 `Superseded by ADR-XXXX`。
+本文件记录**已接受**的产品与架构决策。新决策在 [decisions/](decisions/) 按主题独立建档，保留历史编号；被取代时标注 `Superseded by ADR-XXXX`。
 
 格式：Context / Decision / Consequences / Alternatives。
 
@@ -198,6 +198,8 @@ v0.1 只扫描并展示项目请求的工具/版本与差异，不写项目配�
 ---
 
 ## ADR-0009 — 文档状态由仓库维护，STATUS 是唯一当前事实
+
+> 日常交接与变更记录部分由 [DEV-01](decisions/parallel-checks.md) 更新。
 
 **Date:** 2026-12-07
 **Status:** Accepted

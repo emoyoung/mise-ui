@@ -22,7 +22,7 @@ Read, in order:
 ## Verification before you ask for review
 
 ```bash
-pnpm check                                   # docs, design system, prototype, web build
+pnpm check                                   # checks selected by changed files
 cargo test -p mise-core
 pnpm test:ui
 ```
@@ -41,17 +41,17 @@ UI changes additionally require opening the real app: start the shell with a loc
 
 | Change | Update |
 | --- | --- |
-| Any code or interaction | `docs/STATUS.md` (state, verification, next) |
-| User-visible behaviour or copy | `CHANGELOG.md`, and `docs/PRODUCT.md` if semantics changed |
-| Architecture, stack, data flow | `docs/ARCHITECTURE.md` plus a new entry in `docs/DECISIONS.md` |
-| Visual rules | `docs/design/DESIGN-SYSTEM.md`, `docs/design/styleguide.html`, `CHANGELOG.md` |
+| Any code or interaction | PR description with verification and remaining work |
+| User-visible behaviour or copy | `docs/changes/<topic>.md`, and `docs/PRODUCT.md` if semantics changed |
+| Architecture, stack, data flow | `docs/ARCHITECTURE.md` plus a new file in `docs/decisions/` |
+| Visual rules | `docs/design/DESIGN-SYSTEM.md`, `docs/design/styleguide.html`, `docs/changes/<topic>.md` |
 | New dependency or build step | `README.md` and `CONTRIBUTING.md` |
 
-STATUS holds current facts, ROADMAP holds plans, DECISIONS holds reasons, CHANGELOG holds user-visible changes. Do not copy one into another.
+Update STATUS and ROADMAP at milestones or planning changes. At release, fold change fragments into CHANGELOG and remove the included fragments.
 
 ## Commits and pull requests
 
-Conventional Commits. Keep one logical change per commit, explain the motivation in the body, and list the verification commands you actually ran. Pull requests must tick the documentation checklist; `main` is protected and requires a green CI.
+Conventional Commits. Keep one logical change per commit, explain the motivation in the body, and list the verification commands you actually ran. Pull requests must tick the documentation checklist; `main` is protected and requires the applicable checks to pass. External contributions need maintainer review. Use `pnpm check:plan` to preview PR jobs and `pnpm check:all` for all local checks.
 
 ## License
 
