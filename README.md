@@ -116,7 +116,9 @@ pnpm dev                     # 只起前端（mock 数据，不调用真实 mise
 pnpm tauri dev               # 起完整桌面应用（调用真实 mise）
 pnpm test:ui                 # 前端纯函数测试
 pnpm test:core               # Rust 核心测试
-pnpm check                   # 文档 + 设计 + 原型 + 构建校验
+pnpm check:plan              # 预览本分支 PR 会跑的作业
+pnpm check                   # 按变更范围验证，含工作区的新文件
+pnpm check:all               # 本机全量检查，含 Rust 与桌面壳
 ```
 
 发布：

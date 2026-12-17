@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件是后续会话、代理和贡献者的交接协议。**先读状态，再动手；改完代码，必须更新状态。**
+本文件是后续会话、代理和贡献者的交接协议。**先读状态，再动手；普通任务在 PR 交接，里程碑和发布时集中更新状态。**
 
 ## 开始任何任务前
 
@@ -8,7 +8,7 @@
 
 1. [docs/STATUS.md](docs/STATUS.md) — 当前里程碑、最后验证、下一步
 2. [docs/ROADMAP.md](docs/ROADMAP.md) — 任务编号与验收标准
-3. [docs/DECISIONS.md](docs/DECISIONS.md) — 已接受的决策，不要静默推翻
+3. [docs/DECISIONS.md](docs/DECISIONS.md) 与 [独立决策](docs/decisions/) — 已接受的决策，不要静默推翻
 4. [docs/PRODUCT.md](docs/PRODUCT.md) — 产品行为与术语
 5. 涉及技术边界时读 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 6. 涉及 UI 时读 [docs/design/README.md](docs/design/README.md)，再读 [docs/design/DESIGN-SYSTEM.md](docs/design/DESIGN-SYSTEM.md)（设计规则，强制）
@@ -18,19 +18,20 @@
 ## 任务与状态
 
 - 只做 `STATUS.md` 的 “Next actions” 或用户明确要求的任务。
-- 使用 `ROADMAP.md` 中的任务 ID（如 `M1-03`）。新任务先加进路线图，再开工。
-- 开始任务时将状态改为 `In progress`，完成后改为 `Done`，并附验证命令。
-- 没有验证证据不得写 `Done`。验证结果写入 `STATUS.md` 的 “Verification” 区域。
+- 已规划任务引用路线图 ID。新功能规划时登记，普通修复、文案与维护可直接引用 issue 或描述任务。
+- 日常进度、验证命令与结果、待办和阻塞写入 PR 描述，未开 PR 时在交接回复说明。无需单独提交合并记录。
+- 里程碑、发布或优先级调整时由一人汇总 STATUS 和 ROADMAP。没有验证证据不得写 Done。
+- 推送前跑 `pnpm check`，用 `pnpm check:plan` 预览 PR 检查范围。必需检查通过、对话已解决且无冲突时，独立 PR 无需为追平 main 再推一次。跨平台失败需排查，发布前全量验证。
 
 ## 每次改动后的文档义务
 
 | 改动类型 | 必须更新 |
 | --- | --- |
-| 任何代码/交互改动 | `docs/STATUS.md`（状态、验证、下一步） |
-| 用户可见行为或文案 | `CHANGELOG.md`、`docs/PRODUCT.md`（若语义变化） |
-| 架构、技术栈、数据流 | `docs/ARCHITECTURE.md`，新增 `docs/DECISIONS.md` 条目 |
+| 普通代码/交互改动 | PR 描述记录验证和待办 |
+| 用户可见行为或文案 | `docs/changes/<topic>.md`、`docs/PRODUCT.md`（若语义变化） |
+| 架构、技术栈、数据流 | `docs/ARCHITECTURE.md`，在 `docs/decisions/<topic>.md` 记录新决策 |
 | UI/流程/页面 | `docs/design/README.md`；必要时重生成截图 |
-| 视觉样式（颜色/字号/间距/组件） | `docs/design/DESIGN-SYSTEM.md`、`docs/design/styleguide.html`、`CHANGELOG.md` |
+| 视觉样式（颜色/字号/间距/组件） | `docs/design/DESIGN-SYSTEM.md`、`docs/design/styleguide.html`、变更片段 |
 | 发布、签名、更新渠道 | `docs/RELEASING.md` |
 | 新增依赖、构建命令、开发环境 | `CONTRIBUTING.md`、`README.md` |
 | 路线/优先级变化 | `docs/ROADMAP.md`、`docs/STATUS.md` |
@@ -58,7 +59,7 @@ Overall: ...
 
 ## 交接格式
 
-结束一次工作前，在 `STATUS.md` 留下可复制的最小交接：
+汇总里程碑或发布时，在 `STATUS.md` 留下可复制的最小交接：
 
 ```text
 Handoff:
@@ -84,9 +85,9 @@ Handoff:
 
 ## 文档维护节奏
 
-- **每个 PR**：更新 STATUS；用户可见则更新 CHANGELOG。
+- **每个 PR**：写验证结果；用户可见则新增独立变更片段。
 - **每个里程碑**：更新 ROADMAP 状态与验收结果；补 ADR。
-- **每次发布**：更新 STATUS、CHANGELOG、RELEASING 记录与版本号。
+- **每次发布**：将片段汇入 CHANGELOG 后删除已收录片段，更新 STATUS、RELEASING 与版本号。
 - **每月**：检查过时截图、失效链接、未决问题；清理已完成任务，不删历史 ADR。
 
 ## 目录约定

@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你愿意参与 mise-ui。项目处于 **v0.1.0 发布前**：M0–M4 与 M6 已实现并在真机验证过主链路，只剩发布与发布后才能做的验证（见 [docs/STATUS.md](docs/STATUS.md)）。现在最有价值的贡献是干净 Windows 上的 smoke test、首启与清单的文案评审，以及 macOS / Linux 的运行时验证。
+感谢你愿意参与 mise-ui。v0.1.0 已发布（见 [docs/STATUS.md](docs/STATUS.md)）。现在最有价值的贡献是干净 Windows 上的 smoke test、首启与清单的文案评审，以及 macOS / Linux 的运行时验证。
 
 参与即表示同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)；安全问题请走 [SECURITY.md](SECURITY.md)，不要公开提 issue。
 
@@ -11,7 +11,7 @@
 3. [docs/ROADMAP.md](docs/ROADMAP.md) — 任务 ID 与验收标准
 4. [docs/PRODUCT.md](docs/PRODUCT.md) — 工具/预设/清单的准确含义
 5. [AGENTS.md](AGENTS.md) — 文档维护协议
-6. 改架构前读 [docs/DECISIONS.md](docs/DECISIONS.md)，不要静默推翻已接受决策
+6. 改架构前读 [docs/DECISIONS.md](docs/DECISIONS.md) 与 [独立决策](docs/decisions/)，不要静默推翻已接受决策
 
 ## 当前可做的事
 
@@ -82,9 +82,22 @@ pnpm test:live    # cargo test -p mise-core --test live -- --ignored --nocapture
 
 Rust 用 mise 管理，不直接安装 rustup 全局版本；这样与项目的“用 mise 管工具”原则一致。根脚本 `pnpm tauri` 会用 `mise x rust -- ...` 执行 Tauri CLI，把真实 `.cargo/bin` 放进子进程 PATH；否则 Windows 上 Tauri/Node 可能找不到 mise 的 `.cmd` shim。Windows 上如果 `tauri dev` 链接失败，先补 MSVC Build Tools，而不是改回全局 rustup。
 
+### 推送前检查
+
+运行 `pnpm check:plan` 预览 PR 作业，`pnpm check` 执行对应本地检查。以本地 origin/main 的共同祖先为基准，包含分支提交、暂存、未暂存和未忽略的新文件。需要刷新基准时运行 `git fetch origin`，无需合并。`pnpm check:all` 执行本机全量检查。
+
+| PR 改动 | 除文档、版本、设计、原型和范围测试外的作业 |
+| --- | --- |
+| docs/、根目录 Markdown、PR 与 issue 模板 | 无 |
+| 桌面 src/、public/、index.html、preview.html | 前端构建与测试 |
+| mise-core 或 src-tauri 的 src/ 下 Rust 源文件 | 格式、核心测试、Windows/Linux/macOS 桌面检查（含前端构建） |
+| 依赖、工作流、工具、其他路径或无法确定范围 | 全部 |
+
+多类改动取并集。Rust 格式在本地优先检查，桌面编译只验证本机平台。CI 对 PR 使用测试合并提交相对第一父提交的差异，识别失败时全量执行。main 除单次纯文档提交外全量执行，手动触发始终全量。发布前手动运行 CI 并确认三平台通过。
+
 ### CI 的缓存与取消规则
 
-- 两个 Rust 作业都用 `Swatinem/rust-cache@v2` 缓存 `~/.cargo` 与 `target/`，缓存键分别为 `desktop`、`rust-core`，互相不污染。**改动依赖（`Cargo.toml` / `Cargo.lock`）会让缓存失效**，下一次运行会回到“从零编译”，属正常现象。
+- Rust 作业都用 `Swatinem/rust-cache@v2` 缓存 `~/.cargo` 与 `target/`，缓存键分别为 `desktop`、`rust-core` 与各平台的 `desktop-cross-*`，互相不污染。**改动依赖（`Cargo.toml` / `Cargo.lock`）会让缓存失效**，下一次运行会回到“从零编译”，属正常现象。
 - Rust 命令带 `--locked`：`Cargo.lock` 与 `Cargo.toml` 不一致时 CI 直接失败。改了依赖请本地跑一遍 `pnpm test:core` 并提交更新后的 `Cargo.lock`。
 - 同一 PR 连续推送会**取消上一轮运行**（`concurrency` + `cancel-in-progress`），只保留最新一次；推送到 `main` 时不取消。
 - 各作业有 `timeout-minutes`（文档/前端/Rust 15 分钟，desktop 25 分钟），避免卡死时白占并发。
@@ -137,14 +150,14 @@ pnpm tauri dev
 
 ## PR 要求
 
-- 关联 issue 或路线图 ID（如 `M1-02`）。
+- 如有 issue 或路线图 ID，在 PR 中关联。
 - 说明改了什么、为什么、如何验证。
 - 附测试结果；UI 变化附截图或录屏。
-- 更新 `docs/STATUS.md`；用户可见变化更新 `CHANGELOG.md`。
+- 用户可见变化在 `docs/changes/<topic>.md` 写一条面向用户的变更说明。发布时汇总到 CHANGELOG 并移除已收录片段。
 - 架构/行为变化更新对应 ADR/产品/架构文档。
 - 不提交密钥、签名私钥、真实用户路径。
 - 不引入静默写配置、默认提权、远程脚本执行。
-- CI 必须绿；至少一名维护者 review。
+- 合并前确认必需检查（docs / prototype、web build、rust core、desktop shell (windows)）通过或按规则跳过，并解决所有对话。外部贡献需一名维护者 review。Linux/macOS 为补充检查，已知失败应排查。
 
 ## 评审标准
 
@@ -160,8 +173,8 @@ pnpm tauri dev
 本项目要求“后来者能接手”。每个 PR 都要回答：
 
 ```text
-STATUS 更新了吗？
-用户可见变化进 CHANGELOG 了吗？
+验证与待办写在 PR 里了吗？STATUS 和 ROADMAP 在里程碑或计划变化时统一更新。
+用户可见变化有独立片段吗？
 决策/架构变化有 ADR 或 ARCHITECTURE 更新吗？
 截图/设计说明过期了吗？
 ```

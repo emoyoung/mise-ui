@@ -235,6 +235,10 @@ Status: M0/M1/M2/M3/M4 完成；M5 进行中（3/5 Done：M5-01/02/04；M5-03 In
 
 已知边界：跨版本线只提示 `outdated --bump` 的最新总体版本线，尚未按需 `ls-remote` 展开全部中间线；Go 因 `prefix:` 语义暂不进入版本线规则表；项目配置与环境变量来源不参与升级；已安装版本「设为默认」仍写精确版本（计划明示）。
 
+## 开发流程
+
+- DEV-01 · Done · 减少公共文档冲突，按改动范围执行检查。已通过 `pnpm check:all` 和历史 PR 回放。远端检查结果保留在 PR。
+
 ## 当前顺序
 
 发布线与交互改版线并行，**互不阻塞**：
@@ -261,9 +265,9 @@ M6 之后若要继续，下一批候选是：远端查询取消、组件级测�
 每个任务完成必须同时满足：
 
 - 代码/原型可运行，验收标准逐条验证；
-- 有测试或可重复的手工验证记录；结果写入 `STATUS.md`；
-- 用户可见变化更新 `CHANGELOG.md`；
-- 语义/架构变化更新 `PRODUCT.md`/`ARCHITECTURE.md`/`DECISIONS.md`；
+- 有测试或可重复的手工验证记录；结果写入 PR，里程碑验收汇总到 `STATUS.md`；
+- 用户可见变化新增 `docs/changes/<topic>.md`；
+- 语义/架构变化更新 `PRODUCT.md`/`ARCHITECTURE.md`/`decisions/<topic>.md`；
 - UI 变化更新 `docs/design/README.md` 与截图（如适用）；
 - 视觉遵守 `docs/design/DESIGN-SYSTEM.md`；`node tools/check-design.mjs` 通过，明暗两种主题各验证一次；
 - 无密钥、无真实用户路径、无静默写配置；
