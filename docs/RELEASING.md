@@ -1,15 +1,19 @@
 # 发布与更新流程
 
-Last updated: 2026-12-10
+Last updated: 2026-12-17
 Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台构建与 Release 由 `.github/workflows/release.yml` 在 tag 推送时完成
 
 ## 发布说明
 
-v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-NOTES-0.1.0.md)；发布前按该文末清单逐条勾选。
+每次发版前必须先写 `docs/RELEASE-NOTES-<version>.md`，其中 `<version>` 是 tag 去掉开头的 `v`（tag `v0.2.0` → `docs/RELEASE-NOTES-0.2.0.md`）。该文件正文就是 GitHub Release 说明：`.github/workflows/release.yml` 在构建前按 `GITHUB_REF_NAME` 读取它并作为 `releaseBody` 传入 `tauri-action`。
+
+- 文件不存在时发布 job 立即失败，不会发出空说明；错误会指出缺少的文件路径。
+- 正文里不要写内部清单或「草稿」状态说明；内部发布前清单留在 [notes/release-checklist-0.1.0.md](notes/release-checklist-0.1.0.md) 这类归档文件里。
+- v0.1.0 的发布正文见 [RELEASE-NOTES-0.1.0.md](RELEASE-NOTES-0.1.0.md)。
 
 ## 三平台发布（v0.1.0 起）
 
-- 触发：推送 `v*` tag（或手动 `workflow_dispatch`）。
+- 触发：推送 `v*` tag。`workflow_dispatch` 没有 tag（`github.ref_name` 是分支名），读取发布说明的步骤会直接报错，**不能用来发版**。
 - 矩阵：`macos-latest`（aarch64 与 x86_64 两个 target）、`ubuntu-22.04`、`windows-latest`。
 - 工具：`tauri-apps/tauri-action` 构建并创建 Release，`releaseDraft: false`、`prerelease: false`。
 - 产物：Windows NSIS、macOS dmg（两个架构）、Linux AppImage / deb。
@@ -38,6 +42,7 @@ v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-
 
 - [ ] `STATUS.md` 反映本次发布内容与验证
 - [ ] `CHANGELOG.md` 将 `Unreleased` 改为目标版本与日期
+- [ ] 已创建 `docs/RELEASE-NOTES-<version>.md`（正文即 GitHub Release 说明，缺文件则 release job 失败）
 - [ ] 版本号在 Tauri/package/Cargo 一致
 - [ ] 所有 M 级验收标准满足
 - [ ] 无未解决的阻断 issue
@@ -73,15 +78,13 @@ v0.1.0 的发布说明与已知问题草稿在 [RELEASE-NOTES-0.1.0.md](RELEASE-
 
 ## 发布步骤
 
-1. 从 `main` 创建 `release/x.y.z` 分支（仅版本/CHANGELOG 变更）。
-2. 更新版本号与 CHANGELOG；跑完整检查；提交 `chore: release x.y.z`。
+1. 从 `main` 创建 `release/x.y.z` 分支（仅版本/CHANGELOG/发布说明变更）。
+2. 更新版本号与 CHANGELOG；写 `docs/RELEASE-NOTES-<version>.md`；跑完整检查；提交 `chore: release x.y.z`。
 3. 合并回 `main`（squash 或 merge commit，按仓库规则）。
-4. 打 annotated tag `vX.Y.Z` 并推送。
-5. 本机构建并签名（发布工作流尚未创建，见「当前缺口」）；检查产物、签名、`latest.json`。
-6. 创建 GitHub Release（草稿）：写用户可读说明、已知问题、校验值、升级说明。
-7. 下载发布产物，在干净 VM 上再验一次；确认无误后发布。
-8. 若启用自动更新，确认 `latest.json` 指向新版本且签名匹配。
-9. 公告（Release、README、必要的社会渠道）；观察 issue。
+4. 打 annotated tag `vX.Y.Z` 并推送；`.github/workflows/release.yml` 构建三平台产物并从 `docs/RELEASE-NOTES-<version>.md` 读取 Release 说明创建 Release。
+5. 下载发布产物，在干净 VM 上再验一次；确认无误后发布（或在 Release 中改为正式发布）。
+6. 若启用自动更新，确认 `latest.json` 指向新版本且签名匹配。
+7. 公告（Release、README、必要的社会渠道）；观察 issue。
 
 ## 构建命令（v0.1 生效）
 
@@ -233,7 +236,7 @@ pnpm tauri build                             # 产出 NSIS 安装包
 
 ## 当前缺口
 
-- GitHub Actions 发布工作流未创建（`.github/workflows` 只有 `ci.yml`），构建与签名目前在本机跑；
+- 发布工作流（`.github/workflows/release.yml`）已创建，但 v0.1.0 的 Release 说明仍是旧的内联文本；后续版本一律读 `docs/RELEASE-NOTES-<version>.md`；
 - 更新链路只验到「下载 + 验签」，`install()` 实际替换与回滚需要一次 prerelease 才能验；
 - 尚无干净 Windows VM 测试环境（可用新本地账户替代，见 smoke test 笔记）；
 - 托盘未实现，smoke test 不覆盖托盘菜单。

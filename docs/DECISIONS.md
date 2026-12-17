@@ -1084,7 +1084,7 @@ M5-03 要给 mise-ui 自己加更新能力。它和「用 mise 更新工具」�
 → 换成真正的 0.2.0 载荷（配置覆盖 version 构建，不动仓库版本）→ 点「下载」→ downloaded
    界面：0.2.0 已下载并通过签名校验；装不装由你决定。
 ```
-**未验证**：`install()` 实际替换、失败回滚、GitHub 真实端点（draft 不可读）。三者都需要一次正式发布，已写进 `docs/RELEASE-NOTES-0.1.0.md` 的发布前清单。
+**未验证**：`install()` 实际替换、失败回滚、GitHub 真实端点（draft 不可读）。三者都需要一次正式发布，已写进 `docs/notes/release-checklist-0.1.0.md` 的发布前清单。
 顺带修掉一个真 bug：状态标签原来是三元链，新增 `downloaded` 后徽标显示「未检查」；已收敛为 `APP_UPDATE_LABEL` 映射并加测试锁住「每个阶段都有独立标签」。
 
 ---
