@@ -74,7 +74,7 @@ Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进�
 - 文案策略（M6-01 / M6-04，ADR-0035）：解释性内容进 `?` 提示（`.hint`，`Hint.tsx`，悬停与键盘聚焦都出气泡、`aria-describedby` 关联），页面正文只留「做什么」。
 - 契约与测试：`cargo test -p mise-core` 168 项通过 + 10 项夹具；`pnpm test:ui` 108 项通过；另有 5 项真实环境测试默认 `#[ignore]`（`live.rs` 4 项 + 一键下载 1 项），用 `-- --ignored` 按需运行。
 - 打包与签名（M5-04，ADR-0033）：NSIS 按用户安装、无需提权、带中英语言选择；自签名 + DigiCert 时间戳；产物 4,148,296 字节（约 3.96 MiB）。
-- 开发工具：`pnpm preview:ui`（1421）用示例数据跑同一套组件，不调用 mise、不写草稿；`check-desktop.mjs` 走 CDP 做真机断言并出截图；`check-docs` / `check-design` / `check-prototype` 进 `pnpm check` 与 CI。
+- 开发工具：`pnpm preview:ui`（1421）用示例数据跑同一套组件，不调用 mise、不写草稿；`check-desktop.mjs` 走 CDP 做真机断言并出截图；`check-docs` / `check-version` / `check-design` / `check-prototype` 进 `pnpm check` 与 CI。
 - 原型 `docs/design/prototype.html` 可独立打开走通全流程；M0 已签收，页面结构冻结，视觉停留在 M0、不随设计系统回写。
 
 **不能做什么**
@@ -151,6 +151,22 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
 
 ## Verification
+
+2026-12-17 版本号脚本 `tools/check-version.mjs`：
+
+```text
+node tools/check-version.mjs               → version check ok (0.1.0, 9 locations)
+失败例（apps/desktop/package.json 临时改 9.9.9）→ exit 1：
+  version check failed:
+  - apps/desktop/package.json: expected 0.1.0, actual 9.9.9
+--sync 自测（源头临时改 0.1.1）→ version sync ok (0.1.1, 9 locations)；
+  9 处同步后 git diff 仅版本号变化；--sync 0.1.0 → version sync ok (0.1.0, 9 locations)，全部恢复 0.1.0
+pnpm check                          → 通过（docs 29 个 markdown；version 0.1.0 9 处；design 37 对令牌；prototype 137.4 KB；tsc + vite build）
+pnpm test:ui                        → 150 passed / 0 failed
+cargo test -p mise-core             → 217 passed + 10 夹具 / 0 failed（6 ignored：lib 2 + live 4）
+cargo test -p mise-ui --lib         → 1 passed / 0 failed
+cargo fmt --all -- --check          → 通过
+```
 
 2026-12-17 发布说明不再写死 v0.1.0（`.github/workflows/release.yml` 按 tag 读取 `docs/RELEASE-NOTES-<version>.md`）：
 
@@ -548,6 +564,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-17（版本号脚本与校验）** — 新增 `tools/check-version.mjs`：单一来源 `apps/desktop/src-tauri/tauri.conf.json` 的 `version`，校验/同步其余 8 组位置（根/桌面 `package.json`、两个 `Cargo.toml`、`appTypes.ts`、`mise_install.rs`、`network.rs` 的 User-Agent、`Cargo.lock` 的 mise-core/mise-ui 两个 `[[package]]` 块）；支持 `--check` / `--sync [<version>]`，结构缺失与源头非 SemVer 报错。已接入 `pnpm check` 与 CI `docs / prototype` 作业；`RELEASING.md` 版本策略与发布步骤同步，CHANGELOG 记入 Unreleased。验证：check-version 失败/同步自测、`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check` 全过，版本号保持 0.1.0。
 - **2026-12-17（Release 说明按 tag 读取）** — `.github/workflows/release.yml` 的 `releaseBody` 改为 `steps.release_notes.outputs.body`，新增 `Load release notes`（`shell: bash`，checkout 后、构建前）：按 `GITHUB_REF_NAME` 去掉 `v` 定位 `docs/RELEASE-NOTES-<version>.md`，缺文件或非 `v*` ref（含 `workflow_dispatch`）直接失败；`RELEASE-NOTES-0.1.0.md` 改为纯 Release 正文，内部发布前清单移到 `docs/notes/release-checklist-0.1.0.md`；`RELEASING.md` 补约定与检查项，CHANGELOG 记入 Unreleased。验证：`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check`、读取步骤本地三例模拟全过。
 - **2026-12-10（M7-23 PATH 顺序提示）** — 反馈「PATH 顺序冲突为何会误报」。原因是分类错误：`mise doctor` 只比较**当前进程** PATH 里 shims 的位置，GUI 应用继承的是启动器的环境（本机 39 个目录里是 `target\debug`、`node_modules\.bin`、WorkBuddy 运行时，还有一个坏条目 `E`）；而用户真实终端第一个 `node` 命中 mise 的 shim，profile 里也已有 `mise activate`。doctor 原文是 "may cause"，不检查同名命令是否真的被遮蔽。改为：`isAdvisoryWarning("path-order")` 归为提示，概览与诊断页都不计入「需要处理」；`warningCounts` 分开计数，配置行写「1 条告警 · 1 条提示」；证据区保留原文并给 `which node` / `where node` 核对方法。不做「一键改 PATH / 写 profile」——Windows 用户 PATH 压不过机器 PATH，写坏会让 cmd / git / 终端一起失灵。`test:ui` 144 项、tsc、build、check-design、check-docs 全过；真机「需要处理」2 → 1。
 - **2026-12-10（M7-22 诊断页）** — 按反馈「每块功能一堆描述，用户读完不知道有没有事；功能完整度与交互没达到该有的效果」重做。根因不是字数，是页面单位：一张卡 = 一个数据源（install method / app update / shell integration / doctor / outdated / history.sqlite3），七块同权重，同一结论在标题、正文首句、证据摘要各写一遍，用户必须自己拼出「我有没有事」。改成五段「需要处理 → 环境 → 更新 → 工具版本 → 操作历史」：问题只收 doctor 告警与 shell neither，动作直接打开证据；环境三行事实 + 折叠证据；两个更新并列两行（mise 本体 / 本应用）；工具版本给「去安装页升级」；历史默认 5 条。新增 `.fact-*` 与 `.todo-list.is-static`，`AppUpdateCard` 与 `LifecycleGuide` 加行内形态（首启仍用卡片）。中途三处：① `.fact-detail` 与 `.warning-details` 同权重，margin 被后写的 `.warning-details` 覆盖，改用双类名；② 历史「共 N 条，显示最近 M 条」与默认 5 条口径冲突，改为总数 + 「更早的 X 条未载入」，删掉 `historySummaryText`；③ 事实行标签列 96px 在窄窗太空，收到 80px。真实数据核出 `(unknown)` 占位符与 `mise WARN` 前缀，界面分别显示「未报告」与去前缀原文。`test:ui` 142 项、tsc、build、check-design、check-docs 全过；预览深浅色与真机浅色已核。
@@ -616,14 +633,14 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-10 — v0.1.0 发布；M7-32 导航命名与页脚；M7-31 三目录模型；
-              M7-30 位置同步；M7-28 清单收敛；M7-29 shims PATH；M7-25~M7-27 子进程、批量进度、安装位置；
-              cargo test 217 + 1 项；test:ui 150 项；tsc / build / check-design / check-docs 通过；
-              截图已重生成；macOS / Linux 实机验证仍缺
-Next: M7-10 补 `check-desktop` 断言（诊断页新结构、问题动作、顺序提示不计入待办）；
-      M10-03 在打包产物上验卸载询问；M10-04 在未装 mise 的环境过一遍位置输入；
-      M9-04 用一个全局声明且可安全删除的工具验 `mise unuse --global`；
-      M8-05 干净 Windows 验「无代理装 mise → 切镜像装工具」；发布线待 smoke test
+Last verified: 2026-12-17 — 版本号脚本 `tools/check-version.mjs` 接入 `pnpm check` 与 CI；
+              check-version 失败/同步自测、`pnpm check`、`test:ui` 150 项、
+              `cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1 项、
+              `cargo fmt --all -- --check` 通过；release.yml 按 tag 读取发布说明
+Next: 发版用 `node tools/check-version.mjs --sync x.y.z` 更新 9 处版本号；
+      M5-05 发布：干净 Windows smoke test → draft 转 prerelease 验真实端点；
+      M7-10 补 `check-desktop` 断言；M10-03 在打包产物上验卸载询问；M10-04 位置输入真机验证；
+      M9-04 验 `mise unuse --global`；M8-05 干净 Windows 验「无代理装 mise → 切镜像装工具」
 Blocked by: M10-03 需要打包；M10-04 需要未装 mise 的环境；M8-05 与 M5-05 需要干净 Windows
 Read first: docs/STATUS.md（本节 + Known gaps）, docs/notes/ui-ux-revamp-plan.md,
             docs/DECISIONS.md（ADR-0045 PATH 提示 / ADR-0044 诊断页分层 / ADR-0038 主操作收敛）

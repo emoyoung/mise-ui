@@ -25,7 +25,9 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 - 首个公开版本从 `0.1.0` 开始；0.x 阶段允许破坏性变更，但必须在 CHANGELOG 说明。
 - 稳定后遵循 SemVer：`MAJOR.MINOR.PATCH`。
 - 预发布：`0.2.0-alpha.1`、`0.2.0-beta.1`；GitHub Release 标记 Pre-release。
-- 版本号唯一来源（M1 建立）：`src-tauri/tauri.conf.json` 的 `version`；脚本同步 `package.json`/`Cargo.toml`，CI 校验一致。
+- 版本号唯一来源：`apps/desktop/src-tauri/tauri.conf.json` 的 `version`（安装包名也取自它，见「版本号与文件名」）。
+- 改版本号：`node tools/check-version.mjs --sync x.y.z` 先改源头，再把其余位置写齐；也可先手改 `apps/desktop/src-tauri/tauri.conf.json`，再跑 `node tools/check-version.mjs --sync`。同步的 8 个位置：根 `package.json`、`apps/desktop/package.json`、`apps/desktop/src-tauri/Cargo.toml`、`crates/mise-core/Cargo.toml`（`[package]` 段）、`apps/desktop/src/appTypes.ts`（`APP_VERSION`）、`crates/mise-core/src/mise_install.rs` 与 `crates/mise-core/src/network.rs`（`User-Agent` 里的 `mise-ui/<version>`）、`Cargo.lock` 的 `mise-core` 与 `mise-ui` 两个 `[[package]]` 块。
+- `node tools/check-version.mjs` 校验 9 处版本一致（源头须为 `X.Y.Z` 或带 `-pre` 后缀的 SemVer）；已接入 `pnpm check` 与 CI 的 `docs / prototype` 作业。
 - Tag：`v0.1.0`；Release 标题与 tag 一致。
 - 提交遵循 Conventional Commits；CHANGELOG 由维护者整理，不依赖自动生成作为唯一来源。
 
@@ -43,7 +45,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 - [ ] `STATUS.md` 反映本次发布内容与验证
 - [ ] `CHANGELOG.md` 将 `Unreleased` 改为目标版本与日期
 - [ ] 已创建 `docs/RELEASE-NOTES-<version>.md`（正文即 GitHub Release 说明，缺文件则 release job 失败）
-- [ ] 版本号在 Tauri/package/Cargo 一致
+- [ ] `node tools/check-version.mjs` 通过（版本号 9 处一致）
 - [ ] 所有 M 级验收标准满足
 - [ ] 无未解决的阻断 issue
 - [ ] 文档链接、截图、README 状态更新
@@ -79,7 +81,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 ## 发布步骤
 
 1. 从 `main` 创建 `release/x.y.z` 分支（仅版本/CHANGELOG/发布说明变更）。
-2. 更新版本号与 CHANGELOG；写 `docs/RELEASE-NOTES-<version>.md`；跑完整检查；提交 `chore: release x.y.z`。
+2. 用 `node tools/check-version.mjs --sync x.y.z` 更新版本号并跑 `node tools/check-version.mjs` 校验；更新 CHANGELOG；写 `docs/RELEASE-NOTES-<version>.md`；跑完整检查；提交 `chore: release x.y.z`。
 3. 合并回 `main`（squash 或 merge commit，按仓库规则）。
 4. 打 annotated tag `vX.Y.Z` 并推送；`.github/workflows/release.yml` 构建三平台产物并从 `docs/RELEASE-NOTES-<version>.md` 读取 Release 说明创建 Release。
 5. 下载发布产物，在干净 VM 上再验一次；确认无误后发布（或在 Release 中改为正式发布）。
@@ -90,7 +92,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 
 ```bash
 pnpm install
-pnpm check                                   # docs / design / prototype / web build
+pnpm check                                   # docs / version / design / prototype / web build
 cargo test -p mise-core
 pnpm tauri build                             # 产出 NSIS 安装包
 ```
@@ -130,7 +132,7 @@ pnpm tauri build                             # 产出 NSIS 安装包
 产物            → target/release/bundle/nsis/mise-ui_0.1.0_x64-setup.exe（4,148,296 B）
 ```
 
-**版本号与文件名**：安装包名取自 `tauri.conf.json` 的 `version`，发布前必须与 release tag 一致（曾因残留 `0.0.0` 产出过 `mise-ui_0.0.0_x64-setup.exe`）。
+**版本号与文件名**：安装包名取自 `apps/desktop/src-tauri/tauri.conf.json` 的 `version`，发布前必须与 release tag 一致（曾因残留 `0.0.0` 产出过 `mise-ui_0.0.0_x64-setup.exe`）。
 
 ### 四步复现（M5-03 验收）
 

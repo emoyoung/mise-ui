@@ -34,6 +34,8 @@ jobs:
         run: node docs/design/build.mjs
       - name: Check docs and local links
         run: node tools/check-docs.mjs
+      - name: Check version consistency
+        run: node tools/check-version.mjs
       - name: Check design system
         run: node tools/check-design.mjs
       - name: Check prototype

@@ -4,6 +4,10 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- 版本号改由 `tools/check-version.mjs` 统一写入与校验，已进 `pnpm check` 与 CI。
+
 ### Fixed
 
 - 发布工作流不再写死 v0.1.0 的 Release 说明：改为按推送的 tag 读取 `docs/RELEASE-NOTES-<version>.md` 作为 GitHub Release 正文，文件缺失时发布直接失败；下次发版前需先写说明文件（详见 `docs/RELEASING.md`）。
