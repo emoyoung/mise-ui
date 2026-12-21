@@ -1088,6 +1088,13 @@ impl UpgradeSink for UpgradeStreamSink<'_> {
             },
         ) {
             Ok(outcome) => install::outcome_from_stream(outcome),
+            Err(Error::Cancelled { .. }) => InstallOutcome {
+                status: InstallStatus::Cancelled,
+                exit_code: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                duration_ms: 0,
+            },
             Err(error) => InstallOutcome {
                 status: InstallStatus::Failed,
                 exit_code: None,

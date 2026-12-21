@@ -33,4 +33,4 @@ M11 代码评审发现：升级写配置失败后不恢复，界面却声称「�
 
 ## 证据
 
-见 `docs/STATUS.md` 的 Verification：`pnpm check` 通过；`pnpm test:ui` 159 passed；`cargo test -p mise-core` 253 passed + 10 fixtures（7 ignored 为 live/lib 真机项）；`cargo test -p mise-ui --lib` 2 passed；`cargo fmt --all -- --check` 通过。新增 `tests/fixtures/updates-*` 离线夹具覆盖上述场景。UI 预览实际打开验证：规划阶段「取消」回到选择态，执行完成后结果面板列出 `configReports`。
+见 `docs/STATUS.md` 的 Verification：`pnpm check` 通过；`pnpm test:ui` 159 passed；`cargo test -p mise-core` 257 passed + 10 fixtures（7 ignored 为 live/lib 真机项）；`cargo test -p mise-ui --lib` 2 passed；`cargo fmt --all -- --check` 通过；新增 `tests/fixtures/updates-*` 离线夹具覆盖上述场景。UI 预览实际打开验证：规划阶段「取消」回到选择态，执行完成后结果面板列出 `configReports`。取消/spawn 登记竞态由 `Runner::spawn` 与取消 flag 的锁握手消除，`run_collect` / `run_streaming` 取消统一返回 `Error::Cancelled`，并有 spawn 前取消与仅置位 flag 的确定性测试。
