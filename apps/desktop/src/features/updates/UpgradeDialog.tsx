@@ -23,6 +23,7 @@ import {
   toolSourceNote,
   updateKey,
   updatePolicyText,
+  upgradeConfigNotes,
   upgradePlanItemNote,
   upgradePlanNote,
   upgradePlanTargetLocation,
@@ -60,9 +61,16 @@ export function UpgradeDialog({
   const panelRef = useRef<HTMLElement | null>(null);
   const logRef = useRef<HTMLPreElement | null>(null);
   const doneNotified = useRef(false);
+  const planCancelled = useRef(false);
 
   const close = () => {
     if (state.status === "running") return;
+    if (state.status === "planning") {
+      planCancelled.current = true;
+      void cancelUpgrade().catch(() => {
+        // 规划可能刚好结束；关闭弹层不依赖取消结果。
+      });
+    }
     onClose();
   };
 
@@ -112,12 +120,32 @@ export function UpgradeDialog({
   const makePlan = async () => {
     if (selections.length === 0) return;
     const current = selections;
+    planCancelled.current = false;
     setState({ status: "planning", selections: current });
     try {
       const plan = await planUpgrade(current);
+      if (planCancelled.current) {
+        planCancelled.current = false;
+        setState({ status: "select" });
+        return;
+      }
       setState({ status: "confirm", selections: current, plan });
     } catch (error) {
+      if (planCancelled.current) {
+        planCancelled.current = false;
+        setState({ status: "select" });
+        return;
+      }
       setState({ status: "error", selections: current, message: errorText(error) });
+    }
+  };
+
+  const cancelPlanning = async () => {
+    planCancelled.current = true;
+    try {
+      await cancelUpgrade();
+    } catch {
+      // 规划可能刚好结束；最终状态由 planUpgrade 的结果决定。
     }
   };
 
@@ -184,7 +212,7 @@ export function UpgradeDialog({
                     ? "串行执行，可随时取消。"
                     : state.status === "done"
                       ? "结果已写入操作历史；界面会重新读取快照。"
-                      : "原配置未被本次失败的操作改写。"}
+                      : "失败前已执行的操作可能改写了配置；请检查升级计划中的目标文件与下方说明。"}
             </p>
           </div>
           <button className="icon-btn" onClick={close} aria-label="关闭升级弹层" disabled={state.status === "running"}>
@@ -210,6 +238,15 @@ export function UpgradeDialog({
         {state.status === "planning" && (
           <div className="install-panel">
             <p className="muted">正在重新读取本机版本并解析目标版本…</p>
+            <div className="install-actions">
+              <button
+                className="btn"
+                data-upgrade-plan-cancel
+                onClick={() => void cancelPlanning()}
+              >
+                取消
+              </button>
+            </div>
           </div>
         )}
 
@@ -271,8 +308,16 @@ export function UpgradeDialog({
                 失败：{state.result.failedTools.join("、")}。可关闭后在工具页重新检查并重试。
               </p>
             )}
+            {state.result.configReports.length > 0 && (
+              <ul className="notes upgrade-config-reports" data-upgrade-config-reports>
+                {upgradeConfigNotes(state.result.configReports).map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            )}
             <p className="note-line muted">
-              已改写的配置请求与旧版本清理由 mise 完成；如果终端仍显示旧版本，请新开终端。
+              升级成功的项由 mise 改写配置请求并清理旧版本；失败或取消项按上方报告恢复或提示检查。
+              如果终端仍显示旧版本，请新开终端。
             </p>
             <div className="install-actions">
               <button className="btn primary" onClick={onClose}>
@@ -288,6 +333,15 @@ export function UpgradeDialog({
             {state.plan && (
               <p className="muted note-line">
                 本次计划包含 {state.plan.items.length} 项；失败前未完成的项没有执行。
+              </p>
+            )}
+            {state.plan && state.plan.items.some((item) => item.writesConfig) && (
+              <p className="muted note-line" data-upgrade-config-warning>
+                涉及配置的项可能已写入，请检查：
+                {state.plan.items
+                  .filter((item) => item.writesConfig)
+                  .map((item) => item.targetConfig ?? "全局配置（路径未报告）")
+                  .join("；")}
               </p>
             )}
             <div className="install-actions">

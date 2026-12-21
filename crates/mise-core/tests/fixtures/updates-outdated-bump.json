@@ -1,0 +1,50 @@
+{
+  "maven": {
+    "name": "maven",
+    "requested": "3.9",
+    "current": "3.9.16",
+    "bump": "3.10.3",
+    "latest": "3.10.3",
+    "release_url": "https://archive.apache.org/dist/maven/maven-3/3.10.3",
+    "source": {
+      "type": "mise.toml",
+      "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+    }
+  },
+  "node": {
+    "name": "node",
+    "requested": "24.21.0",
+    "current": "24.21.0",
+    "bump": "26.15.0",
+    "latest": "26.15.0",
+    "release_url": "https://nodejs.org/dist/v26.15.0/",
+    "source": {
+      "type": "mise.toml",
+      "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+    }
+  },
+  "pnpm": {
+    "name": "pnpm",
+    "requested": "12",
+    "current": "12.7.0",
+    "bump": "12.29.0",
+    "latest": "12.29.0",
+    "release_url": "https://github.com/pnpm/pnpm/releases/tag/v12.29.0",
+    "source": {
+      "type": "mise.toml",
+      "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+    }
+  },
+  "python": {
+    "name": "python",
+    "requested": "cpython-3.12.16",
+    "current": "cpython-3.12.16",
+    "bump": "3.13.2",
+    "latest": "3.13.2",
+    "release_url": "https://www.python.org/downloads/release/python-3132/",
+    "source": {
+      "type": "mise.toml",
+      "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+    }
+  }
+}

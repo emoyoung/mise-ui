@@ -20,9 +20,16 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 ### Changed
 
 - 版本号改由 `tools/check-version.mjs` 统一写入与校验，已进 `pnpm check` 与 CI。
+- 工具更新的启动检查失败改为真正的静默降级：概览与已安装页不再在断网启动时弹出黄色错误条或「没有可用的工具更新结果」；只有手动检查失败才在这些页面显示错误与重试（诊断页仍保留错误与上次结果，便于排查）。
+- 版本线请求（如 Maven `3.9`、Node `24`、Java `temurin-25`）也会检查更新的版本线候选，不再只有精确锁定项能看到新版本线。
+- Python 版本线请求按 mise 实际语义生成：cpython 用不带前缀的 `3.12`，pypy 用发行版本身 `pypy3.12`；精确锁定的 pypy/cpython 版本会正常解析同线目标。
+- 精确锁定与同线升级只接受确实更新的目标版本；预发布或本地构建比该线最新版还新时不再被当成可升级或降级执行。
 
 ### Fixed
 
+- 工具升级写配置前先备份目标配置文件（`state/upgrade-backups/`），失败或取消后恢复原文件并在结果里列出哪些项改写过配置、备份在哪；不再宣称「原配置未被本次失败的操作改写」。不再可能出现配置已写入而安装失败却无提示的情况。
+- 升级规划阶段可取消（使用与执行共享的升级槽位，取消会终止正在运行的 `mise ls` / `latest` 子进程）；`mise ls --global --json` 增加 20s 超时，规划与检查不再能永久占住升级锁；升级槽位在 panic 后也会自动复位。
+- `run_collect` 并行排空 stdout 与 stderr，stderr 输出超过管道缓冲量时不再卡到超时；子进程启动失败时不再泄漏看门狗线程。
 - 发布工作流不再写死 v0.1.0 的 Release 说明：改为按推送的 tag 读取 `docs/RELEASE-NOTES-<version>.md` 作为 GitHub Release 正文，文件缺失时发布直接失败；下次发版前需先写说明文件（详见 `docs/RELEASING.md`）。
 
 ## [0.1.0] - 2026-12-10

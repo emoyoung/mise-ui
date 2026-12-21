@@ -608,7 +608,18 @@ fn execute_with(
     let version_before = detect_version();
     let started = Instant::now();
     let outcome =
-        crate::stream::run_streaming(runner, &binary_path, &plan.args, &mut |_, _, _| {})?;
+        match crate::stream::run_streaming(runner, &binary_path, &plan.args, &mut |_, _, _| {}) {
+            Ok(outcome) => outcome,
+            Err(Error::Cancelled { .. }) => StreamOutcome {
+                success: false,
+                cancelled: true,
+                exit_code: None,
+                stdout_tail: String::new(),
+                stderr_tail: String::new(),
+                duration_ms: 0,
+            },
+            Err(error) => return Err(error),
+        };
     let duration_ms = started.elapsed().as_millis() as u64;
     let version_after = detect_version();
 

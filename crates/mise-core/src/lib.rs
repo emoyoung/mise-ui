@@ -73,9 +73,10 @@ pub use ui_state::UiState;
 pub use uninstall::{UninstallOutcome, UninstallPlan, UninstallResult, UninstallStatus};
 pub use update_settings::{Loaded as UpdateSettingsLoaded, UpdateSettings};
 pub use updates::{
-    check_tool_updates, plan_upgrade, run_plan, run_upgrade, LineCandidate, ToolUpdate,
-    UpdatePolicy, UpdateReport, UpgradeEvent, UpgradeItemResult, UpgradeMode, UpgradePlan,
-    UpgradePlanItem, UpgradeResult, UpgradeSelection,
+    check_tool_updates, plan_upgrade, plan_upgrade_with_runner, run_plan, run_upgrade,
+    ConfigChangeReport, ConfigChangeState, LineCandidate, ToolUpdate, UpdatePolicy, UpdateReport,
+    UpgradeEvent, UpgradeItemResult, UpgradeMode, UpgradePlan, UpgradePlanItem, UpgradeResult,
+    UpgradeSelection,
 };
 
 /// 远端版本查询的上限： 会走网络，没有上限就会无限等。
@@ -112,6 +113,10 @@ pub enum Error {
     Timeout {
         command: String,
         timeout_ms: u64,
+    },
+    /// 调用方主动取消（例如规划阶段取消或关闭升级弹层）。
+    Cancelled {
+        context: String,
     },
     /// 操作历史库（SQLite）打不开、版本不符或表结构损坏。
     /// 出现该错误时**不删库、不重建**（ADR-0012 / ADR-0030），界面显示「历史不可用」。
@@ -160,6 +165,7 @@ impl fmt::Display for Error {
             } => {
                 write!(formatter, "timed out after {timeout_ms}ms: {command}")
             }
+            Error::Cancelled { context } => write!(formatter, "已取消：{context}"),
             Error::History { context, message } => write!(formatter, "{context}: {message}"),
             Error::Download { context, message } => write!(formatter, "{context}: {message}"),
         }

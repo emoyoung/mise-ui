@@ -46,8 +46,10 @@ import type {
   UpgradePlan,
   UpgradePlanItem,
   UpgradeSelection,
-  ToolUpdate
+  ToolUpdate,
+  ConfigChangeReport
 } from "./api";
+import type { UpdateState } from "./appTypes";
 
 /**
  * 术语表（M7-01）：界面文案的唯一事实源。
@@ -2423,6 +2425,11 @@ export function updateTargetLabel(item: Pick<ToolUpdate | LineCandidate, "curren
   return `${item.current} → ${item.target}`;
 }
 
+/** 只有手动检查失败才在页面展示更新检查错误；启动失败静默降级（ADR-0052）。 */
+export function updateErrorVisible(updates: UpdateState): boolean {
+  return updates.status === "error" && updates.trigger === "manual";
+}
+
 export function updateSummaryText(report: UpdateReport): string {
   const items = report.items.length;
   const lines = report.lineCandidates.length;
@@ -2601,6 +2608,7 @@ export type UpgradeResultSummary = {
   cancelledItems: number;
   skipped: number;
   failedTools: string[];
+  configReports: ConfigChangeReport[];
 };
 
 export type UpgradeState =
@@ -2662,7 +2670,8 @@ export function applyUpgradeEvent(state: UpgradeState, event: UpgradeEvent): Upg
         failed: event.failed,
         cancelledItems: event.cancelledItems,
         skipped: event.skipped,
-        failedTools: state.failedTools
+        failedTools: state.failedTools,
+        configReports: event.configReports ?? []
       }
     };
   }
@@ -2735,6 +2744,29 @@ export function upgradeResultNote(result: UpgradeResultSummary): string {
   if (result.cancelledItems) parts.push(`取消 ${result.cancelledItems}`);
   if (result.skipped) parts.push(`未执行 ${result.skipped}`);
   return `${head}：${parts.join(" · ")}。`;
+}
+
+/**
+ * 把后端返回的配置备份/恢复报告翻成界面提示：
+ * - 成功项如实写「已改写配置」；
+ * - 失败/取消项写清是否已恢复，以及原文件备份在哪；无法备份时明确提醒检查文件。
+ */
+export function upgradeConfigNotes(reports: ConfigChangeReport[]): string[] {
+  return reports.map((report) => {
+    const path = report.targetConfig ?? "全局配置（路径未报告）";
+    const backup = report.backupPath ? `；原文件备份：${report.backupPath}` : "";
+    const detail = report.message ? `（${report.message}）` : "";
+    if (report.state === "written") {
+      return `已改写配置：${report.tool} → ${path}${backup}`;
+    }
+    if (report.state === "restored") {
+      return `涉及配置的项已恢复原配置：${report.tool}（${path}）${backup}${detail}`;
+    }
+    if (report.state === "restoreFailed") {
+      return `涉及配置的项可能已写入：${report.tool}，请检查 ${path}${backup}${detail}`;
+    }
+    return `涉及配置的项可能已写入：${report.tool}，请检查 ${path}${detail}`;
+  });
 }
 
 /** 首启「已装 mise」的一句话：状态 + 下一步。 */

@@ -10,6 +10,7 @@ import {
   installedGroups,
   installedStatus,
   installedVersionNotes,
+  updateErrorVisible,
   updateForTool,
   updatePolicyShort,
   type InstalledFilter
@@ -122,7 +123,7 @@ export function InstalledPage({
         </div>
       )}
 
-      {updates.status === "error" && (
+      {updateErrorVisible(updates) && updates.status === "error" && (
         <p className="warning note-line" data-update-error>
           更新检查失败：{updates.message}{" "}
           <button className="btn sm ghost" onClick={onCheckUpdates}>

@@ -117,6 +117,18 @@ export interface UpgradePlan {
   writesConfig: number;
 }
 
+/** 写配置项在失败/取消后的配置状态（与 Rust `ConfigChangeState` 对应）。 */
+export type ConfigChangeState = "written" | "restored" | "restoreFailed" | "notBackedUp";
+
+/** 单个写配置项的备份/恢复报告，随 done 事件返回。 */
+export interface ConfigChangeReport {
+  tool: string;
+  targetConfig: string | null;
+  backupPath: string | null;
+  state: ConfigChangeState;
+  message: string | null;
+}
+
 /** 升级推送事件（Tauri `upgrade://batch`）。 */
 export type UpgradeEvent =
   | {
@@ -146,6 +158,7 @@ export type UpgradeEvent =
       failed: number;
       cancelledItems: number;
       skipped: number;
+      configReports: ConfigChangeReport[];
     }
   | { kind: "failed"; message: string };
 

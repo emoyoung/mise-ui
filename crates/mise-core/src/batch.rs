@@ -15,6 +15,7 @@ use crate::install::{self, InstallOutcome, InstallPlan, InstallStatus};
 use crate::model::{MiseInfo, ToolInstall};
 use crate::preflight::{self, PreflightKind, PreflightSummary};
 use crate::stream::{self, CancelFlag, Runner, StreamKind};
+use crate::Error;
 
 /// 一批计划 + 汇总：界面在确认前展示「几项、会写几次配置、几项需确认」。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -241,6 +242,14 @@ impl BatchSink for StreamSink<'_> {
             },
         ) {
             Ok(outcome) => install::outcome_from_stream(outcome),
+            // 取消是结果而不是失败（ADR-0019）：run_streaming 返回 Cancelled 时保持 Cancel 语义。
+            Err(Error::Cancelled { .. }) => InstallOutcome {
+                status: InstallStatus::Cancelled,
+                exit_code: None,
+                stdout: String::new(),
+                stderr: String::new(),
+                duration_ms: 0,
+            },
             // 连进程都起不来时才走到这里：把它当作该项失败，交给界面重试。
             Err(error) => InstallOutcome {
                 status: InstallStatus::Failed,
