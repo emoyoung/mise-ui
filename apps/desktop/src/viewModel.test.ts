@@ -162,6 +162,7 @@ import {
   toolBriefs,
   toolSourceNote,
   updatePathNote,
+  updateErrorVisible,
   looksLikeNetworkError,
   applyUpgradeEvent,
   buildUpgradeSelections,
@@ -171,12 +172,13 @@ import {
   updateKey,
   updateSummaryText,
   updateTodoNote,
+  upgradeConfigNotes,
   upgradePlanItemNote,
   upgradePlanNote,
   upgradeResultNote,
   upgradeStarted
 } from "./viewModel.ts";
-import { VIEW_META } from "./appTypes.ts";
+import { VIEW_META, type UpdateState } from "./appTypes.ts";
 import { isThemeMode, nextThemeMode, resolveTheme } from "./theme.ts";
 
 const tools: ToolInstall[] = [
@@ -2450,15 +2452,91 @@ test("applyUpgradeEvent folds streamed logs and results without inventing succes
     succeeded: 0,
     failed: 1,
     cancelledItems: 0,
-    skipped: 0
+    skipped: 0,
+    configReports: [
+      {
+        tool: "node",
+        targetConfig: "C:\\mise\\config.toml",
+        backupPath: "C:\\backup\\node.bak",
+        state: "restored",
+        message: null
+      }
+    ]
   });
   assert.equal(state.status, "done");
   if (state.status === "done") {
     assert.deepEqual(state.result.failedTools, ["node"]);
     assert.match(upgradeResultNote(state.result), /失败 1/);
+    assert.equal(state.result.configReports.length, 1);
+    assert.match(upgradeConfigNotes(state.result.configReports)[0], /已恢复原配置/);
   } else {
     assert.fail("expected done state");
   }
+});
+
+test("updateErrorVisible only surfaces manual failures; startup failures stay silent", () => {
+  const report: UpdateReport = { items: [], lineCandidates: [], warnings: [] };
+  const startupError: UpdateState = {
+    status: "error",
+    message: "offline",
+    trigger: "startup"
+  };
+  const manualError: UpdateState = {
+    status: "error",
+    message: "offline",
+    trigger: "manual"
+  };
+  const ready: UpdateState = {
+    status: "ready",
+    report,
+    checkedAt: "2026-12-21T00:00:00Z",
+    trigger: "manual"
+  };
+  assert.equal(updateErrorVisible(startupError), false);
+  assert.equal(updateErrorVisible(manualError), true);
+  assert.equal(updateErrorVisible(ready), false);
+  assert.equal(updateErrorVisible({ status: "idle" }), false);
+});
+
+test("upgradeConfigNotes names restored files, backups, and unbacked-up writes", () => {
+  const notes = upgradeConfigNotes([
+    {
+      tool: "node",
+      targetConfig: "C:\\mise\\config.toml",
+      backupPath: "C:\\backup\\node.bak",
+      state: "written",
+      message: null
+    },
+    {
+      tool: "maven",
+      targetConfig: "C:\\mise\\config.toml",
+      backupPath: "C:\\backup\\maven.bak",
+      state: "restored",
+      message: null
+    },
+    {
+      tool: "java",
+      targetConfig: "C:\\mise\\config.toml",
+      backupPath: "C:\\backup\\java.bak",
+      state: "restoreFailed",
+      message: "permission denied"
+    },
+    {
+      tool: "bun",
+      targetConfig: null,
+      backupPath: null,
+      state: "notBackedUp",
+      message: "未报告目标配置文件路径"
+    }
+  ]);
+  assert.match(notes[0], /已改写配置：node/);
+  assert.match(notes[1], /已恢复原配置：maven/);
+  assert.match(notes[1], /原文件备份：C:\\backup\\maven\.bak/);
+  assert.match(notes[2], /可能已写入：java/);
+  assert.match(notes[2], /请检查 C:\\mise\\config\.toml/);
+  assert.match(notes[2], /原文件备份：C:\\backup\\java\.bak/);
+  assert.match(notes[3], /可能已写入：bun/);
+  assert.match(notes[3], /未报告目标配置文件路径/);
 });
 
 test("directoryDialogOptions 只选目录、单选，并按当前值或兜底值定位", () => {

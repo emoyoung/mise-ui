@@ -6,6 +6,7 @@ import {
   methodNote,
   shellSummary,
   toolBriefs,
+  updateErrorVisible,
   updateSummaryText,
   updateTodoNote,
   warningSummary
@@ -81,6 +82,7 @@ export function OverviewPage({
   const updateCount = updateReport
     ? updateReport.items.length + updateReport.lineCandidates.length
     : 0;
+  const updateError = updateErrorVisible(updates);
   const todoCount =
     todos.length + (basketCount > 0 ? 1 : 0) + (updateCount > 0 ? 1 : 0) + (toolsError ? 1 : 0);
 
@@ -254,15 +256,17 @@ export function OverviewPage({
                 <span className="todo-note">
                   {tools.length === 0
                     ? "还没有安装工具；装好第一个后，这里会列出需要确认的项。"
-                    : updates.status === "error"
+                    : updateError
                       ? "没有可用的工具更新结果；到诊断页手动检查或重试。"
-                      : "配置请求与本机版本一致，没有需要处理的项目。"}
+                      : updates.status === "error"
+                        ? "工具更新尚未检查；到诊断页可手动检查。"
+                        : "配置请求与本机版本一致，没有需要处理的项目。"}
                 </span>
               </div>
             </div>
           )}
 
-          {(todos.length > 0 || toolsError || updates.status === "error") && (
+          {(todos.length > 0 || toolsError || updateError) && (
             <div className="panel-foot">
               <button className="btn sm ghost" onClick={onOpenDiagnostics}>
                 查看完整诊断 ›

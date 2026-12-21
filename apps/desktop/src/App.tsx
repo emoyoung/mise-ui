@@ -216,7 +216,13 @@ export default function App() {
         trigger
       });
     } catch (error) {
-      setUpdates({ status: "error", message: errorText(error), previous, checkedAt });
+      setUpdates({
+        status: "error",
+        message: errorText(error),
+        previous,
+        checkedAt,
+        trigger
+      });
     } finally {
       updateChecking.current = false;
     }

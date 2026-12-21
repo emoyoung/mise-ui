@@ -634,7 +634,16 @@ async function simulateUpgrade(selections: UpgradeSelection[]) {
     succeeded: total,
     failed: 0,
     cancelledItems: 0,
-    skipped: 0
+    skipped: 0,
+    configReports: plan.items
+      .filter((item) => item.writesConfig)
+      .map((item) => ({
+        tool: item.tool,
+        targetConfig: item.targetConfig,
+        backupPath: null,
+        state: "written",
+        message: null
+      }))
   });
 }
 

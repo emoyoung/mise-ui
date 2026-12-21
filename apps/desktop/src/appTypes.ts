@@ -60,7 +60,14 @@ export type UpdateState =
   | { status: "idle" }
   | { status: "checking"; previous?: UpdateReport; checkedAt?: string }
   | { status: "ready"; report: UpdateReport; checkedAt: string; trigger: "startup" | "manual" }
-  | { status: "error"; message: string; previous?: UpdateReport; checkedAt?: string };
+  | {
+      status: "error";
+      message: string;
+      previous?: UpdateReport;
+      checkedAt?: string;
+      /** 保留触发来源：启动失败静默降级，只有手动检查失败才在页面上报错（ADR-0052）。 */
+      trigger: "startup" | "manual";
+    };
 
 /** 工具更新设置（`config/updates.json`）的读取状态。 */
 export type UpdateSettingsState =
