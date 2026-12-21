@@ -101,6 +101,12 @@ impl Runner {
         let mut command = crate::process::hidden_command(binary);
         crate::network::apply_active(&mut command);
         crate::location::apply_active(&mut command);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            // 让子进程成为新进程组的组长（组 id = 子进程 pid），terminate_tree 才能按组杀掉它起的子进程。
+            command.process_group(0);
+        }
         let mut child = command
             .args(args)
             .stdin(Stdio::null())
@@ -497,15 +503,17 @@ fn terminate_tree(pid: u32) {
     }
     #[cfg(unix)]
     {
-        // 没有独立的进程组，先温和再强硬；macOS/Linux 的支持随 M5-02 一起验证。
+        // 子进程在 spawn 时以 process_group(0) 成为新组长（组 id = 子进程 pid）。
+        // 只杀 pid 杀不到 sh 起的子进程，管道被占住会让调用方卡到子进程自然结束。
+        let group = format!("-{pid}");
         let _ = crate::process::hidden_command("kill")
-            .args(["-TERM", &pid.to_string()])
+            .args(["-TERM", "--", &group])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
         let _ = crate::process::hidden_command("kill")
-            .args(["-KILL", &pid.to_string()])
+            .args(["-KILL", "--", &group])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
