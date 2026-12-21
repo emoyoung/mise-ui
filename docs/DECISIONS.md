@@ -1,8 +1,10 @@
 # 决策记录（ADR）
 
-Last updated: 2026-12-17
+Last updated: 2026-12-21
 
 本文件记录**已接受**的产品与架构决策。新决策在 [decisions/](decisions/) 按主题独立建档，保留历史编号；被取代时标注 `Superseded by ADR-XXXX`。
+
+独立决策：[ADR-0055 — 升级写配置先备份可恢复，更新检查可靠且可取消](decisions/updates-reliability.md)。
 
 格式：Context / Decision / Consequences / Alternatives。
 

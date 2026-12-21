@@ -1,8 +1,8 @@
 # 项目状态
 
-Last updated: 2026-12-17
-Current milestone: v0.1.0 已发布（三平台未签名）— M0–M4 与 M6 完成；M5 只剩 install/回滚验证；M7 31/32 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）；M9 3/4 代码落地；M10 4/4 代码落地（M10-03 待打包验证、M10-04 UI 待真机）；M11 工具更新 5/6 代码与只读真机验证完成（M11-06 真实升级写入待隔离环境验证）
-Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 31/32 代码落地（M7-01~M7-09、M7-11~M7-22、M7-24~M7-32 In progress，M7-23 Done；M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）；M9 卸载 3/4 代码落地（M9-01~M9-03 In progress，M9-04 Not started）；M10 数据与位置 4/4 代码落地（M10-01~M10-04 In progress，其中 M10-03 待打包验证）；M11 工具更新与一键升级 5/6 Done（M11-01~M11-05 Done；M11-06 真实升级写入验证 Not started）；发布 v0.1.0 三平台未签名
+Last updated: 2026-12-21
+Current milestone: v0.1.0 已发布（三平台未签名）— M0–M4 与 M6 完成；M5 只剩 install/回滚验证；M7 31/32 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）；M9 3/4 代码落地；M10 4/4 代码落地（M10-03 待打包验证、M10-04 UI 待真机）；M11 工具更新 5/6 代码与只读真机验证完成 + 评审 3 阻塞与 7 条 P1 已修（分支 fix/updates-blockers，待 PR；M11-06 真实升级写入待隔离环境验证）
+Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 31/32 代码落地（M7-01~M7-09、M7-11~M7-22、M7-24~M7-32 In progress，M7-23 Done；M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）；M9 卸载 3/4 代码落地（M9-01~M9-03 In progress，M9-04 Not started）；M10 数据与位置 4/4 代码落地（M10-01~M10-04 In progress，其中 M10-03 待打包验证）；M11 工具更新与一键升级 5/6 Done（M11-01~M11-05 Done；评审阻塞与 P1 修复见 ADR-0055；M11-06 真实升级写入验证 Not started）；发布 v0.1.0 三平台未签名
 
 ## Current state
 
@@ -160,6 +160,19 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 5. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
 
 ## Verification
+
+2026-12-21 M11 评审阻塞 + P1 修复（分支 `fix/updates-blockers`，ADR-0055）：
+
+```text
+pnpm check                          → 通过（docs / version / design / prototype / tsc + vite build / cargo check）
+pnpm test:ui                        → 159 passed / 0 failed（新增 updateErrorVisible、upgradeConfigNotes 2 项）
+cargo test -p mise-core             → 253 passed + 10 fixtures passed / 0 failed；7 ignored（lib 2 + live 5）
+cargo test -p mise-ui --lib         → 2 passed / 0 failed（新增升级槽位 panic 复位）
+cargo fmt --all -- --check          → 通过
+新增离线夹具单测（updates-ls / updates-outdated / updates-outdated-bump / updates-latest）覆盖：
+  版本线跨线候选、Exact/Line/Request 计划、stale 校验、取消、部分失败、配置备份恢复、Python cpython/pypy、
+  降级拒绝、latest 总预算、run_collect 大 stderr/超时/外部取消/spawn 失败
+```
 
 2026-12-17 DEV-01 · `pnpm check:all` 通过（范围测试 11、UI 157、Rust 232 + 10 夹具、格式、规则、前端构建与本机桌面检查）。隔离仓库用 `git merge-tree` 重演 #30/#31，保留其他改动，仅停止每分支改 STATUS 并拆分 CHANGELOG 时，冲突从 2 个文件降到 0。工作流 YAML 解析通过，`node tools/check-scope.mjs --ci` 对 25 个合并提交模拟 PR、push、手动触发共 75 组；按现有六作业基准，PR 作业数由 150 减为 107。未测远端耗时。
 
@@ -549,6 +562,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 ## Known gaps
 
 - M11-06：真实升级写入尚未在隔离环境/安全工具上实际执行；真机只验证了启动检查、手动检查与只读计划，未点击确认（避免改写用户真实 `mise.toml`）。
+- M11 评审列出的 P2/P3 小问题本轮按范围未处理（仅修 3 个阻塞 + 7 条 P1）；`state/upgrade-backups/` 备份文件目前无自动清理入口。
 - 跨版本线目前只提示 `mise outdated --bump` 给出的最新总体版本线（本机 Maven `3.9.16 → 3.10.3`、Node `24 → 26`）；更早的中间版本线没有按需 `ls-remote` 分组展开。
 - Go 暂不进入版本线规则表（`prefix:1.x` 语义尚未验证），保持精确锁定；表外工具同理。
 - 项目配置、环境变量来源的工具不参与更新检查/升级；已安装版本的「设为默认」仍写精确版本（若当前是版本线，计划弹层会明确提醒会停止跟随版本线；不提供“保持版本线并选旧补丁”的替代动作）。
@@ -605,6 +619,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-21（M11 评审修复）** — 修 3 个阻塞 + 7 条 P1：升级写配置前备份到 `state/upgrade-backups/`，失败/取消恢复并在结果逐项报告（不再虚假承诺原配置未改）；版本线请求也进入 `--bump` 跨线候选；Python cpython 去前缀、pypy 用 edition 作版本线；Exact 校验版本线且升级只接受数值更新；`mise ls --global` 20s 超时 + 取消透传 + 升级槽位 RAII 复位 + 规划可取消；`run_collect` 并行排空 stdout/stderr 并回收看门狗；latest 共享 60s 预算；启动检查失败仅在 manual 时展示；补可注入后端与 JSON 夹具离线测试。新增 ADR-0055、变更片段与 CHANGELOG/ARCHITECTURE/PRODUCT/设计 README 更新。
 - **2026-12-17（DEV-01）** — 改用 PR 交接与独立变更片段，按范围选择本地与 CI 检查。
 
 - **2026-12-17（版本号脚本与校验）** — 新增 `tools/check-version.mjs`：单一来源 `apps/desktop/src-tauri/tauri.conf.json` 的 `version`，校验/同步其余 8 组位置（根/桌面 `package.json`、两个 `Cargo.toml`、`appTypes.ts`、`mise_install.rs`、`network.rs` 的 User-Agent、`Cargo.lock` 的 mise-core/mise-ui 两个 `[[package]]` 块）；支持 `--check` / `--sync [<version>]`，结构缺失与源头非 SemVer 报错。已接入 `pnpm check` 与 CI `docs / prototype` 作业；`RELEASING.md` 版本策略与发布步骤同步，CHANGELOG 记入 Unreleased。验证：check-version 失败/同步自测、`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check` 全过，版本号保持 0.1.0。
@@ -656,10 +671,10 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ```text
 Handoff:
-- Last verified: DEV-01 · pnpm check:all 通过，历史 PR 回放 25 组通过
-- Next: M11-06 在隔离环境验证升级写入
+- Last verified: 2026-12-21 M11 评审修复：pnpm check、test:ui 159、cargo test -p mise-core 253 + 10、mise-ui --lib 2、fmt check 全过
+- Next: M11-06 在隔离环境验证升级写入；将 fix/updates-blockers 提交开 PR（未 push）
 - Blocked by: 真实升级需要隔离配置
-- Files to read: CONTRIBUTING.md, .github/workflows/ci.yml, tools/check-scope.mjs
+- Files to read: docs/STATUS.md（本节 + Verification）、docs/decisions/updates-reliability.md、crates/mise-core/src/updates.rs
 ```
 
 ### 新窗口接手清单（按顺序做，10 分钟能进入状态）

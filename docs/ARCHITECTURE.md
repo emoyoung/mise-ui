@@ -81,7 +81,8 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 └── state/                  # 运行记录，可丢弃
     ├── ui-state.json       # 首启引导是否完成
     ├── history.sqlite3     # 操作历史（含 -wal / -shm）
-    └── history-export.md
+    ├── history-export.md
+    └── upgrade-backups/    # 升级写配置前的原文件备份（M11 / ADR-0055）
 ```
 
 - `mise-core::paths::AppPaths` 是唯一拼路径的地方；命令层通过 `app_paths(&app)` 取它，不再各自 `join`。
@@ -456,26 +457,29 @@ plan_batch(items)            start_batch(items, confirmed)          cancel_batch
 
 当前阶段边界：M2-01~M2-06、M3、M4、M5-01、M6 与 M11 均已接入；托盘、并行安装、远端查询取消不在 v0.1 范围。
 
-## 工具更新与一键升级（M11 / ADR-0052~0054）
+## 工具更新与一键升级（M11 / ADR-0052~0055）
 
 ```text
-启动/手动触发 check_tool_updates()
-  ├─ mise ls --global --json                     （本地快照）
+启动/手动触发 check_tool_updates()（后端可注入，离线用 JSON 夹具单测）
+  ├─ mise ls --global --json                     （20s 超时，stream::run_collect）
   ├─ mise outdated --global --json               （范围内升级，45s 超时）
-  ├─ 精确 pin：规则表 → line_request → mise latest <tool>@<line>（30s 超时）
-  └─ 精确 pin：mise outdated --global --bump --json（最新总体版本 → 新版本线候选）
+  ├─ 精确 pin：规则表 → line_request → mise latest <tool>@<line>（单次 30s、总计 60s 预算）
+  ├─ 版本线请求：line_from_request 得当前线（Python 特判：cpython 无前缀、pypy 用 edition）
+  └─ 精确 pin + 版本线：mise outdated --global --bump --json（最新总体版本 → 新版本线候选）
   ▼
 UpdateReport { items[], lineCandidates[], warnings[] }
   ├─ items：默认升级项（range / exact 同线）         policy = latest | line | channel | exact
   ├─ lineCandidates：跨版本线候选（默认不选中）      currentLine / targetLine / target
-  └─ warnings：单个版本线解析失败等非致命提示
+  └─ warnings：单个版本线解析失败、提前取消或 latest 总预算耗尽等非致命提示
 
-UpgradeDialog → plan_upgrade(selections)（只读，重新读快照 + 重新解析）
+UpgradeDialog → plan_upgrade(selections)（只读；占用升级槽位，可取消）
   → UpgradePlan.items { current, target, requested, nextRequest, args[], display,
                         writesConfig, targetConfig }
-  → 确认 → start_upgrade(selections, confirmed)
-      → run_upgrade 重新生成计划并校验 expectedTarget/current 未过期
+  → 确认 → start_upgrade(selections, confirmed)（RAII 租约保证正常/panic 都释放槽位）
+      → run_upgrade 重新生成计划并校验 expectedTarget/current 未过期、目标确实更新
+      → 写配置项执行前备份到 state/upgrade-backups/；失败/取消恢复原配置
       → 串行 stream + 事件 upgrade://batch（started / line* / finished / done / failed）
+        done 携带 configReports（written / restored / restoreFailed / notBackedUp）
       → 历史 event_for_upgrade（kind = upgrade，version = 目标版本）
       → 完成刷新工具快照并重新检查更新
 ```
@@ -485,7 +489,7 @@ UpgradeDialog → plan_upgrade(selections)（只读，重新读快照 + 重新�
 | 粒度 | 工具 | 例子 |
 | --- | --- | --- |
 | major | node / nodejs / java / dotnet | `24.21.0 → 24`、`temurin-25.0.4+101.0.LTS → temurin-25`、`8.0.428 → 8` |
-| major.minor | maven / gradle / python / rust / bun / pnpm / ruby / php | `3.9.16 → 3.9`、`cpython-3.12.16 → cpython-3.12`、`1.85.1 → 1.85` |
+| major.minor | maven / gradle / python / rust / bun / pnpm / ruby / php | `3.9.16 → 3.9`、`cpython-3.12.16 → 3.12`（无 `cpython-` 前缀）、`pypy3.12-8.1.1 → pypy3.12`、`1.85.1 → 1.85` |
 | 无规则 | 其他（含 `github:*`、Go） | 不生成版本线，保持精确锁定 |
 
 命令映射（**执行路径不使用 `--bump`**）：
@@ -499,7 +503,7 @@ UpgradeDialog → plan_upgrade(selections)（只读，重新读快照 + 重新�
 
 安装侧联动：工具详情加载远端版本时 Rust 填充 `RemoteVersion.lineRequest`。具体版本行默认精确锁定（「锁定此版本」），有规则时另给「跟随 X 线」；LTS 视图每行是版本线，主操作为「跟随 X 线」、次操作为「锁定此版本」。`InstallPlan.prepare_args` 在全局版本线安装时先跑 `mise install <spec>`（避免 `mise use tool@24` 复用旧补丁），再跑 `mise use --global <spec>`。预检对版本线请求使用独立 `PreflightReason::versionLine`，不把它当作精确版本比较；`InstallPlan.config_note` 在「设为默认」会把版本线请求改成精确版本时给出提醒。
 
-`config/updates.json` 控制启动检查开关（默认开启）；`check_tool_updates` 只读且异步放入 blocking 线程池，启动失败静默降级，诊断页显示结果/错误并允许重试。只检查全局配置中的已安装工具；项目配置、环境变量、未安装项不参与。
+`config/updates.json` 控制启动检查开关（默认开启）；`check_tool_updates` 只读且异步放入 blocking 线程池。启动失败静默降级：`UpdateState.error` 保留 trigger，概览与已安装页只展示 `manual` 触发错误，诊断页始终显示结果/错误并允许重试。只检查全局配置中的已安装工具；项目配置、环境变量、未安装项不参与。`plan_upgrade` 与 `start_upgrade` 共用同一升级槽位（`UpgradeRunner` + RAII 租约），规划可取消；取消与超时经 `Runner` 终止子进程树，`run_collect` 并行排空 stdout/stderr。执行写配置项的备份/恢复报告随 `done` 事件返回界面。
 
 ## 安全模型
 
