@@ -179,7 +179,9 @@ pub fn run_streaming(
     })
 }
 
-/// 收集完整 stdout（用于 `ls-remote --json` 这类需要整段 JSON 的命令），带超时与取消。
+/// 收集完整 stdout（用于 `ls` / `outdated` / `ls-remote --json` 这类需要整段 JSON 的命令），
+/// 带超时与取消。stdout 与 stderr 必须并行排空：只读 stdout 时，子进程写满 stderr
+/// 管道会卡到超时（假死）。
 pub fn run_collect(
     binary: &Path,
     args: &[String],
@@ -192,59 +194,60 @@ pub fn run_collect(
         args.iter().cloned().collect::<Vec<_>>().join(" ")
     );
 
-    // 看门狗：超时后终止进程树；`finished` 由正常路径置位，避免误杀后续进程。
-    let finished = Arc::new(AtomicBool::new(false));
-    let watchdog_runner = runner.clone();
-    let watchdog_finished = finished.clone();
-    let handle = thread::spawn(move || {
-        let deadline = Instant::now() + timeout;
-        while Instant::now() < deadline {
-            if watchdog_finished.load(Ordering::SeqCst) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(50));
-        }
-        if !watchdog_finished.load(Ordering::SeqCst) {
-            watchdog_runner.cancel();
-        }
-    });
-
     let mut child = runner.spawn(binary, args)?;
+    // 进程启动成功后才创建看门狗：spawn 失败时直接返回，不会漏一个永不回收的线程。
+    let release = RunnerRelease(runner);
     let stdout = child.stdout.take().ok_or_else(|| Error::InvalidArgument {
         message: format!("{command}: stdout is not piped"),
     })?;
     let stderr = child.stderr.take();
 
-    let mut text = String::new();
-    let mut reader = BufReader::new(stdout);
-    let mut buffer = String::new();
-    while reader.read_line(&mut buffer).unwrap_or(0) > 0 {
-        text.push_str(&buffer);
-        buffer.clear();
-    }
+    let timed_out = Arc::new(AtomicBool::new(false));
+    let watchdog = Watchdog::spawn(runner.clone(), timeout, timed_out.clone());
 
-    // stderr 只留尾部用于报错，避免大段诊断占内存。
-    let mut stderr_tail: VecDeque<String> = VecDeque::new();
-    if let Some(stream) = stderr {
-        let err_reader = BufReader::new(stream);
-        for line in err_reader.lines().map_while(Result::ok) {
-            push_tail(&mut stderr_tail, &line);
+    let stdout_handle = thread::spawn(move || {
+        let mut text = String::new();
+        let mut reader = BufReader::new(stdout);
+        let mut buffer = String::new();
+        while reader.read_line(&mut buffer).unwrap_or(0) > 0 {
+            text.push_str(&buffer);
+            buffer.clear();
         }
-    }
+        text
+    });
+    let stderr_handle = stderr.map(|stream| {
+        thread::spawn(move || {
+            // stderr 只留尾部用于报错，避免大段诊断占内存。
+            let mut tail: VecDeque<String> = VecDeque::new();
+            let reader = BufReader::new(stream);
+            for line in reader.lines().map_while(Result::ok) {
+                push_tail(&mut tail, &line);
+            }
+            tail
+        })
+    });
 
-    let status = child.wait().map_err(|source| Error::Io {
+    let text = stdout_handle.join().unwrap_or_default();
+    let stderr_tail: VecDeque<String> = stderr_handle
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
+    let wait_result = child.wait();
+    // 先停看门狗（置位并回收线程），再释放 pid 记录。
+    drop(watchdog);
+    drop(release);
+    let status = wait_result.map_err(|source| Error::Io {
         context: format!("could not wait for {}", binary.display()),
         source,
     })?;
-    finished.store(true, Ordering::SeqCst);
-    let _ = handle.join();
-    runner.release();
 
     if runner.flag.is_cancelled() {
-        return Err(Error::Timeout {
-            command,
-            timeout_ms: timeout.as_millis() as u64,
-        });
+        if timed_out.load(Ordering::SeqCst) {
+            return Err(Error::Timeout {
+                command,
+                timeout_ms: timeout.as_millis() as u64,
+            });
+        }
+        return Err(Error::Cancelled { context: command });
     }
     if !status.success() {
         return Err(Error::Command {
@@ -257,6 +260,54 @@ pub fn run_collect(
         return Err(Error::EmptyOutput { command });
     }
     Ok(text)
+}
+
+/// 看门狗线程：超时后终止进程树；正常退出或 panic 时 Drop 置位并 join，避免线程悬挂。
+struct Watchdog {
+    finished: Arc<AtomicBool>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Watchdog {
+    fn spawn(runner: Runner, timeout: Duration, timed_out: Arc<AtomicBool>) -> Self {
+        let finished = Arc::new(AtomicBool::new(false));
+        let watchdog_finished = finished.clone();
+        let handle = thread::spawn(move || {
+            let deadline = Instant::now() + timeout;
+            while Instant::now() < deadline {
+                if watchdog_finished.load(Ordering::SeqCst) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            if !watchdog_finished.load(Ordering::SeqCst) {
+                timed_out.store(true, Ordering::SeqCst);
+                runner.cancel();
+            }
+        });
+        Self {
+            finished,
+            handle: Some(handle),
+        }
+    }
+}
+
+impl Drop for Watchdog {
+    fn drop(&mut self) {
+        self.finished.store(true, Ordering::SeqCst);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+/// 保证无论正常返回、错误返回还是 panic，pid 记录都会被清除。
+struct RunnerRelease<'a>(&'a Runner);
+
+impl Drop for RunnerRelease<'_> {
+    fn drop(&mut self) {
+        self.0.release();
+    }
 }
 
 fn read_lines(
@@ -394,6 +445,7 @@ fn terminate_tree(pid: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn cancel_flag_is_sticky() {
@@ -432,5 +484,102 @@ mod tests {
         });
         runner.cancel();
         assert!(handle.join().expect("watcher thread"));
+    }
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_string()).collect()
+    }
+
+    #[cfg(windows)]
+    fn shell_and_args(script: &str) -> (PathBuf, Vec<String>) {
+        let shell = std::env::var_os("COMSPEC")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("cmd.exe"));
+        (shell, args(&["/C", script]))
+    }
+
+    #[cfg(unix)]
+    fn shell_and_args(script: &str) -> (PathBuf, Vec<String>) {
+        (PathBuf::from("/bin/sh"), args(&["-c", script]))
+    }
+
+    /// stderr 输出超过管道缓冲量时也必须正常返回：stdout 与 stderr 必须并行排空。
+    #[test]
+    fn run_collect_drains_large_stderr_without_deadlock() {
+        #[cfg(windows)]
+        let script = "(for /L %i in (1,1,2000) do @echo 0123456789012345678901234567890123456789012345678901234567890123456789 1>&2) & echo done";
+        #[cfg(unix)]
+        let script = "i=0; while [ $i -lt 2000 ]; do echo 0123456789012345678901234567890123456789012345678901234567890123456789 >&2; i=$((i+1)); done; echo done";
+        let (shell, args) = shell_and_args(script);
+        let runner = Runner::new();
+        let started = Instant::now();
+        let text = run_collect(&shell, &args, Duration::from_secs(5), &runner)
+            .expect("large stderr must not deadlock run_collect");
+        assert_eq!(text.trim(), "done");
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "took {:?}",
+            started.elapsed()
+        );
+    }
+
+    fn hang_script() -> String {
+        #[cfg(windows)]
+        {
+            format!(
+                r"{}\System32\ping.exe -n 30 127.0.0.1 >NUL",
+                std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string())
+            )
+        }
+        #[cfg(unix)]
+        {
+            "sleep 30".to_string()
+        }
+    }
+
+    /// 卡住的子进程在超时后必须被终止并返回 Timeout，而不是永久等待。
+    #[test]
+    fn run_collect_times_out_and_kills_the_process() {
+        let (shell, args) = shell_and_args(&hang_script());
+        let runner = Runner::new();
+        let started = Instant::now();
+        let result = run_collect(&shell, &args, Duration::from_millis(250), &runner);
+        assert!(matches!(result, Err(Error::Timeout { .. })), "{result:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "timeout took too long: {:?}",
+            started.elapsed()
+        );
+    }
+
+    /// 规划阶段取消：外部调用 Runner::cancel() 要立刻终止子进程并返回 Cancelled。
+    #[test]
+    fn run_collect_external_cancel_stops_the_process() {
+        let (shell, args) = shell_and_args(&hang_script());
+        let runner = Runner::new();
+        let trigger = runner.clone();
+        let stopper = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(150));
+            trigger.cancel();
+        });
+        let started = Instant::now();
+        let result = run_collect(&shell, &args, Duration::from_secs(10), &runner);
+        let _ = stopper.join();
+        assert!(matches!(result, Err(Error::Cancelled { .. })), "{result:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "cancel took too long: {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    fn run_collect_spawn_failure_returns_immediately() {
+        let runner = Runner::new();
+        let missing = std::env::temp_dir().join("mise-ui-no-such-binary-collect.exe");
+        let started = Instant::now();
+        let result = run_collect(&missing, &[], Duration::from_secs(5), &runner);
+        assert!(matches!(result, Err(Error::Io { .. })), "{result:?}");
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

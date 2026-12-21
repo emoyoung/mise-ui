@@ -190,6 +190,11 @@ impl AppPaths {
         self.state_dir().join("history.sqlite3")
     }
 
+    /// 升级写配置前的原文件备份目录（M11，ADR-0055）。
+    pub fn upgrade_backups(&self) -> PathBuf {
+        self.state_dir().join("upgrade-backups")
+    }
+
     pub fn history_export(&self) -> PathBuf {
         self.state_dir().join("history-export.md")
     }

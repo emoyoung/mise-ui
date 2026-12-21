@@ -1,0 +1,15 @@
+{
+  "python": [
+    {
+      "version": "pypy3.12-8.1.1",
+      "requested_version": "pypy3.12-8.1.1",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\python\\pypy3.12-8.1.1",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ]
+}

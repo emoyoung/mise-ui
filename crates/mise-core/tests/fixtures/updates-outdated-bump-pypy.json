@@ -1,0 +1,14 @@
+{
+  "python": {
+    "name": "python",
+    "requested": "pypy3.12-8.1.1",
+    "current": "pypy3.12-8.1.1",
+    "bump": "pypy3.13-7.3.19",
+    "latest": "pypy3.13-7.3.19",
+    "release_url": "https://www.python.org/downloads/pypy3.13/",
+    "source": {
+      "type": "mise.toml",
+      "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+    }
+  }
+}

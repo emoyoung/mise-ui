@@ -1,0 +1,67 @@
+{
+  "github:can1357/oh-my-pi": [
+    {
+      "version": "19.4.5",
+      "requested_version": "latest",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\github-can1357-oh-my-pi\\19.4.5",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "maven": [
+    {
+      "version": "3.9.16",
+      "requested_version": "3.9",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\maven\\3.9.16",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "node": [
+    {
+      "version": "24.21.0",
+      "requested_version": "24.21.0",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\node\\24.21.0",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "pnpm": [
+    {
+      "version": "12.7.0",
+      "requested_version": "12",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\pnpm\\12.7.0",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ],
+  "python": [
+    {
+      "version": "cpython-3.12.16",
+      "requested_version": "cpython-3.12.16",
+      "install_path": "C:\\Users\\dev\\AppData\\Local\\mise\\data\\installs\\python\\cpython-3.12.16",
+      "source": {
+        "type": "mise.toml",
+        "path": "C:\\Users\\dev\\AppData\\Local\\mise\\config\\config.toml"
+      },
+      "installed": true,
+      "active": true
+    }
+  ]
+}

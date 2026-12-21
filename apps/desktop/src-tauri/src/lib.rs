@@ -478,24 +478,80 @@ fn cancel_batch(batch: State<'_, BatchRunner>) -> Result<bool, String> {
     }
 }
 
-/// 当前升级任务的状态：同一时间只允许一个升级批次。
-#[derive(Default)]
-struct UpgradeRunner(std::sync::Mutex<Option<mise_core::Runner>>);
+/// 当前升级任务的状态：同一时间只允许一个升级/规划任务。
+///
+/// 用 `Arc<Mutex<..>>` 是为了让 RAII 租约能跨线程与跨 await 持有：无论正常结束、
+/// 取消还是 panic，`UpgradeLease` 的 Drop 都会把 slot 清空，不会永久卡在
+/// 「已有一个升级任务正在执行」。
+#[derive(Clone, Default)]
+struct UpgradeRunner(std::sync::Arc<std::sync::Mutex<Option<mise_core::Runner>>>);
 
-/// 生成升级计划（M11）：只读 + 网络解析目标；执行前再确认。
+struct UpgradeLease {
+    slot: std::sync::Arc<std::sync::Mutex<Option<mise_core::Runner>>>,
+}
+
+impl Drop for UpgradeLease {
+    fn drop(&mut self) {
+        match self.slot.lock() {
+            Ok(mut slot) => *slot = None,
+            Err(poisoned) => *poisoned.into_inner() = None,
+        }
+    }
+}
+
+impl UpgradeRunner {
+    fn acquire(&self) -> Result<(mise_core::Runner, UpgradeLease), String> {
+        let mut slot = match self.0.lock() {
+            Ok(slot) => slot,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if slot.is_some() {
+            return Err("已有一个升级任务正在执行".to_string());
+        }
+        let runner = mise_core::Runner::new();
+        *slot = Some(runner.clone());
+        Ok((
+            runner,
+            UpgradeLease {
+                slot: self.0.clone(),
+            },
+        ))
+    }
+
+    fn cancel(&self) -> bool {
+        let slot = match self.0.lock() {
+            Ok(slot) => slot,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        match slot.as_ref() {
+            Some(runner) => {
+                runner.cancel();
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+/// 生成升级计划（M11）：只读 + 网络解析目标；规划阶段也占用升级 slot，可被取消。
 #[tauri::command]
 async fn plan_upgrade(
+    upgrade: State<'_, UpgradeRunner>,
     selections: Vec<mise_core::UpgradeSelection>,
 ) -> Result<mise_core::UpgradePlan, String> {
-    tauri::async_runtime::spawn_blocking(move || mise_core::plan_upgrade(selections))
-        .await
-        .map_err(|error| format!("生成升级计划失败：{error}"))?
-        .map_err(|error| error.to_string())
+    let (runner, _lease) = upgrade.acquire()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        mise_core::plan_upgrade_with_runner(selections, &runner)
+    })
+    .await
+    .map_err(|error| format!("生成升级计划失败：{error}"))?
+    .map_err(|error| error.to_string())
 }
 
 /// 启动一键升级：命令立即返回，进度通过 `upgrade://batch` 事件推送。
 ///
 /// 核心层会重新生成计划并校验 selections 未过期；必须显式 `confirmed = true`。
+/// 写配置前的原文件备份落在应用数据目录 `state/upgrade-backups/`。
 #[tauri::command]
 fn start_upgrade(
     app: AppHandle,
@@ -506,63 +562,51 @@ fn start_upgrade(
     if !confirmed {
         return Err("升级需要显式确认".to_string());
     }
-    let runner = {
-        let mut slot = upgrade
-            .0
-            .lock()
-            .map_err(|_| "upgrade state poisoned".to_string())?;
-        if slot.is_some() {
-            return Err("已有一个升级任务正在执行".to_string());
-        }
-        let runner = mise_core::Runner::new();
-        *slot = Some(runner.clone());
-        runner
-    };
+    let (runner, lease) = upgrade.acquire()?;
+    let backup_dir = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| AppPaths::new(dir).upgrade_backups());
     let history_app = app.clone();
-    std::thread::spawn(move || {
-        let emit_app = app.clone();
-        let mut emit = move |event: mise_core::UpgradeEvent| {
-            if let mise_core::UpgradeEvent::Finished {
-                tool,
-                target,
-                status,
-                exit_code,
-                ..
-            } = &event
+    let spawn_result = std::thread::Builder::new()
+        .name("mise-upgrade".to_string())
+        .spawn(move || {
+            // 租约随闭包进入线程；正常退出或 panic 展开时都会清空 slot。
+            let _lease = lease;
+            let emit_app = app.clone();
+            let mut emit = move |event: mise_core::UpgradeEvent| {
+                if let mise_core::UpgradeEvent::Finished {
+                    tool,
+                    target,
+                    status,
+                    exit_code,
+                    ..
+                } = &event
+                {
+                    record_history(
+                        &history_app,
+                        mise_core::history::event_for_upgrade(tool, target, *status, *exit_code),
+                    );
+                }
+                let _ = emit_app.emit("upgrade://batch", event);
+            };
+            if let Err(error) =
+                mise_core::run_upgrade(selections, true, &runner, backup_dir.as_deref(), &mut emit)
             {
-                record_history(
-                    &history_app,
-                    mise_core::history::event_for_upgrade(tool, target, *status, *exit_code),
-                );
+                emit(mise_core::UpgradeEvent::Failed {
+                    message: error.to_string(),
+                });
             }
-            let _ = emit_app.emit("upgrade://batch", event);
-        };
-        if let Err(error) = mise_core::run_upgrade(selections, true, &runner, &mut emit) {
-            emit(mise_core::UpgradeEvent::Failed {
-                message: error.to_string(),
-            });
-        }
-        if let Ok(mut slot) = app.state::<UpgradeRunner>().0.lock() {
-            *slot = None;
-        }
-    });
+        });
+    spawn_result.map_err(|error| format!("无法启动升级线程：{error}"))?;
     Ok(())
 }
 
-/// 取消当前升级任务：置位信号并终止进程树；没有任务时返回 false。
+/// 取消当前升级任务（或规划阶段）：置位信号并终止进程树；没有任务时返回 false。
 #[tauri::command]
 fn cancel_upgrade(upgrade: State<'_, UpgradeRunner>) -> Result<bool, String> {
-    let slot = upgrade
-        .0
-        .lock()
-        .map_err(|_| "upgrade state poisoned".to_string())?;
-    match slot.as_ref() {
-        Some(runner) => {
-            runner.cancel();
-            Ok(true)
-        }
-        None => Ok(false),
-    }
+    Ok(upgrade.cancel())
 }
 
 /// 操作历史（M4-05）：最近 N 条 + 总条数 + 库文件路径。
@@ -1365,6 +1409,30 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 升级 slot 在 panic 展开后必须复位，不能永久报「已有一个升级任务正在执行」。
+    #[test]
+    fn upgrade_lease_resets_slot_on_panic() {
+        let upgrade = UpgradeRunner::default();
+        let (_, lease) = upgrade.acquire().expect("first acquire");
+        assert!(
+            upgrade.acquire().is_err(),
+            "slot must be busy while lease is held"
+        );
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let _lease = lease;
+            panic!("simulated upgrade panic");
+        }));
+        assert!(result.is_err());
+        let (_, next) = upgrade
+            .acquire()
+            .expect("slot must be available after panic");
+        drop(next);
+        let (_, another) = upgrade
+            .acquire()
+            .expect("slot must be available after drop");
+        drop(another);
+    }
 
     /// 安装位置防护：`C:/app` 不能把 `C:/app2` 当成子目录；Windows 路径大小写与
     /// 斜杠方向都要归一化，否则同一目录换个写法就绕过了检查。
