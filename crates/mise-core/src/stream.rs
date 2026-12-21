@@ -76,14 +76,19 @@ impl Runner {
         self.flag.clone()
     }
 
-    /// 取消：先置位（阻止队列继续下一项），再终止当前进程树。
-    pub fn cancel(&self) {
-        self.flag.cancel();
+    /// 只终止当前已登记的进程树，不置位取消信号（看门狗超时用：超时不是用户取消）。
+    fn terminate_current(&self) {
         // 先释放 pid 锁再执行外部命令，避免 terminate_tree 期间阻塞 spawn/release。
         let pid = *self.pid.lock().expect("pid lock");
         if let Some(pid) = pid {
             terminate_tree(pid);
         }
+    }
+
+    /// 取消：先置位（阻止队列继续下一项），再终止当前进程树。
+    pub fn cancel(&self) {
+        self.flag.cancel();
+        self.terminate_current();
     }
 
     fn spawn(&self, binary: &Path, args: &[String]) -> Result<Child, Error> {
@@ -290,13 +295,13 @@ pub fn run_collect(
     })?;
 
     if runner.flag.is_cancelled() {
-        if timed_out.load(Ordering::SeqCst) {
-            return Err(Error::Timeout {
-                command,
-                timeout_ms: timeout.as_millis() as u64,
-            });
-        }
         return Err(Error::Cancelled { context: command });
+    }
+    if timed_out.load(Ordering::SeqCst) {
+        return Err(Error::Timeout {
+            command,
+            timeout_ms: timeout.as_millis() as u64,
+        });
     }
     if !status.success() {
         return Err(Error::Command {
@@ -336,7 +341,7 @@ impl Watchdog {
                 if Instant::now() >= deadline {
                     if !watchdog_finished.load(Ordering::SeqCst) {
                         timed_out.store(true, Ordering::SeqCst);
-                        runner.cancel();
+                        runner.terminate_current();
                     }
                     return;
                 }
@@ -611,6 +616,10 @@ mod tests {
         let started = Instant::now();
         let result = run_collect(&shell, &args, Duration::from_millis(250), &runner);
         assert!(matches!(result, Err(Error::Timeout { .. })), "{result:?}");
+        assert!(
+            !runner.flag().is_cancelled(),
+            "timeout must not set the shared cancel flag"
+        );
         assert!(
             started.elapsed() < Duration::from_secs(4),
             "timeout took too long: {:?}",

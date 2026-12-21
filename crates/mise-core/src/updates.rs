@@ -371,6 +371,9 @@ pub fn line_request(tool: &str, version: &str, edition: Option<&str>) -> Option<
 }
 
 /// 从请求本身取“当前版本线”（用于版本线请求的跨版本线候选与校验）。
+///
+/// 请求的数字段数必须达到该工具的版本线粒度：例如 `pnpm = "12"`（粒度 `major.minor`）
+/// 比线更浅，不能凑出 `12` 当作版本线，否则 `12.29.0` 会被误报成「新版本线 12.29」。
 fn line_from_request(tool: &str, request: &str) -> Option<String> {
     let depth = line_depth(tool)?;
     let request = request.trim();
@@ -379,10 +382,16 @@ fn line_from_request(tool: &str, request: &str) -> Option<String> {
             return Some(pypy);
         }
         let core = version_core(request)?;
+        if core.len() < depth {
+            return None;
+        }
         let parts: Vec<String> = core.iter().take(depth).map(u64::to_string).collect();
         return Some(parts.join("."));
     }
     let core = version_core(request)?;
+    if core.len() < depth {
+        return None;
+    }
     let parts: Vec<String> = core.iter().take(depth).map(u64::to_string).collect();
     let joined = parts.join(".");
     match normalized_edition(request, None) {
@@ -508,15 +517,19 @@ impl UpdateBackend for ProcessBackend<'_> {
     }
 }
 
-fn cancelled_error() -> Error {
+fn cancelled_error(context: &str) -> Error {
     Error::Cancelled {
-        context: "升级规划".to_string(),
+        context: context.to_string(),
     }
 }
 
 fn map_backend_error(backend: &dyn UpdateBackend, error: Error) -> Error {
+    // 超时不是用户取消：看门狗即使终止了进程，也不能把 Timeout 改写成 Cancelled。
+    if matches!(error, Error::Timeout { .. }) {
+        return error;
+    }
     if backend.is_cancelled() && !matches!(error, Error::Cancelled { .. }) {
-        cancelled_error()
+        cancelled_error("升级规划")
     } else {
         error
     }
@@ -586,6 +599,15 @@ fn push_line_candidate(
     else {
         return;
     };
+    // 防御：目标线的数字段数不能多于当前线（例如当前 `12`、目标 `12.29`），
+    // 否则会把浅请求误报成更窄的新版本线。
+    if let (Some(current_core), Some(target_core)) =
+        (version_core(current_line), version_core(&target_line))
+    {
+        if current_core.len() < target_core.len() {
+            return;
+        }
+    }
     if target_line.eq_ignore_ascii_case(current_line) || !line_is_newer(current_line, &target_line)
     {
         return;
@@ -742,8 +764,9 @@ fn check_tool_updates_with(
                     }
                 }
                 Err(error) => {
-                    if backend.is_cancelled() {
-                        return Err(cancelled_error());
+                    // 超时只记录 warning；旧版看门狗可能置位共享 flag，不能据此误判取消。
+                    if !matches!(error, Error::Timeout { .. }) && backend.is_cancelled() {
+                        return Err(cancelled_error("检查更新"));
                     }
                     warnings.push(format!("{tool}: 无法解析 {line} 版本线：{error}"));
                 }
@@ -841,7 +864,7 @@ fn plan_upgrade_with(
         });
     }
     if backend.is_cancelled() {
-        return Err(cancelled_error());
+        return Err(cancelled_error("升级规划"));
     }
 
     let tools = backend
@@ -865,7 +888,7 @@ fn plan_upgrade_with(
     let mut seen = HashSet::new();
     for selection in selections {
         if backend.is_cancelled() {
-            return Err(cancelled_error());
+            return Err(cancelled_error("升级规划"));
         }
         let tool = selection.tool.trim().to_string();
         if tool.is_empty() {
@@ -932,7 +955,7 @@ fn plan_upgrade_with(
                     .latest(&tool, &line, UPDATE_TIMEOUT)
                     .map_err(|error| map_backend_error(backend, error))?;
                 if backend.is_cancelled() {
-                    return Err(cancelled_error());
+                    return Err(cancelled_error("升级规划"));
                 }
                 let current_line = match policy_for_request(&tool, &requested) {
                     UpdatePolicy::Exact => line_request(&tool, &requested, row.edition.as_deref()),
@@ -992,7 +1015,7 @@ fn plan_upgrade_with(
                     .latest(&tool, &line, UPDATE_TIMEOUT)
                     .map_err(|error| map_backend_error(backend, error))?;
                 if backend.is_cancelled() {
-                    return Err(cancelled_error());
+                    return Err(cancelled_error("升级规划"));
                 }
                 if !version_is_newer(&current, &target) {
                     return Err(not_newer_error(&tool, &current, &target));
@@ -1019,7 +1042,7 @@ fn plan_upgrade_with(
             }
         }
         if backend.is_cancelled() {
-            return Err(cancelled_error());
+            return Err(cancelled_error("升级规划"));
         }
 
         let display = format!("mise {}", args.join(" "));
@@ -1458,6 +1481,7 @@ mod tests {
         outdated: Vec<OutdatedTool>,
         bump: Result<Vec<OutdatedTool>, String>,
         latest_map: BTreeMap<String, String>,
+        latest_timeout: BTreeMap<String, bool>,
         calls: Mutex<FakeCalls>,
         cancel: Option<CancelFlag>,
         cancel_after_latest: Option<usize>,
@@ -1480,6 +1504,7 @@ mod tests {
                 outdated,
                 bump: Ok(bump),
                 latest_map,
+                latest_timeout: BTreeMap::new(),
                 calls: Mutex::new(FakeCalls::default()),
                 cancel: None,
                 cancel_after_latest: None,
@@ -1493,6 +1518,13 @@ mod tests {
 
         fn with_latest(mut self, key: &str, value: &str) -> Self {
             self.latest_map.insert(key.to_string(), value.to_string());
+            self
+        }
+
+        /// 让指定 `tool@request` 的 latest 返回 Timeout；`cancel_flag` 为真时先置位共享
+        /// 取消 flag，模拟旧版看门狗把超时写成取消的链路。
+        fn with_latest_timeout(mut self, key: &str, cancel_flag: bool) -> Self {
+            self.latest_timeout.insert(key.to_string(), cancel_flag);
             self
         }
 
@@ -1536,6 +1568,17 @@ mod tests {
                 }
             }
             let key = format!("{tool}@{request}");
+            if let Some(cancel_flag) = self.latest_timeout.get(&key).copied() {
+                if cancel_flag {
+                    if let Some(flag) = &self.cancel {
+                        flag.cancel();
+                    }
+                }
+                return Err(Error::Timeout {
+                    command: format!("mise latest {key}"),
+                    timeout_ms: 30_000,
+                });
+            }
             self.latest_map
                 .get(&key)
                 .cloned()
@@ -1624,6 +1667,20 @@ mod tests {
         );
         assert!(!is_exact_request("github:can1357/oh-my-pi", "19.7.0"));
         assert!(!is_line_request("github:can1357/oh-my-pi", "19"));
+        for (tool, request) in [
+            ("pnpm", "12"),
+            ("rust", "1"),
+            ("bun", "1"),
+            ("ruby", "3"),
+            ("php", "8"),
+            ("python", "3"),
+        ] {
+            assert_eq!(
+                line_from_request(tool, request),
+                None,
+                "{tool}@{request} is shallower than its line depth"
+            );
+        }
     }
 
     #[test]
@@ -1775,6 +1832,50 @@ mod tests {
     }
 
     #[test]
+    fn shallow_line_request_does_not_produce_false_line_candidate() {
+        let mut backend = FakeBackend::from_fixtures();
+        backend.tools = parse::tools(include_str!("../tests/fixtures/updates-ls.json"))
+            .expect("ls")
+            .into_iter()
+            .filter(|tool| tool.name == "pnpm")
+            .collect();
+        backend.outdated = Vec::new();
+        // bump 仍是 updates-outdated-bump.json：pnpm latest = 12.29.0。
+        let report = check_tool_updates_with(&backend, LATEST_BUDGET).expect("check");
+        assert!(report.items.is_empty(), "{:?}", report.items);
+        assert!(
+            report.line_candidates.is_empty(),
+            "pnpm requested \"12\" must not report a false line candidate: {:?}",
+            report.line_candidates
+        );
+    }
+
+    #[test]
+    fn push_line_candidate_rejects_shallower_current_line() {
+        let row = tool_row("pnpm", "12.7.0", Some("12"), true);
+        let bump = OutdatedTool {
+            name: "pnpm".to_string(),
+            requested: Some("12".to_string()),
+            current: Some("12.7.0".to_string()),
+            latest: Some("12.29.0".to_string()),
+            bump: Some("12.29.0".to_string()),
+            release_url: None,
+            source: None,
+        };
+        let mut candidates = Vec::new();
+        push_line_candidate(
+            &mut candidates,
+            "pnpm",
+            "12.7.0",
+            "12",
+            "12",
+            &row.versions[0],
+            Some(&bump),
+        );
+        assert!(candidates.is_empty(), "{candidates:?}");
+    }
+
+    #[test]
     fn pypy_exact_pin_uses_pypy_line_and_edition_for_latest() {
         let tools =
             parse::tools(include_str!("../tests/fixtures/updates-ls-pypy.json")).expect("pypy ls");
@@ -1895,19 +1996,19 @@ mod tests {
 
     #[test]
     fn line_plan_for_same_line_does_not_write_config() {
-        let backend = FakeBackend::from_fixtures();
+        let backend = FakeBackend::from_fixtures().with_latest("maven@3.9", "3.9.17");
         let plan = plan_upgrade_with(
             &backend,
             vec![selection(
-                "pnpm",
+                "maven",
                 UpgradeMode::Line,
-                Some("12"),
-                Some("12.7.0"),
-                Some("12.29.0"),
+                Some("3.9"),
+                Some("3.9.16"),
+                Some("3.9.17"),
             )],
         )
         .expect("plan");
-        assert_eq!(plan.items[0].args, vec!["upgrade", "--global", "pnpm"]);
+        assert_eq!(plan.items[0].args, vec!["upgrade", "--global", "maven"]);
         assert!(!plan.items[0].writes_config);
         assert_eq!(plan.items[0].next_request, None);
     }
@@ -2063,6 +2164,77 @@ mod tests {
         )
         .expect_err("same version");
         assert!(same.to_string().contains("已是最新版本"), "{same}");
+    }
+
+    #[test]
+    fn check_latest_timeout_warns_instead_of_cancelling_report() {
+        let flag = CancelFlag::new();
+        let backend = FakeBackend::from_fixtures()
+            .with_cancel(flag)
+            .with_latest_timeout("node@24", true);
+        let report = check_tool_updates_with(&backend, LATEST_BUDGET)
+            .expect("timeout must not fail the whole update check");
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("node") && warning.contains("24")),
+            "expected timeout warning for node@24: {:?}",
+            report.warnings
+        );
+        assert!(
+            report
+                .warnings
+                .iter()
+                .all(|warning| !warning.contains("已取消")),
+            "{:?}",
+            report.warnings
+        );
+        assert!(report
+            .items
+            .iter()
+            .any(|item| item.tool == "pnpm" && item.target == "12.29.0"));
+        let python = report
+            .items
+            .iter()
+            .find(|item| item.tool == "python")
+            .expect("python item");
+        assert_eq!(python.target, "3.12.17");
+    }
+
+    #[test]
+    fn check_external_cancel_returns_cancelled_with_check_context() {
+        let flag = CancelFlag::new();
+        flag.cancel();
+        let mut backend = FakeBackend::from_fixtures().with_cancel(flag);
+        backend.latest_map.remove("python@3.12");
+        let result = check_tool_updates_with(&backend, LATEST_BUDGET);
+        match &result {
+            Err(Error::Cancelled { context }) => assert_eq!(context, "检查更新"),
+            other => panic!("expected Cancelled(检查更新), got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn plan_latest_timeout_is_not_reported_as_cancelled() {
+        let flag = CancelFlag::new();
+        let backend = FakeBackend::from_fixtures()
+            .with_cancel(flag)
+            .with_latest_timeout("node@24", true);
+        let result = plan_upgrade_with(
+            &backend,
+            vec![selection(
+                "node",
+                UpgradeMode::Exact,
+                Some("24"),
+                Some("24.21.0"),
+                Some("24.24.0"),
+            )],
+        );
+        assert!(
+            matches!(result, Err(Error::Timeout { .. })),
+            "timeout must stay Timeout, got {result:?}"
+        );
     }
 
     #[test]

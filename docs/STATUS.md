@@ -166,7 +166,7 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 ```text
 pnpm check                          → 通过（docs / version / design / prototype / tsc + vite build / cargo check）
 pnpm test:ui                        → 159 passed / 0 failed（新增 updateErrorVisible、upgradeConfigNotes 2 项）
-cargo test -p mise-core             → 257 passed + 10 fixtures passed / 0 failed；7 ignored（lib 2 + live 5）
+cargo test -p mise-core             → 262 passed + 10 fixtures passed / 0 failed；7 ignored（lib 2 + live 5）
 cargo test -p mise-ui --lib         → 2 passed / 0 failed（新增升级槽位 panic 复位）
 cargo fmt --all -- --check          → 通过
 新增离线夹具单测（updates-ls / updates-outdated / updates-outdated-bump / updates-latest）覆盖：
@@ -619,7 +619,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
-- **2026-12-21（M11 评审修复）** — 修 3 个阻塞 + 7 条 P1：升级写配置前备份到 `state/upgrade-backups/`，失败/取消恢复并在结果逐项报告（不再虚假承诺原配置未改）；版本线请求也进入 `--bump` 跨线候选；Python cpython 去前缀、pypy 用 edition 作版本线；Exact 校验版本线且升级只接受数值更新；`mise ls --global` 20s 超时 + 取消透传 + 升级槽位 RAII 复位 + 规划可取消；`run_collect` 并行排空 stdout/stderr 并回收看门狗；latest 共享 60s 预算；启动检查失败仅在 manual 时展示；补可注入后端与 JSON 夹具离线测试。新增 ADR-0055、变更片段与 CHANGELOG/ARCHITECTURE/PRODUCT/设计 README 更新。补修取消与 spawn 登记竞态：`Runner::spawn` 持 pid 锁与取消 flag 握手，`run_collect` 看门狗与 `run_streaming` 等待循环每 20ms 检查取消并终止进程树，取消统一返回 `Error::Cancelled`；新增确定性取消测试。
+- **2026-12-21（M11 评审修复）** — 修 3 个阻塞 + 7 条 P1：升级写配置前备份到 `state/upgrade-backups/`，失败/取消恢复并在结果逐项报告（不再虚假承诺原配置未改）；版本线请求也进入 `--bump` 跨线候选；Python cpython 去前缀、pypy 用 edition 作版本线；Exact 校验版本线且升级只接受数值更新；`mise ls --global` 20s 超时 + 取消透传 + 升级槽位 RAII 复位 + 规划可取消；`run_collect` 并行排空 stdout/stderr 并回收看门狗；latest 共享 60s 预算；启动检查失败仅在 manual 时展示；补可注入后端与 JSON 夹具离线测试。新增 ADR-0055、变更片段与 CHANGELOG/ARCHITECTURE/PRODUCT/设计 README 更新。补修取消与 spawn 登记竞态：`Runner::spawn` 持 pid 锁与取消 flag 握手，`run_collect` 看门狗与 `run_streaming` 等待循环每 20ms 检查取消并终止进程树，取消统一返回 `Error::Cancelled`；新增确定性取消测试。补修复审 A/C：浅于线粒度的请求不再产生假版本线候选（含候选防御），超时只终止进程不置位共享取消 flag、`Timeout` 不再被改写为「已取消」。
 - **2026-12-17（DEV-01）** — 改用 PR 交接与独立变更片段，按范围选择本地与 CI 检查。
 
 - **2026-12-17（版本号脚本与校验）** — 新增 `tools/check-version.mjs`：单一来源 `apps/desktop/src-tauri/tauri.conf.json` 的 `version`，校验/同步其余 8 组位置（根/桌面 `package.json`、两个 `Cargo.toml`、`appTypes.ts`、`mise_install.rs`、`network.rs` 的 User-Agent、`Cargo.lock` 的 mise-core/mise-ui 两个 `[[package]]` 块）；支持 `--check` / `--sync [<version>]`，结构缺失与源头非 SemVer 报错。已接入 `pnpm check` 与 CI `docs / prototype` 作业；`RELEASING.md` 版本策略与发布步骤同步，CHANGELOG 记入 Unreleased。验证：check-version 失败/同步自测、`pnpm check`、`test:ui` 150、`cargo test -p mise-core` 217 + 10、`cargo test -p mise-ui --lib` 1、`cargo fmt --check` 全过，版本号保持 0.1.0。
@@ -671,7 +671,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ```text
 Handoff:
-- Last verified: 2026-12-21 M11 评审修复：pnpm check、test:ui 159、cargo test -p mise-core 257 + 10、mise-ui --lib 2、fmt check 全过；lib 连跑 3 次通过
+- Last verified: 2026-12-21 M11 评审修复 + A/C 复审修复：pnpm check、test:ui 159、cargo test -p mise-core 262 + 10、mise-ui --lib 2、fmt check 全过
 - Next: M11-06 在隔离环境验证升级写入；将 fix/updates-blockers 提交开 PR（未 push）
 - Blocked by: 真实升级需要隔离配置
 - Files to read: docs/STATUS.md（本节 + Verification）、docs/decisions/updates-reliability.md、crates/mise-core/src/updates.rs
