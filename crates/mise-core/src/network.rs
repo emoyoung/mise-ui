@@ -897,7 +897,7 @@ fn probe_client(config: &NetworkConfig) -> Result<reqwest::blocking::Client, Str
     use std::time::Duration;
 
     let mut builder = reqwest::blocking::Client::builder()
-        .user_agent("mise-ui/0.1.0 (+https://github.com/emoyoung/mise-ui)")
+        .user_agent("mise-ui/0.2.0 (+https://github.com/emoyoung/mise-ui)")
         .timeout(Duration::from_secs(6))
         .http1_only();
 

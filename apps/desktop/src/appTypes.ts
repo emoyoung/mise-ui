@@ -121,7 +121,7 @@ export type InstallPanel =
  * 还和页面右上角的 `status-pill` 构成两套互不相干的徽章。现在只留一个版本徽标。
  * 发版时与 `apps/desktop/package.json` 的 `version` 一起改。
  */
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 
 /**
  * 侧栏分组：页面的注册顺序与分组在这一处决定。

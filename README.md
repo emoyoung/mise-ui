@@ -5,7 +5,7 @@
 
 > **mise 的非官方桌面界面。** 把「检测 mise、挑工具、选版本、统一安装、排查环境」从命令行搬到一个可审阅的图形流程里。
 >
-> 第一个正式版本 **v0.1.0**，Windows / macOS / Linux 三平台可用（未签名，见下方说明）。英文摘要：[README.en.md](README.en.md)。
+> 当前正式版本 **v0.2.0**，Windows / macOS / Linux 三平台可用（未签名，见下方说明）。英文摘要：[README.en.md](README.en.md)。
 
 mise 本身很好用，但它的日常操作分散在 `mise ls`、`mise use`、`mise install`、`mise doctor`、`mise outdated` 之间。mise-ui 不替代 mise，也不改它的行为：它读 mise 的 JSON 输出，把结果变成可读的状态与可确认的计划，再把用户的选择翻译成 mise 命令。
 
@@ -17,18 +17,18 @@ mise 本身很好用，但它的日常操作分散在 `mise ls`、`mise use`、`
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `mise-ui_0.1.0_x64-setup.exe` | NSIS 按用户安装，无需管理员 |
-| macOS Apple Silicon | `mise-ui_0.1.0_aarch64.dmg` | arm64 |
-| macOS Intel | `mise-ui_0.1.0_x64.dmg` | x86_64 |
+| Windows 10/11 x64 | `mise-ui_0.2.0_x64-setup.exe` | NSIS 按用户安装，无需管理员 |
+| macOS Apple Silicon | `mise-ui_0.2.0_aarch64.dmg` | arm64 |
+| macOS Intel | `mise-ui_0.2.0_x64.dmg` | x86_64 |
 | Linux x64 | `.AppImage` / `.deb` | AppImage 免安装 |
 
 ### 未签名：首次打开需要你确认
 
-v0.1.0 没有购买代码签名证书，三个平台都会提示来源不明。**风险由你判断**；确认方式：
+v0.2.0 没有购买代码签名证书，三个平台都会提示来源不明。**风险由你判断**；确认方式：
 
 - **Windows**：SmartScreen 提示 →「更多信息」→「仍要运行」。
 - **macOS**：右键应用 →「打开」；或 `xattr -cr /Applications/mise-ui.app`。
-- **Linux**：`chmod +x mise-ui_0.1.0_*.AppImage` 后运行。
+- **Linux**：`chmod +x mise-ui_0.2.0_*.AppImage` 后运行。
 
 应用只读写用户级目录与用户环境变量，不默认提权、不执行远程脚本；所有写入动作先展示计划、再执行。
 
@@ -61,7 +61,16 @@ v0.1.0 没有购买代码签名证书，三个平台都会提示来源不明。*
 - 卸载版本前展示影响；有配置声明时提示会改动哪一份配置。
 - 同一工具多个版本都设为默认时只提示、不拦截——执行是串行的，最后一项生效。
 
-### 4. 诊断与环境
+### 4. 工具更新与一键升级
+
+- 启动后后台检查全局已安装工具的可升级项（可在设置页关闭），也可在已安装页或诊断页手动检查。
+- 目标版本直接可见；小版本 / 同线升级是主提醒，跨版本线（如 Maven 3.9 → 3.10、Node 24 → 26）是可选次级提示，默认折叠且默认不选。
+- 点击单个工具的升级入口只显示该工具对应指引；先看只读计划（命令、目标版本、配置变化、目标文件与下载源），确认后执行，可取消。
+- 精确锁定默认保持锁定（`mise use --global --pin`），也可显式选择升级后跟随版本线；升级结果写入操作历史。
+- 升级提示可忽略当前目标版本，出现更新目标后自动重新提醒；设置页可查看已忽略条目并恢复提醒。
+- 升级写配置前自动备份，失败或取消后恢复原文件并报告结果。
+
+### 5. 诊断与环境
 
 ![诊断](docs/design/app-diagnostics.png)
 
@@ -70,12 +79,12 @@ v0.1.0 没有购买代码签名证书，三个平台都会提示来源不明。*
 - 一键把 shims 加入用户 PATH（只写 HKCU，不改系统 PATH），写入后广播环境变更。
 - mise 本体更新与应用自身更新分开：前者按安装方式调用对应包管理器，后者检查 / 下载 / 安装三分离。
 
-### 5. 项目与组合
+### 6. 项目与组合
 
 - 项目页只读扫描 `mise.toml` / `.tool-versions`，对照本机激活版本，给可复制命令。
 - 组合模板是起点不是套餐：可增删、改版本、只装其中一项，不要求全部安装。
 
-### 6. 本地记录与设置
+### 7. 本地记录与设置
 
 - 操作历史写在本地 SQLite（`%APPDATA%\dev.miseui.app\state\history.sqlite3`），可导出 JSON，不上传。
 - 设置里管理应用数据目录、mise 本体 / 工具 / 配置三个位置、代理与下载源、按工具覆盖。
@@ -124,19 +133,19 @@ pnpm check:all               # 本机全量检查，含 Rust 与桌面壳
 发布：
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0       # 触发三平台构建与 Release（.github/workflows/release.yml）
+git tag v0.2.0
+git push origin v0.2.0       # 触发三平台构建与 Release（.github/workflows/release.yml）
 ```
 
-## 验证基线（v0.1.0）
+## 验证基线（v0.2.0）
 
-- `pnpm test:ui` 150 项通过；
-- `cargo test -p mise-core` 217 项通过（2 项 live 测试需真实 mise，默认忽略）；
+- `pnpm test:ui` 161 项通过；
+- `cargo test -p mise-core` 274 项通过（7 项 live 测试需真实 mise，默认忽略）；
 - `cargo test -p mise-ui --lib` 1 项通过；
 - `tsc`、`vite build`、`check-docs`、`check-design`、`check-prototype` 通过；
-- 真实 mise 上验证过检测、工具清单、诊断、更新检查、预检、单项与批量安装、清单收敛、环境同步。
+- 预览（浅色 / 深色）与真实 mise 的 Tauri 只读检查已实际打开核对工具更新、主次提示、单工具升级与忽略 / 恢复。
 
-已知缺口：NSIS 安装器交互、macOS / Linux 的实机验证尚未覆盖；三平台产物均未签名。
+已知缺口：真实升级写入未在隔离环境实跑；NSIS 安装器交互、干净 Windows VM 与 macOS / Linux 实机验证尚未覆盖；三平台产物均未签名，自动更新真实端点未验证。
 
 ## 设计系统与原型
 
@@ -163,7 +172,7 @@ git push origin v0.1.0       # 触发三平台构建与 Release（.github/workfl
 
 ## 参与贡献
 
-v0.1.0 已发布，最有价值的贡献是：
+v0.2.0 已发布，最有价值的贡献是：
 
 - 在干净 Windows 上跑 smoke test，提交真实环境样本（尤其 WinGet / Scoop / Homebrew 安装的 mise）；
 - 评审首启与清单的文案，指出「需要读解释才知道下一步」的地方；

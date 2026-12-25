@@ -30,7 +30,7 @@ const CDN_BASE: &str = "https://mise.jdx.dev";
 #[cfg(windows)]
 const CDN_VERSION_URL: &str = "https://mise.jdx.dev/VERSION";
 #[cfg(windows)]
-const USER_AGENT: &str = "mise-ui/0.1.0 (+https://github.com/emoyoung/mise-ui)";
+const USER_AGENT: &str = "mise-ui/0.2.0 (+https://github.com/emoyoung/mise-ui)";
 
 /// 安装后必须存在的两个可执行文件（zip 内的条目名）。
 #[cfg(windows)]

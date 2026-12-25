@@ -1,7 +1,7 @@
 # 发布与更新流程
 
-Last updated: 2026-12-17
-Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台构建与 Release 由 `.github/workflows/release.yml` 在 tag 推送时完成
+Last updated: 2026-12-25
+Status: v0.2.0 已发布（Windows / macOS / Linux，均未签名）；三平台构建与 Release 由 `.github/workflows/release.yml` 在 tag 推送时完成
 
 ## 发布说明
 
@@ -9,7 +9,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 
 - 文件不存在时发布 job 立即失败，不会发出空说明；错误会指出缺少的文件路径。
 - 正文里不要写内部清单或「草稿」状态说明；内部发布前清单留在 [notes/release-checklist-0.1.0.md](notes/release-checklist-0.1.0.md) 这类归档文件里。
-- v0.1.0 的发布正文见 [RELEASE-NOTES-0.1.0.md](RELEASE-NOTES-0.1.0.md)。
+- v0.2.0 的发布正文见 [RELEASE-NOTES-0.2.0.md](RELEASE-NOTES-0.2.0.md)；v0.1.0 见 [RELEASE-NOTES-0.1.0.md](RELEASE-NOTES-0.1.0.md)。
 
 ## 三平台发布（v0.1.0 起）
 
@@ -28,7 +28,7 @@ Status: v0.1.0 已发布（Windows / macOS / Linux，均未签名）；三平台
 - 版本号唯一来源：`apps/desktop/src-tauri/tauri.conf.json` 的 `version`（安装包名也取自它，见「版本号与文件名」）。
 - 改版本号：`node tools/check-version.mjs --sync x.y.z` 先改源头，再把其余位置写齐；也可先手改 `apps/desktop/src-tauri/tauri.conf.json`，再跑 `node tools/check-version.mjs --sync`。同步的 8 个位置：根 `package.json`、`apps/desktop/package.json`、`apps/desktop/src-tauri/Cargo.toml`、`crates/mise-core/Cargo.toml`（`[package]` 段）、`apps/desktop/src/appTypes.ts`（`APP_VERSION`）、`crates/mise-core/src/mise_install.rs` 与 `crates/mise-core/src/network.rs`（`User-Agent` 里的 `mise-ui/<version>`）、`Cargo.lock` 的 `mise-core` 与 `mise-ui` 两个 `[[package]]` 块。
 - `node tools/check-version.mjs` 校验 9 处版本一致（源头须为 `X.Y.Z` 或带 `-pre` 后缀的 SemVer）；已接入 `pnpm check` 与 CI 的 `docs / prototype` 作业。
-- Tag：`v0.1.0`；Release 标题与 tag 一致。
+- Tag：`v0.2.0`（历史 tag `v0.1.0`）；Release 标题与 tag 一致。
 - 提交遵循 Conventional Commits；CHANGELOG 由维护者整理，不依赖自动生成作为唯一来源。
 
 ## 分支模型
@@ -238,7 +238,7 @@ pnpm tauri build                             # 产出 NSIS 安装包
 
 ## 当前缺口
 
-- 发布工作流（`.github/workflows/release.yml`）已创建，但 v0.1.0 的 Release 说明仍是旧的内联文本；后续版本一律读 `docs/RELEASE-NOTES-<version>.md`；
+- 发布工作流（`.github/workflows/release.yml`）从 `v0.2.0` 起按 tag 读取 `docs/RELEASE-NOTES-<version>.md` 作为 Release 正文；v0.1.0 的 Release 说明仍是旧的内联文本；
 - 更新链路只验到「下载 + 验签」，`install()` 实际替换与回滚需要一次 prerelease 才能验；
 - 尚无干净 Windows VM 测试环境（可用新本地账户替代，见 smoke test 笔记）；
 - 托盘未实现，smoke test 不覆盖托盘菜单。

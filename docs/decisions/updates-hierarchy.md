@@ -38,4 +38,4 @@ M11 落地后用户反馈三点：
 
 ## 证据
 
-见 `docs/changes/updates-focus-hierarchy.md` 与本次改动验证：`pnpm test:ui` 新增 `scopeUpdateReport`、忽略匹配 / 新目标恢复、主次文案单测；`cargo test -p mise-core` 新增 `update_settings` 忽略 upsert / clear / 旧版兼容单测；预览实际打开核对单工具弹层、主次提示、折叠分组与忽略 / 恢复交互。
+见 `CHANGELOG.md` 的 `0.2.0` 章节与 `docs/RELEASE-NOTES-0.2.0.md`：`pnpm test:ui` 新增 `scopeUpdateReport`、忽略匹配 / 新目标恢复、主次文案单测；`cargo test -p mise-core` 新增 `update_settings` 忽略 upsert / clear / 旧版兼容单测；预览实际打开核对单工具弹层、主次提示、折叠分组与忽略 / 恢复交互。
