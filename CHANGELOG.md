@@ -31,6 +31,7 @@ All notable user-visible changes are documented here. Format based on [Keep a Ch
 - 升级规划阶段可取消（使用与执行共享的升级槽位，取消会终止正在运行的 `mise ls` / `latest` 子进程）；`mise ls --global --json` 增加 20s 超时，规划与检查不再能永久占住升级锁；升级槽位在 panic 后也会自动复位。
 - `run_collect` 并行排空 stdout 与 stderr，stderr 输出超过管道缓冲量时不再卡到超时；子进程启动失败时不再泄漏看门狗线程。
 - 发布工作流不再写死 v0.1.0 的 Release 说明：改为按推送的 tag 读取 `docs/RELEASE-NOTES-<version>.md` 作为 GitHub Release 正文，文件缺失时发布直接失败；下次发版前需先写说明文件（详见 `docs/RELEASING.md`）。
+- 修正 v0.1.0 发版说明（`docs/RELEASE-NOTES-0.1.0.md`）：安装包大小与 SHA256 改为发布资产实测值，签名状态改为实测「未签名」，补三平台下载表与 macOS `xattr -cr`、Linux `chmod +x` 指引，按 CHANGELOG 0.1.0 补齐能力表（分类浏览、卸载、网络与下载源、数据目录、设置 → 位置、同步到用户环境、主题、诊断五段），删掉里程碑编号与过时的「需要代理时下载会失败」说法，内部记录移入 `docs/notes/release-checklist-0.1.0.md`。
 
 ## [0.1.0] - 2026-12-10
 
