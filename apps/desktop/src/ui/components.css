@@ -441,6 +441,7 @@
 .panel-foot {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-2);
   margin-top: auto;
   padding-top: var(--space-4);
 }
@@ -2897,6 +2898,78 @@ td.path,
 /* ============ 工具更新与一键升级（M11） ============ */
 /* 概览里安装清单与更新提示可能同时出现，两个行动块之间留一行间隔。 */
 .todo-action + .todo-action {
+  margin-top: var(--space-2);
+}
+
+.todo-actions,
+.tool-card-update-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/*
+ * 概览里的次要更新提示（ADR-0056）：新版本线是可选升级，
+ * 不占主提醒的强调底色与边框，也不计入「需要处理」的项数。
+ */
+.update-line-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.update-line-text {
+  min-width: 0;
+}
+
+/*
+ * 已安装卡片里的新版本线提示：比主升级块低一档，不加底色与边框。
+ * 主块（`.tool-card-update`）回答「现在就能升」，这一行只说明「另有可选大版本」。
+ */
+.tool-card-line-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.tool-card-line-text {
+  min-width: 0;
+}
+
+.tool-card-line-text .strong {
+  color: var(--foreground);
+}
+
+/* 次要分组（跨版本线）：折叠成 details，展开后才显示表格/列表。 */
+.upgrade-secondary > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+  font-weight: var(--weight-medium);
+  list-style-position: inside;
+}
+
+.upgrade-secondary > summary:hover {
+  color: var(--foreground);
+}
+
+.upgrade-secondary[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.upgrade-secondary > .note-line {
   margin-top: var(--space-2);
 }
 

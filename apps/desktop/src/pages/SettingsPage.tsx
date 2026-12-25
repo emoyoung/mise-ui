@@ -20,6 +20,7 @@ import { Hint } from "../components/Hint";
 import { DirectoryButton } from "../components/DirectoryButton";
 import { SelectMenu } from "../components/SelectMenu";
 import { ErrorCard, LoadingCard } from "../components/StateCards";
+import { ignoredUpdateLabel } from "../viewModel";
 
 /**
  * 网络与下载源（M8-01）。
@@ -85,6 +86,7 @@ export function SettingsPage({
   onSave,
   onSaveLocation,
   onSaveUpdateSettings,
+  onRestoreIgnoredUpdates,
   onReveal
 }: {
   state: NetworkState;
@@ -101,12 +103,14 @@ export function SettingsPage({
   onSave: (config: NetworkConfig) => Promise<unknown>;
   onSaveLocation: (location: MiseLocation) => Promise<unknown>;
   onSaveUpdateSettings: (settings: UpdateSettings) => Promise<UpdateSettingsView>;
+  onRestoreIgnoredUpdates: () => Promise<UpdateSettingsView>;
   onReveal: (path: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<NetworkConfig>(EMPTY_NETWORK_CONFIG);
   const [locationDraft, setLocationDraft] = useState<MiseLocation>(EMPTY_MISE_LOCATION);
   const [updateDraft, setUpdateDraft] = useState(true);
   const [updateSaving, setUpdateSaving] = useState(false);
+  const [restoringIgnored, setRestoringIgnored] = useState(false);
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [rows, setRows] = useState<SourceRow[]>([]);
@@ -242,6 +246,20 @@ export function SettingsPage({
       setUpdateError(errorText(caught));
     } finally {
       setUpdateSaving(false);
+    }
+  };
+
+  const restoreIgnoredUpdates = async () => {
+    setRestoringIgnored(true);
+    setUpdateError(null);
+    setUpdateNotice(null);
+    try {
+      await onRestoreIgnoredUpdates();
+      setUpdateNotice("已恢复所有升级提示。");
+    } catch (caught) {
+      setUpdateError(`恢复失败：${errorText(caught)}`);
+    } finally {
+      setRestoringIgnored(false);
     }
   };
 
@@ -491,6 +509,29 @@ export function SettingsPage({
                 />
               </label>
             </div>
+            {updateSettings.view.settings.ignoredUpdates.length > 0 && (
+              <div className="settings-row" data-ignored-updates>
+                <div className="settings-ident">
+                  <span className="settings-label">
+                    已忽略 {updateSettings.view.settings.ignoredUpdates.length} 项升级提示
+                  </span>
+                  <span className="settings-note">
+                    {updateSettings.view.settings.ignoredUpdates
+                      .map(ignoredUpdateLabel)
+                      .join("；")}
+                    。有新版本或新版本线时会再次提醒。
+                  </span>
+                </div>
+                <button
+                  className="btn sm"
+                  data-restore-ignored-updates
+                  disabled={restoringIgnored}
+                  onClick={() => void restoreIgnoredUpdates()}
+                >
+                  {restoringIgnored ? "恢复中…" : "恢复提醒"}
+                </button>
+              </div>
+            )}
             <div className="settings-actions">
               <span className="settings-note">
                 设置保存在 <code>{updateSettings.view.path || "config/updates.json"}</code>

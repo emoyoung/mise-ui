@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   DEFAULT_UPDATE_SETTINGS,
   basketFailure,
   cancelBatch,
   checkToolUpdates,
+  clearIgnoredToolUpdates,
   detectMise,
   errorText,
   getNetworkConfig,
   getSettings,
   getUpdateSettings as fetchUpdateSettings,
+  ignoreToolUpdates,
   isMiseMissing,
   isTauri,
   listTools,
@@ -35,6 +37,7 @@ import {
   type NetworkConfig,
   type Scope,
   type ToolInstall,
+  type IgnoredUpdate,
   type UpdateSettings
 } from "./api";
 import {
@@ -44,9 +47,12 @@ import {
   addItem,
   addItems,
   applyBatchEvent,
+  applyIgnoredUpdates,
   batchStarted,
   basketKey,
   basketAfterBatch,
+  currentUpdateReport,
+  ignoredMatchesForReport,
   platformFamily,
   removeItem,
   replaceItem,
@@ -109,6 +115,8 @@ export default function App() {
   const [updateSettings, setUpdateSettings] = useState<UpdateSettingsState>({ status: "idle" });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [upgradeFocus, setUpgradeFocus] = useState<UpgradeFocus | null>(null);
+  const [upgradeShowLines, setUpgradeShowLines] = useState(false);
+  const [updateActionError, setUpdateActionError] = useState<string | null>(null);
   const updatesRef = useRef<UpdateState>({ status: "idle" });
   const updateChecking = useRef(false);
   const startupCheckRequested = useRef(false);
@@ -245,7 +253,41 @@ export default function App() {
     return view;
   }, []);
 
-  const openUpgrade = useCallback((focus: UpgradeFocus | null = null) => {
+  const ignoredUpdates = useMemo(
+    () =>
+      updateSettings.status === "ready"
+        ? updateSettings.view.settings.ignoredUpdates
+        : [],
+    [updateSettings]
+  );
+  const visibleUpdates = useMemo(
+    () => applyIgnoredUpdates(updates, ignoredUpdates),
+    [updates, ignoredUpdates]
+  );
+  const suppressedUpdateCount = useMemo(() => {
+    const report = currentUpdateReport(updates);
+    return report ? ignoredMatchesForReport(report, ignoredUpdates).length : 0;
+  }, [updates, ignoredUpdates]);
+
+  const ignoreUpdates = useCallback(async (entries: IgnoredUpdate[]) => {
+    if (entries.length === 0) return;
+    setUpdateActionError(null);
+    try {
+      const view = await ignoreToolUpdates(entries);
+      setUpdateSettings({ status: "ready", view });
+    } catch (error) {
+      setUpdateActionError(`忽略升级提示失败：${errorText(error)}`);
+    }
+  }, []);
+
+  const restoreIgnoredUpdates = useCallback(async () => {
+    setUpdateActionError(null);
+    const view = await clearIgnoredToolUpdates();
+    setUpdateSettings({ status: "ready", view });
+    return view;
+  }, []);
+
+  const openUpgrade = useCallback((focus: UpgradeFocus | null = null, showLines = false) => {
     const current = updatesRef.current;
     const report =
       current.status === "ready"
@@ -257,6 +299,7 @@ export default function App() {
             : undefined;
     if (!report) return;
     setUpgradeFocus(focus);
+    setUpgradeShowLines(showLines);
     setUpgradeOpen(true);
   }, []);
 
@@ -726,12 +769,16 @@ export default function App() {
               state={state}
               basketCount={basketCount ?? 0}
               pendingVerify={pendingVerify}
-              updates={updates}
+              updates={visibleUpdates}
+              ignoredCount={suppressedUpdateCount}
+              updateActionError={updateActionError}
+              onIgnoreUpdates={(entries) => void ignoreUpdates(entries)}
               onOpenUpgrade={openUpgrade}
               onOpenBasket={() => setBasketOpen(true)}
               onBrowseTools={browseTools}
               onOpenInstalled={() => setView("installed")}
               onOpenDiagnostics={() => setView("diagnostics")}
+              onOpenSettings={() => setView("settings")}
             />
           )}
           {state.status === "ready" && view === "tools" && (
@@ -752,7 +799,9 @@ export default function App() {
               state={state}
               basket={basket.status === "ready" ? basket.basket : EMPTY_BASKET}
               basketWritable={basket.status === "ready"}
-              updates={updates}
+              updates={visibleUpdates}
+              updateActionError={updateActionError}
+              onIgnoreUpdates={(entries) => void ignoreUpdates(entries)}
               onCheckUpdates={() => void runUpdateCheck("manual")}
               onOpenUpgrade={openUpgrade}
               onSetDefault={(item) => openPlan(item, "default")}
@@ -778,7 +827,8 @@ export default function App() {
             <DiagnosticsPage
               state={state}
               platform={platformFamily(navigator.userAgent)}
-              updates={updates}
+              updates={visibleUpdates}
+              ignoredCount={suppressedUpdateCount}
               onCheckUpdates={() => void runUpdateCheck("manual")}
               onOpenUpgrade={openUpgrade}
               onRedetect={() => void load()}
@@ -797,6 +847,7 @@ export default function App() {
               onReload={() => void loadNetwork()}
               onReloadUpdateSettings={() => void loadUpdateSettings()}
               onSaveUpdateSettings={saveUpdateSetting}
+              onRestoreIgnoredUpdates={restoreIgnoredUpdates}
               onReveal={(path) => revealPath(path)}
               onSaveLocation={async (next: MiseLocation) => {
                 const view = await saveMiseLocation(next);
@@ -850,19 +901,17 @@ export default function App() {
 
       {upgradeOpen && (
         <UpgradeDialog
-          key={`${upgradeFocus?.tool ?? "all"}:${upgradeFocus?.candidateLine ?? ""}`}
+          key={`${upgradeFocus?.tool ?? "all"}:${upgradeFocus?.candidateLine ?? ""}:${upgradeShowLines ? "lines" : ""}`}
           report={
-            updates.status === "ready"
-              ? updates.report
-              : updates.status === "checking" || updates.status === "error"
-                ? (updates.previous ?? { items: [], lineCandidates: [], warnings: [] })
-                : { items: [], lineCandidates: [], warnings: [] }
+            currentUpdateReport(visibleUpdates) ?? { items: [], lineCandidates: [], warnings: [] }
           }
           focus={upgradeFocus}
           rows={networkRows}
+          showLines={upgradeShowLines}
           onClose={() => {
             setUpgradeOpen(false);
             setUpgradeFocus(null);
+            setUpgradeShowLines(false);
           }}
           onDone={handleUpgradeDone}
         />

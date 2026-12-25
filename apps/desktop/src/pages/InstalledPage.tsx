@@ -1,9 +1,12 @@
 import { useMemo, useRef, useState } from "react";
-import type { Basket, BasketItem } from "../api";
+import type { Basket, BasketItem, IgnoredUpdate } from "../api";
 import type { ReadyState, UpdateState, UpgradeFocus } from "../appTypes";
 import { ToolDetailDrawer } from "../features/tools/ToolDetailDrawer";
 import { UninstallDialog } from "../features/install/UninstallDialog";
 import {
+  currentUpdateReport,
+  ignoredEntryForCandidate,
+  ignoredEntryForUpdate,
   installedFilterCounts,
   installedFilterOptions,
   installedGroupNote,
@@ -33,6 +36,8 @@ export function InstalledPage({
   basket,
   basketWritable,
   updates,
+  updateActionError,
+  onIgnoreUpdates,
   onCheckUpdates,
   onOpenUpgrade,
   onSetDefault,
@@ -47,8 +52,10 @@ export function InstalledPage({
   basket: Basket;
   basketWritable: boolean;
   updates: UpdateState;
+  updateActionError?: string | null;
+  onIgnoreUpdates: (entries: IgnoredUpdate[]) => void;
   onCheckUpdates: () => void;
-  onOpenUpgrade: (focus?: UpgradeFocus | null) => void;
+  onOpenUpgrade: (focus?: UpgradeFocus | null, showLines?: boolean) => void;
   /** 已安装版本 → 切换默认版本（出计划再执行）。 */
   onSetDefault: (item: BasketItem) => void;
   /** 配置里请求了但本机没装的版本 → 安装它。 */
@@ -76,12 +83,7 @@ export function InstalledPage({
   const counts = useMemo(() => installedFilterCounts(state.tools), [state.tools]);
   const filterOptions = useMemo(() => installedFilterOptions(counts), [counts]);
   const descriptions = useToolDescriptions();
-  const updateReport =
-    updates.status === "ready"
-      ? updates.report
-      : updates.status === "checking" || updates.status === "error"
-        ? (updates.previous ?? null)
-        : null;
+  const updateReport = currentUpdateReport(updates);
 
   return (
     <>
@@ -129,6 +131,12 @@ export function InstalledPage({
           <button className="btn sm ghost" onClick={onCheckUpdates}>
             重试
           </button>
+        </p>
+      )}
+
+      {updateActionError && (
+        <p className="warning note-line" data-update-action-error>
+          {updateActionError}
         </p>
       )}
 
@@ -252,31 +260,54 @@ export function InstalledPage({
                       可升级到 <span className="mono strong">{upgrade.target}</span>
                       <span className="muted"> · {updatePolicyShort(upgrade)}</span>
                     </span>
-                    <button
-                      className="btn sm"
-                      data-tool-upgrade={group.tool}
-                      onClick={() => onOpenUpgrade({ tool: group.tool })}
-                    >
-                      升级
-                    </button>
+                    <span className="tool-card-update-actions">
+                      <button
+                        className="btn sm"
+                        data-tool-upgrade={group.tool}
+                        onClick={() => onOpenUpgrade({ tool: group.tool })}
+                      >
+                        升级
+                      </button>
+                      <button
+                        className="btn sm ghost"
+                        data-tool-upgrade-ignore={group.tool}
+                        title="忽略这个工具的当前升级提示；有新版本时会再提醒"
+                        onClick={() => onIgnoreUpdates([ignoredEntryForUpdate(upgrade)])}
+                      >
+                        忽略
+                      </button>
+                    </span>
                   </div>
                 )}
                 {candidate && (
-                  <div className="tool-card-update is-optional" data-tool-update-line={candidate.targetLine}>
-                    <span className="tool-card-update-text">
+                  <div
+                    className="tool-card-line-hint"
+                    data-tool-update-line={`${group.tool}@${candidate.targetLine}`}
+                  >
+                    <span className="tool-card-line-text">
                       {upgrade ? "另有新版本线" : "有新版本线"}{" "}
                       <span className="mono strong">{candidate.targetLine}</span>
                       <span className="muted">（{candidate.target}）</span>
                     </span>
-                    <button
-                      className="btn sm ghost"
-                      data-tool-upgrade-candidate={`${group.tool}@${candidate.targetLine}`}
-                      onClick={() =>
-                        onOpenUpgrade({ tool: group.tool, candidateLine: candidate.targetLine })
-                      }
-                    >
-                      查看
-                    </button>
+                    <span className="tool-card-update-actions">
+                      <button
+                        className="btn sm ghost"
+                        data-tool-upgrade-candidate={`${group.tool}@${candidate.targetLine}`}
+                        onClick={() =>
+                          onOpenUpgrade({ tool: group.tool, candidateLine: candidate.targetLine })
+                        }
+                      >
+                        查看
+                      </button>
+                      <button
+                        className="btn sm ghost"
+                        data-tool-upgrade-candidate-ignore={`${group.tool}@${candidate.targetLine}`}
+                        title="忽略这个新版本线提示；有更新时会再提醒"
+                        onClick={() => onIgnoreUpdates([ignoredEntryForCandidate(candidate)])}
+                      >
+                        忽略
+                      </button>
+                    </span>
                   </div>
                 )}
 

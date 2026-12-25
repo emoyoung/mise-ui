@@ -11,6 +11,7 @@ import type {
   BasketItem,
   HistoryEvent,
   InstallMethodReport,
+  IgnoredUpdate,
   MiseInfo,
   OutdatedTool,
   PreflightItem,
@@ -22,6 +23,7 @@ import type {
   ShellIntegrationReport,
   ToolInstall,
   UpdateReport,
+  UpdateSettings,
   UpgradePlan,
   UpgradeSelection
 } from "../api";
@@ -270,6 +272,25 @@ const updateReportSample: UpdateReport = {
   ],
   warnings: []
 };
+
+const UPDATE_SETTINGS_PATH =
+  "C:////Users////you////AppData////Roaming////mise-ui////config////updates.json";
+
+let mockUpdateSettings: UpdateSettings = {
+  schemaVersion: 2,
+  checkOnStartup: true,
+  ignoredUpdates: []
+};
+
+function updateSettingsView() {
+  return { path: UPDATE_SETTINGS_PATH, settings: mockUpdateSettings, recovered: false };
+}
+
+function ignoreEntryKey(entry: IgnoredUpdate): string {
+  return `${entry.kind}:${entry.tool.toLowerCase()}:${
+    entry.kind === "line" ? (entry.targetLine ?? "").toLowerCase() : ""
+  }`;
+}
 
 const outdatedList: OutdatedTool[] = [
   {
@@ -875,24 +896,30 @@ const handlers: Record<string, MockHandler> = {
   },
   check_outdated: () => delay(outdatedList, 900),
   check_tool_updates: () => delay(updateReportSample, 700),
-  get_update_settings: () =>
-    delay(
-      {
-        path: "C:////Users////you////AppData////Roaming////mise-ui////config////updates.json",
-        settings: { schemaVersion: 1, checkOnStartup: true },
-        recovered: false
-      },
-      40
-    ),
-  save_update_settings: (args) =>
-    delay(
-      {
-        path: "C:////Users////you////AppData////Roaming////mise-ui////config////updates.json",
-        settings: args.settings,
-        recovered: false
-      },
-      40
-    ),
+  get_update_settings: () => delay(updateSettingsView(), 40),
+  save_update_settings: (args) => {
+    const settings = args.settings as UpdateSettings;
+    mockUpdateSettings = {
+      ...mockUpdateSettings,
+      schemaVersion: 2,
+      checkOnStartup: settings.checkOnStartup
+    };
+    return delay(updateSettingsView(), 40);
+  },
+  ignore_tool_updates: (args) => {
+    const entries = (args.entries as IgnoredUpdate[]) ?? [];
+    let ignored = mockUpdateSettings.ignoredUpdates;
+    for (const entry of entries) {
+      const key = ignoreEntryKey(entry);
+      ignored = [...ignored.filter((existing) => ignoreEntryKey(existing) !== key), entry];
+    }
+    mockUpdateSettings = { ...mockUpdateSettings, ignoredUpdates: ignored };
+    return delay(updateSettingsView(), 40);
+  },
+  clear_ignored_tool_updates: () => {
+    mockUpdateSettings = { ...mockUpdateSettings, ignoredUpdates: [] };
+    return delay(updateSettingsView(), 40);
+  },
   plan_upgrade: (args) =>
     delay(mockUpgradePlan((args.selections as UpgradeSelection[]) ?? []), 500),
   start_upgrade: (args) => {

@@ -29,6 +29,7 @@ import {
   SHELL_EVIDENCE_KIND_LABEL,
   SHELL_MODE_DOT,
   SHELL_MODE_LABEL,
+  currentUpdateReport,
   environmentIssues,
   evidenceSummary,
   historyActionText,
@@ -104,6 +105,7 @@ export function DiagnosticsPage({
   state,
   platform,
   updates,
+  ignoredCount,
   onCheckUpdates,
   onOpenUpgrade,
   onRedetect
@@ -111,8 +113,10 @@ export function DiagnosticsPage({
   state: ReadyState;
   platform: string;
   updates: UpdateState;
+  /** 当前检查结果里被忽略的提示数；不把「已忽略」说成「最新版本」。 */
+  ignoredCount: number;
   onCheckUpdates: () => void;
-  onOpenUpgrade: (focus?: UpgradeFocus | null) => void;
+  onOpenUpgrade: (focus?: UpgradeFocus | null, showLines?: boolean) => void;
   onRedetect: () => void;
 }) {
   const { info } = state;
@@ -270,12 +274,7 @@ export function DiagnosticsPage({
   const historyEvents = history.status === "ready" ? history.view.events : [];
   const visibleEvents = showAllHistory ? historyEvents : historyEvents.slice(0, HISTORY_PREVIEW);
 
-  const updateReport =
-    updates.status === "ready"
-      ? updates.report
-      : updates.status === "checking" || updates.status === "error"
-        ? (updates.previous ?? null)
-        : null;
+  const updateReport = currentUpdateReport(updates);
   const updateNote =
     updates.status === "idle"
       ? "尚未检查"
@@ -283,7 +282,9 @@ export function DiagnosticsPage({
         ? "正在检查…"
         : updates.status === "error"
           ? "检查失败"
-          : updateSummaryText(updates.report);
+          : updateReport && updateReport.items.length === 0 && updateReport.lineCandidates.length === 0 && ignoredCount > 0
+            ? `已忽略 ${ignoredCount} 项升级提示`
+            : updateSummaryText(updateReport ?? { items: [], lineCandidates: [], warnings: [] });
 
   return (
     <div className="panel-stack">
@@ -627,6 +628,12 @@ export function DiagnosticsPage({
           </p>
         )}
 
+        {ignoredCount > 0 && (
+          <p className="muted note-line" data-diagnostics-ignored>
+            已忽略 {ignoredCount} 项升级提示；有新版本时会再次提醒，可在设置页恢复。
+          </p>
+        )}
+
         {updateReport && (
           <>
             {updates.status === "error" && (
@@ -676,8 +683,10 @@ export function DiagnosticsPage({
             )}
 
             {updateReport.lineCandidates.length > 0 && (
-              <div className="upgrade-section diagnostics-lines" data-diagnostics-lines>
-                <div className="upgrade-group-title">其他版本线（需手动选择）</div>
+              <details className="upgrade-section upgrade-secondary diagnostics-lines" data-diagnostics-lines>
+                <summary className="upgrade-group-title">
+                  其他版本线（可选）· {updateReport.lineCandidates.length} 项
+                </summary>
                 <div className="table-wrap">
                   <table>
                     <thead>
@@ -717,14 +726,16 @@ export function DiagnosticsPage({
                     </tbody>
                   </table>
                 </div>
-              </div>
+              </details>
             )}
 
-            {updateReport.items.length === 0 && updateReport.lineCandidates.length === 0 && (
-              <p className="muted note-line" data-outdated-empty>
-                所有全局配置工具都是最新版本。
-              </p>
-            )}
+            {updateReport.items.length === 0 &&
+              updateReport.lineCandidates.length === 0 &&
+              ignoredCount === 0 && (
+                <p className="muted note-line" data-outdated-empty>
+                  所有全局配置工具都是最新版本。
+                </p>
+              )}
 
             {updateReport.warnings.length > 0 && (
               <ul className="notes upgrade-warnings">
