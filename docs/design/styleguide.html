@@ -796,6 +796,7 @@ code {
 .panel-foot {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-2);
   margin-top: auto;
   padding-top: var(--space-4);
 }
@@ -3255,6 +3256,78 @@ td.path,
   margin-top: var(--space-2);
 }
 
+.todo-actions,
+.tool-card-update-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/*
+ * 概览里的次要更新提示（ADR-0056）：新版本线是可选升级，
+ * 不占主提醒的强调底色与边框，也不计入「需要处理」的项数。
+ */
+.update-line-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.update-line-text {
+  min-width: 0;
+}
+
+/*
+ * 已安装卡片里的新版本线提示：比主升级块低一档，不加底色与边框。
+ * 主块（`.tool-card-update`）回答「现在就能升」，这一行只说明「另有可选大版本」。
+ */
+.tool-card-line-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.tool-card-line-text {
+  min-width: 0;
+}
+
+.tool-card-line-text .strong {
+  color: var(--foreground);
+}
+
+/* 次要分组（跨版本线）：折叠成 details，展开后才显示表格/列表。 */
+.upgrade-secondary > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+  font-weight: var(--weight-medium);
+  list-style-position: inside;
+}
+
+.upgrade-secondary > summary:hover {
+  color: var(--foreground);
+}
+
+.upgrade-secondary[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+.upgrade-secondary > .note-line {
+  margin-top: var(--space-2);
+}
+
 /* 已安装卡片上的目标版本：更新入口直接在卡片上标出目标，不藏在二级页面。 */
 .tool-card-update {
   display: flex;
@@ -4402,6 +4475,63 @@ td.path,
               </article>
             </div>
             <p class="note-line">一个工具一张卡：卡头 <code>.tool-icon</code> + 工具名 15px semibold + 一行描述，卡身版本清单（内嵌 <code>--background</code> 面板），卡脚「管理版本 ›」。图标有收录时放 16px SVG（simple-icons），没有就用首字母标记；示例用首字母演示同一位置。默认行用 <code>--accent</code> 表面 + 字重 + 状态点。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-kicker">updates</span>
+                <h2>升级提示的主次与忽略</h2>
+              </div>
+              <span class="pill out">M11</span>
+            </div>
+            <div class="tool-card-update">
+              <span class="tool-card-update-text">
+                可升级到 <span class="mono strong">24.30.0</span>
+                <span class="muted"> · 可改为跟随 24 线</span>
+              </span>
+              <span class="tool-card-update-actions">
+                <button class="btn sm">升级</button>
+                <button class="btn sm ghost">忽略</button>
+              </span>
+            </div>
+            <div class="tool-card-line-hint" style="margin-top: 8px">
+              <span class="tool-card-line-text">
+                有新版本线 <span class="mono strong">26</span>
+                <span class="muted">（26.15.0）</span>
+              </span>
+              <span class="tool-card-update-actions">
+                <button class="btn sm ghost">查看</button>
+                <button class="btn sm ghost">忽略</button>
+              </span>
+            </div>
+            <div class="update-line-hint" style="margin-top: 12px">
+              <span class="update-line-text">另有 1 个新版本线可选：maven 3.10 线（3.10.3）。</span>
+              <div class="todo-actions">
+                <button class="btn sm ghost">查看</button>
+                <button class="btn sm ghost">忽略</button>
+              </div>
+            </div>
+            <details class="upgrade-section upgrade-secondary" style="margin-top: 12px">
+              <summary class="upgrade-group-title">其他版本线（可选）· 1 项</summary>
+              <ul class="upgrade-list">
+                <li class="upgrade-row">
+                  <div class="upgrade-row-main">
+                    <div class="upgrade-row-head">
+                      <span class="mono strong">maven</span>
+                      <span class="upgrade-target mono">
+                        <span class="muted">3.9.16</span>
+                        <span aria-hidden="true"> → </span>
+                        <span class="strong">3.10.3</span>
+                      </span>
+                      <span class="pill amber">新版本线 3.10</span>
+                    </div>
+                    <div class="upgrade-meta">配置请求：3.9.16 → 3.10（跨版本线）</div>
+                  </div>
+                </li>
+              </ul>
+            </details>
+            <p class="note-line">主升级块（<code>.tool-card-update</code>）只用当前范围补丁；新版本线降为无底色次级行（<code>.tool-card-line-hint</code>）或折叠分组（<code>.upgrade-secondary</code>）。忽略按钮统一 ghost，不抢主操作。</p>
           </div>
         </section>
 

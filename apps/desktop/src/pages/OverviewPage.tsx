@@ -1,12 +1,17 @@
+import type { IgnoredUpdate } from "../api";
 import type { ReadyState, UpdateState, UpgradeFocus } from "../appTypes";
 import {
   METHOD_LABEL,
+  currentUpdateReport,
   fileName,
+  ignoredEntryForCandidate,
+  ignoredEntryForUpdate,
   isAdvisoryWarning,
   methodNote,
   shellSummary,
   toolBriefs,
   updateErrorVisible,
+  updateLineNote,
   updateSummaryText,
   updateTodoNote,
   warningSummary
@@ -33,21 +38,30 @@ export function OverviewPage({
   basketCount,
   pendingVerify,
   updates,
+  ignoredCount,
+  updateActionError,
+  onIgnoreUpdates,
   onOpenUpgrade,
   onOpenBasket,
   onBrowseTools,
   onOpenInstalled,
-  onOpenDiagnostics
+  onOpenDiagnostics,
+  onOpenSettings
 }: {
   state: ReadyState;
   basketCount: number;
   pendingVerify: number;
   updates: UpdateState;
-  onOpenUpgrade: (focus?: UpgradeFocus | null) => void;
+  /** 当前检查结果里被忽略的提示数（只用于说明，不计入需要处理）。 */
+  ignoredCount: number;
+  updateActionError?: string | null;
+  onIgnoreUpdates: (entries: IgnoredUpdate[]) => void;
+  onOpenUpgrade: (focus?: UpgradeFocus | null, showLines?: boolean) => void;
   onOpenBasket: () => void;
   onBrowseTools: () => void;
   onOpenInstalled: () => void;
   onOpenDiagnostics: () => void;
+  onOpenSettings: () => void;
 }) {
   const { info, tools, toolsError } = state;
   const descriptions = useToolDescriptions();
@@ -73,18 +87,16 @@ export function OverviewPage({
           }
         ])
   ];
-  const updateReport =
-    updates.status === "ready"
-      ? updates.report
-      : updates.status === "checking" || updates.status === "error"
-        ? (updates.previous ?? null)
-        : null;
-  const updateCount = updateReport
-    ? updateReport.items.length + updateReport.lineCandidates.length
-    : 0;
+  const updateReport = currentUpdateReport(updates);
+  const primaryUpdates = updateReport?.items ?? [];
+  const lineCandidates = updateReport?.lineCandidates ?? [];
   const updateError = updateErrorVisible(updates);
+  // 主次分离：跨版本线只是可选提示，不计入「需要处理」的项数。
   const todoCount =
-    todos.length + (basketCount > 0 ? 1 : 0) + (updateCount > 0 ? 1 : 0) + (toolsError ? 1 : 0);
+    todos.length +
+    (basketCount > 0 ? 1 : 0) +
+    (primaryUpdates.length > 0 ? 1 : 0) +
+    (toolsError ? 1 : 0);
 
   return (
     <>
@@ -182,6 +194,12 @@ export function OverviewPage({
             </div>
           </header>
 
+          {updateActionError && (
+            <p className="warning note-line" data-update-action-error>
+              {updateActionError}
+            </p>
+          )}
+
           {basketCount > 0 && (
             <div className="todo-action" data-todo="basket">
               <div className="todo-text">
@@ -198,17 +216,59 @@ export function OverviewPage({
             </div>
           )}
 
-          {updateReport && updateCount > 0 && (
+          {updateReport && primaryUpdates.length > 0 && (
             <div className="todo-action" data-todo="updates">
               <div className="todo-text">
                 <span className="todo-title">{updateSummaryText(updateReport)}</span>
                 <span className="todo-note">{updateTodoNote(updateReport)}</span>
               </div>
-              <button className="btn sm" data-open-upgrade onClick={() => onOpenUpgrade(null)}>
-                查看升级
-              </button>
+              <div className="todo-actions">
+                <button className="btn sm" data-open-upgrade onClick={() => onOpenUpgrade(null)}>
+                  查看升级
+                </button>
+                <button
+                  className="btn sm ghost"
+                  data-ignore-updates
+                  title="忽略当前升级提示；有新版本时会再提醒"
+                  onClick={() => onIgnoreUpdates(primaryUpdates.map(ignoredEntryForUpdate))}
+                >
+                  忽略
+                </button>
+              </div>
             </div>
           )}
+
+          {updateReport && lineCandidates.length > 0 && (
+            <div className="update-line-hint" data-overview-update-lines>
+              <span className="update-line-text">{updateLineNote(updateReport)}</span>
+              <div className="todo-actions">
+                <button
+                  className="btn sm ghost"
+                  data-open-upgrade-lines
+                  onClick={() => onOpenUpgrade(null, true)}
+                >
+                  查看
+                </button>
+                <button
+                  className="btn sm ghost"
+                  data-ignore-update-lines
+                  title="忽略当前新版本线提示；有更新时会再提醒"
+                  onClick={() =>
+                    onIgnoreUpdates(lineCandidates.map(ignoredEntryForCandidate))
+                  }
+                >
+                  忽略
+                </button>
+              </div>
+            </div>
+          )}
+
+          {ignoredCount > 0 &&
+            !(todoCount === 0 && updates.status !== "checking" && lineCandidates.length === 0) && (
+              <p className="muted note-line" data-overview-ignored>
+                已忽略 {ignoredCount} 项升级提示；有新版本时会再提醒。
+              </p>
+            )}
 
           {updates.status === "checking" && (
             <p className="muted note-line" data-update-checking>
@@ -248,7 +308,7 @@ export function OverviewPage({
             </div>
           )}
 
-          {todoCount === 0 && updates.status !== "checking" && (
+          {todoCount === 0 && updates.status !== "checking" && lineCandidates.length === 0 && (
             <div className="todo-empty">
               <span className="dot green" />
               <div className="todo-text">
@@ -260,17 +320,24 @@ export function OverviewPage({
                       ? "没有可用的工具更新结果；到诊断页手动检查或重试。"
                       : updates.status === "error"
                         ? "工具更新尚未检查；到诊断页可手动检查。"
-                        : "配置请求与本机版本一致，没有需要处理的项目。"}
+                        : ignoredCount > 0
+                          ? `已忽略 ${ignoredCount} 项升级提示；有新版本时会再提醒，可在设置页恢复。`
+                          : "配置请求与本机版本一致，没有需要处理的项目。"}
                 </span>
               </div>
             </div>
           )}
 
-          {(todos.length > 0 || toolsError || updateError) && (
+          {(todos.length > 0 || toolsError || updateError || ignoredCount > 0) && (
             <div className="panel-foot">
               <button className="btn sm ghost" onClick={onOpenDiagnostics}>
                 查看完整诊断 ›
               </button>
+              {ignoredCount > 0 && (
+                <button className="btn sm ghost" onClick={onOpenSettings}>
+                  管理已忽略的升级
+                </button>
+              )}
             </div>
           )}
         </section>

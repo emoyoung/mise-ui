@@ -29,6 +29,7 @@ import {
   upgradePlanTargetLocation,
   upgradeResultNote,
   upgradeStarted,
+  scopeUpdateReport,
   type ExactUpgradeChoice,
   type UpgradeState
 } from "../../viewModel";
@@ -46,16 +47,21 @@ export function UpgradeDialog({
   report,
   focus,
   rows,
+  showLines = false,
   onClose,
   onDone
 }: {
   report: UpdateReport;
   focus: UpgradeFocus | null;
   rows: SourceRow[];
+  /** 从概览的次要提示进入时展开新版本线分组；单工具入口直接显示对应指引。 */
+  showLines?: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [keys, setKeys] = useState<Set<string>>(() => defaultUpgradeKeys(report, focus));
+  const scoped = focus !== null;
+  const scopedReport = useMemo(() => scopeUpdateReport(report, focus), [report, focus]);
+  const [keys, setKeys] = useState<Set<string>>(() => defaultUpgradeKeys(scopedReport, focus));
   const [exactChoice, setExactChoice] = useState<Record<string, ExactUpgradeChoice>>({});
   const [state, setState] = useState<UpgradeState>({ status: "select" });
   const panelRef = useRef<HTMLElement | null>(null);
@@ -112,8 +118,8 @@ export function UpgradeDialog({
   }, [state]);
 
   const selections: UpgradeSelection[] = useMemo(
-    () => buildUpgradeSelections(report, keys, exactChoice),
-    [report, keys, exactChoice]
+    () => buildUpgradeSelections(scopedReport, keys, exactChoice),
+    [scopedReport, keys, exactChoice]
   );
   const selectedCount = selections.length;
 
@@ -169,13 +175,21 @@ export function UpgradeDialog({
     }
   };
 
+  const scopedTitle =
+    focus?.candidateLine
+      ? `升级 ${focus.tool} 到 ${focus.candidateLine} 线`
+      : focus
+        ? `升级 ${focus.tool}`
+        : "升级工具";
   const title =
     state.status === "select"
-      ? "升级工具"
+      ? scopedTitle
       : state.status === "planning"
         ? "生成升级计划"
         : state.status === "confirm"
-          ? `确认升级 ${state.plan.items.length} 项`
+          ? scoped && state.plan.items.length === 1
+            ? `确认升级 ${state.plan.items[0].tool}`
+            : `确认升级 ${state.plan.items.length} 项`
           : state.status === "running"
             ? "正在升级"
             : state.status === "done"
@@ -205,7 +219,11 @@ export function UpgradeDialog({
             <h2 id="upgradeTitle">{title}</h2>
             <p className="muted note-line" id="upgradeSub">
               {state.status === "select"
-                ? "默认只升级当前范围；新版本线需要手动选择。"
+                ? scoped
+                  ? focus?.candidateLine
+                    ? "跨版本线升级会改写配置请求；确认前会展示计划。"
+                    : "只处理这个工具；确认前会展示计划。"
+                  : "默认只升级当前范围；新版本线属于可选升级，默认不勾选。"
                 : state.status === "confirm"
                   ? "确认后执行；改写配置的项会在安装成功后更新请求。"
                   : state.status === "running"
@@ -222,11 +240,14 @@ export function UpgradeDialog({
 
         {state.status === "select" && (
           <UpgradeSelect
-            report={report}
+            report={scopedReport}
             keys={keys}
             exactChoice={exactChoice}
             selectedCount={selectedCount}
-            onToggle={(key) => setKeys((current) => toggleUpgradeKey(report, current, key))}
+            scoped={scoped}
+            scopedTool={focus?.tool ?? null}
+            showLines={showLines}
+            onToggle={(key) => setKeys((current) => toggleUpgradeKey(scopedReport, current, key))}
             onExactChoice={(tool, choice) =>
               setExactChoice((current) => ({ ...current, [tool.toLowerCase()]: choice }))
             }
@@ -366,6 +387,9 @@ function UpgradeSelect({
   keys,
   exactChoice,
   selectedCount,
+  scoped,
+  scopedTool,
+  showLines,
   onToggle,
   onExactChoice,
   onPlan,
@@ -375,23 +399,85 @@ function UpgradeSelect({
   keys: Set<string>;
   exactChoice: Record<string, ExactUpgradeChoice>;
   selectedCount: number;
+  scoped: boolean;
+  scopedTool: string | null;
+  showLines: boolean;
   onToggle: (key: string) => void;
   onExactChoice: (tool: string, choice: ExactUpgradeChoice) => void;
   onPlan: () => void;
   onClose: () => void;
 }) {
   const empty = report.items.length === 0 && report.lineCandidates.length === 0;
+  const single = scoped && report.items.length + report.lineCandidates.length === 1;
+  const singleItem = single && report.items.length === 1 ? report.items[0] : null;
+  const singleCandidate = single && report.lineCandidates.length === 1 ? report.lineCandidates[0] : null;
+  const planLabel = singleItem
+    ? `升级 ${singleItem.tool}`
+    : singleCandidate
+      ? `升级到 ${singleCandidate.targetLine} 线`
+      : `升级 ${selectedCount} 项`;
+
+  const candidateList = (
+    <ul className="upgrade-list">
+      {report.lineCandidates.map((candidate) => {
+        const key = lineCandidateKey(candidate);
+        const checked = keys.has(key);
+        return (
+          <li
+            className="upgrade-row"
+            key={key}
+            data-upgrade-candidate={`${candidate.tool}@${candidate.targetLine}`}
+          >
+            {!single && (
+              <input
+                type="checkbox"
+                checked={checked}
+                aria-label={`选择 ${candidate.tool} 新版本线 ${candidate.targetLine}`}
+                onChange={() => onToggle(key)}
+              />
+            )}
+            <div className="upgrade-row-main">
+              <div className="upgrade-row-head">
+                <span className="mono strong">{candidate.tool}</span>
+                <span className="upgrade-target mono" title={candidate.releaseUrl ?? undefined}>
+                  <span className="muted">{candidate.current}</span>
+                  <span aria-hidden="true"> → </span>
+                  <span className="strong">{candidate.target}</span>
+                </span>
+                <span className="pill amber">新版本线 {candidate.targetLine}</span>
+              </div>
+              <div className="upgrade-meta">
+                配置请求：{candidate.requested} → {candidate.targetLine}（跨版本线）
+              </div>
+              {singleCandidate && (
+                <div className="upgrade-meta">跨版本线升级会把配置请求改到 {candidate.targetLine}。</div>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
     <div className="install-panel">
       {empty && (
         <p className="muted note-line" data-upgrade-empty>
-          {report.warnings.length > 0 ? "没有可升级项；部分工具解析失败，详见下方提示。" : "所有工具都是最新版本。"}
+          {scoped
+            ? scopedTool
+              ? `${scopedTool} 的这项更新已变化或已完成，请关闭后重新检查。`
+              : "这项更新已变化或已完成，请关闭后重新检查。"
+            : report.warnings.length > 0
+              ? "没有可升级项；部分工具解析失败，详见下方提示。"
+              : "所有工具都是最新版本。"}
         </p>
       )}
 
       {report.items.length > 0 && (
         <section className="upgrade-section">
-          <div className="upgrade-group-title">当前范围可升级</div>
+          <div className="upgrade-group-title">
+            {scoped ? "当前工具升级" : "当前范围可升级"}
+          </div>
           <ul className="upgrade-list">
             {report.items.map((item) => {
               const key = updateKey(item.tool);
@@ -400,12 +486,14 @@ function UpgradeSelect({
               const choice = exactChoice[item.tool.toLowerCase()] ?? "keep";
               return (
                 <li className="upgrade-row" key={key} data-upgrade-item={item.tool}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    aria-label={`选择升级 ${item.tool}`}
-                    onChange={() => onToggle(key)}
-                  />
+                  {!single && (
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      aria-label={`选择升级 ${item.tool}`}
+                      onChange={() => onToggle(key)}
+                    />
+                  )}
                   <div className="upgrade-row-main">
                     <div className="upgrade-row-head">
                       <span className="mono strong">{item.tool}</span>
@@ -455,44 +543,30 @@ function UpgradeSelect({
         </section>
       )}
 
-      {report.lineCandidates.length > 0 && (
-        <section className="upgrade-section" data-upgrade-lines>
-          <div className="upgrade-group-title">其他版本线（需手动选择）</div>
-          <p className="muted note-line">
-            默认不升级这些项；勾选后会把配置请求改到新版本线。
-          </p>
-          <ul className="upgrade-list">
-            {report.lineCandidates.map((candidate) => {
-              const key = lineCandidateKey(candidate);
-              const checked = keys.has(key);
-              return (
-                <li className="upgrade-row" key={key} data-upgrade-candidate={`${candidate.tool}@${candidate.targetLine}`}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    aria-label={`选择 ${candidate.tool} 新版本线 ${candidate.targetLine}`}
-                    onChange={() => onToggle(key)}
-                  />
-                  <div className="upgrade-row-main">
-                    <div className="upgrade-row-head">
-                      <span className="mono strong">{candidate.tool}</span>
-                      <span className="upgrade-target mono" title={candidate.releaseUrl ?? undefined}>
-                        <span className="muted">{candidate.current}</span>
-                        <span aria-hidden="true"> → </span>
-                        <span className="strong">{candidate.target}</span>
-                      </span>
-                      <span className="pill amber">新版本线 {candidate.targetLine}</span>
-                    </div>
-                    <div className="upgrade-meta">
-                      配置请求：{candidate.requested} → {candidate.targetLine}（跨版本线）
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      {report.lineCandidates.length > 0 &&
+        (scoped ? (
+          <section className="upgrade-section" data-upgrade-lines>
+            <div className="upgrade-group-title">跨版本线升级</div>
+            <p className="muted note-line">
+              这会把配置请求改到新版本线；跨版本线不会进入默认升级。
+            </p>
+            {candidateList}
+          </section>
+        ) : (
+          <details
+            className="upgrade-section upgrade-secondary"
+            data-upgrade-lines
+            open={showLines || undefined}
+          >
+            <summary className="upgrade-group-title">
+              其他版本线（可选）· {report.lineCandidates.length} 项
+            </summary>
+            <p className="muted note-line">
+              默认不升级这些项；需要时展开并勾选，会把配置请求改到新版本线。
+            </p>
+            {candidateList}
+          </details>
+        ))}
 
       {report.warnings.length > 0 && (
         <ul className="notes upgrade-warnings">
@@ -504,16 +578,18 @@ function UpgradeSelect({
 
       <div className="install-actions">
         <button className="btn" onClick={onClose}>
-          取消
+          {empty ? "关闭" : "取消"}
         </button>
-        <button
-          className="btn primary"
-          data-upgrade-plan
-          disabled={selectedCount === 0}
-          onClick={onPlan}
-        >
-          升级 {selectedCount} 项
-        </button>
+        {!empty && (
+          <button
+            className="btn primary"
+            data-upgrade-plan
+            disabled={selectedCount === 0}
+            onClick={onPlan}
+          >
+            {selectedCount === 0 ? "选择升级项" : planLabel}
+          </button>
+        )}
       </div>
     </div>
   );

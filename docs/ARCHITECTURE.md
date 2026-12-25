@@ -77,7 +77,7 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 │   ├── basket.json         # 安装清单草稿
 │   ├── network.json        # 代理 / 镜像 / 按工具覆盖
 │   ├── mise.json           # mise 本体位置与 MISE_DATA_DIR
-│   └── updates.json        # 启动时工具更新检查开关
+│   └── updates.json        # 启动时工具更新检查开关与已忽略的升级目标
 └── state/                  # 运行记录，可丢弃
     ├── ui-state.json       # 首启引导是否完成
     ├── history.sqlite3     # 操作历史（含 -wal / -shm）
@@ -457,7 +457,7 @@ plan_batch(items)            start_batch(items, confirmed)          cancel_batch
 
 当前阶段边界：M2-01~M2-06、M3、M4、M5-01、M6 与 M11 均已接入；托盘、并行安装、远端查询取消不在 v0.1 范围。
 
-## 工具更新与一键升级（M11 / ADR-0052~0055）
+## 工具更新与一键升级（M11 / ADR-0052~0056）
 
 ```text
 启动/手动触发 check_tool_updates()（后端可注入，离线用 JSON 夹具单测）
@@ -503,7 +503,9 @@ UpgradeDialog → plan_upgrade(selections)（只读；占用升级槽位，可�
 
 安装侧联动：工具详情加载远端版本时 Rust 填充 `RemoteVersion.lineRequest`。具体版本行默认精确锁定（「锁定此版本」），有规则时另给「跟随 X 线」；LTS 视图每行是版本线，主操作为「跟随 X 线」、次操作为「锁定此版本」。`InstallPlan.prepare_args` 在全局版本线安装时先跑 `mise install <spec>`（避免 `mise use tool@24` 复用旧补丁），再跑 `mise use --global <spec>`。预检对版本线请求使用独立 `PreflightReason::versionLine`，不把它当作精确版本比较；`InstallPlan.config_note` 在「设为默认」会把版本线请求改成精确版本时给出提醒。
 
-`config/updates.json` 控制启动检查开关（默认开启）；`check_tool_updates` 只读且异步放入 blocking 线程池。启动失败静默降级：`UpdateState.error` 保留 trigger，概览与已安装页只展示 `manual` 触发错误，诊断页始终显示结果/错误并允许重试。只检查全局配置中的已安装工具；项目配置、环境变量、未安装项不参与。`plan_upgrade` 与 `start_upgrade` 共用同一升级槽位（`UpgradeRunner` + RAII 租约），规划可取消；取消与超时经 `Runner` 终止子进程树，`run_collect` 并行排空 stdout/stderr。执行写配置项的备份/恢复报告随 `done` 事件返回界面。
+`config/updates.json` 控制启动检查开关（默认开启）并保存 `ignoredUpdates`（ADR-0056）：每条记录 `{ tool, kind: "item" | "line", target, targetLine }`，只隐藏匹配当前目标的提示，目标变化后自动恢复提醒。`ignore_tool_updates` / `clear_ignored_tool_updates` 负责原子读写；`save_update_settings` 保存启动开关时保留磁盘上的忽略列表。前端用纯函数 `filterUpdateReport` / `applyIgnoredUpdates` 过滤检查结果，用 `scopeUpdateReport` 把单工具入口收窄到该工具 / 该版本线；主提醒只统计 `items`，`lineCandidates` 作为次要提示折叠展示。
+
+`check_tool_updates` 只读且异步放入 blocking 线程池。启动失败静默降级：`UpdateState.error` 保留 trigger，概览与已安装页只展示 `manual` 触发错误，诊断页始终显示结果/错误并允许重试。只检查全局配置中的已安装工具；项目配置、环境变量、未安装项不参与。`plan_upgrade` 与 `start_upgrade` 共用同一升级槽位（`UpgradeRunner` + RAII 租约），规划可取消；取消与超时经 `Runner` 终止子进程树，`run_collect` 并行排空 stdout/stderr。执行写配置项的备份/恢复报告随 `done` 事件返回界面。
 
 ## 安全模型
 
@@ -568,7 +570,7 @@ crates/
     src/parse.rs           JSON → 模型 + 诊断字段组装
     src/edition.rs         发行版前缀解析（ADR-0016）
     src/updates.rs         版本线规则、更新检查、升级计划/执行（M11）
-    src/update_settings.rs 启动检查开关（config/updates.json）
+    src/update_settings.rs 启动检查开关与忽略记录（config/updates.json）
     src/basket.rs          清单模型、判重、归一、草稿原子读写
     src/preflight.rs       预检分类（纯函数）
     src/install.rs         单项计划与执行

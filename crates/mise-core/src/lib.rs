@@ -71,7 +71,9 @@ pub use shell_integration::{ShellEvidence, ShellEvidenceKind, ShellIntegrationRe
 pub use stream::{CancelFlag, Runner, StreamOutcome};
 pub use ui_state::UiState;
 pub use uninstall::{UninstallOutcome, UninstallPlan, UninstallResult, UninstallStatus};
-pub use update_settings::{Loaded as UpdateSettingsLoaded, UpdateSettings};
+pub use update_settings::{
+    IgnoredUpdate, IgnoredUpdateKind, Loaded as UpdateSettingsLoaded, UpdateSettings,
+};
 pub use updates::{
     check_tool_updates, plan_upgrade, plan_upgrade_with_runner, run_plan, run_upgrade,
     ConfigChangeReport, ConfigChangeState, LineCandidate, ToolUpdate, UpdatePolicy, UpdateReport,
@@ -305,6 +307,21 @@ pub fn save_update_settings(
     settings: &update_settings::UpdateSettings,
 ) -> Result<(), Error> {
     update_settings::save(path, settings)
+}
+
+/// 忽略一组升级提示；目标版本变化后匹配失效。
+pub fn ignore_tool_updates(
+    path: &std::path::Path,
+    entries: &[update_settings::IgnoredUpdate],
+) -> Result<update_settings::Loaded, Error> {
+    update_settings::ignore_updates(path, entries)
+}
+
+/// 清除所有已忽略的升级提示。
+pub fn clear_ignored_tool_updates(
+    path: &std::path::Path,
+) -> Result<update_settings::Loaded, Error> {
+    update_settings::clear_ignored_updates(path)
 }
 
 /// 读取 registry 快照（`mise registry --json`），用于工具搜索。

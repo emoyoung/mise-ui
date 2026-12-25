@@ -19,7 +19,8 @@ import type {
   ShellIntegrationReport,
   ToolInstall,
   UpdateReport,
-  UpgradePlan
+  UpgradePlan,
+  IgnoredUpdate
 } from "./api.ts";
 import {
   batchLogKey,
@@ -50,6 +51,7 @@ import {
   addItem,
   addItems,
   applyBatchEvent,
+  applyIgnoredUpdates,
   batchConfirmNote,
   batchPlanNote,
   batchResultNote,
@@ -161,6 +163,12 @@ import {
   warningCounts,
   toolBriefs,
   toolSourceNote,
+  currentUpdateReport,
+  filterUpdateReport,
+  ignoredEntryForCandidate,
+  ignoredEntryForUpdate,
+  ignoredMatchesForReport,
+  ignoredUpdateLabel,
   updatePathNote,
   updateErrorVisible,
   looksLikeNetworkError,
@@ -168,8 +176,11 @@ import {
   buildUpgradeSelections,
   defaultUpgradeKeys,
   lineCandidateKey,
+  scopeUpdateReport,
   toggleUpgradeKey,
   updateKey,
+  updateLineNote,
+  updateLineSummary,
   updateSummaryText,
   updateTodoNote,
   upgradeConfigNotes,
@@ -2308,15 +2319,120 @@ const updateReport: UpdateReport = {
   warnings: []
 };
 
-test("updateSummaryText and updateTodoNote always name target versions", () => {
-  assert.equal(updateSummaryText(updateReport), "2 项可升级 · 2 个新版本线可用");
+test("updateSummaryText and updateTodoNote keep primary upgrades ahead of new version lines", () => {
+  // 主提醒只数当前范围升级；跨版本线是次要选项，不混进同一个数字。
+  assert.equal(updateSummaryText(updateReport), "2 项可升级");
   const note = updateTodoNote(updateReport);
   assert.match(note, /pnpm 12\.7\.0 → 12\.29\.0/);
   assert.match(note, /node 24\.21\.0 → 24\.24\.0/);
-  assert.match(note, /maven 有新版本线 3\.10（3\.10\.3）/);
-  assert.match(note, /新版本线需手动选择/);
+  assert.doesNotMatch(note, /maven|26\.15\.0/);
+  assert.match(note, /默认只升当前范围/);
+  assert.match(updateTodoNote(updateReport, 1), /另有 1 项/);
+  assert.equal(
+    updateLineSummary(updateReport),
+    "maven 3.10 线（3.10.3）、node 26 线（26.15.0）"
+  );
+  assert.equal(
+    updateLineNote(updateReport),
+    "另有 2 个新版本线可选：maven 3.10 线（3.10.3）、node 26 线（26.15.0）。"
+  );
+  const linesOnly: UpdateReport = {
+    items: [],
+    lineCandidates: updateReport.lineCandidates,
+    warnings: []
+  };
+  assert.equal(updateSummaryText(linesOnly), "2 个新版本线可选");
+  assert.match(updateTodoNote(linesOnly), /新版本线属于可选升级/);
   assert.equal(updateSummaryText({ items: [], lineCandidates: [], warnings: [] }), "所有工具都是最新版本");
-  assert.equal(updateTodoNote({ items: [], lineCandidates: [], warnings: [] }), "打开升级面板查看目标版本。");
+  assert.equal(updateTodoNote({ items: [], lineCandidates: [], warnings: [] }), "所有工具都是最新版本。");
+  assert.equal(updateLineNote({ items: [], lineCandidates: [], warnings: [] }), "");
+});
+
+test("ignored updates hide only the ignored target and return when a newer target appears", () => {
+  const itemIgnore = ignoredEntryForUpdate(updateReport.items[0]);
+  const lineIgnore = ignoredEntryForCandidate(updateReport.lineCandidates[0]);
+  const ignored: IgnoredUpdate[] = [itemIgnore, lineIgnore];
+
+  const filtered = filterUpdateReport(updateReport, ignored);
+  assert.deepEqual(filtered.items.map((item) => item.tool), ["node"]);
+  assert.deepEqual(filtered.lineCandidates.map((candidate) => candidate.tool), ["node"]);
+  assert.equal(ignoredMatchesForReport(updateReport, ignored).length, 2);
+
+  // 新目标出现后，旧忽略记录不再匹配，提示重新出现。
+  const newer: UpdateReport = {
+    ...updateReport,
+    items: updateReport.items.map((item) =>
+      item.tool === "pnpm" ? { ...item, target: "12.30.0" } : item
+    ),
+    lineCandidates: updateReport.lineCandidates.map((candidate) =>
+      candidate.tool === "maven" ? { ...candidate, target: "3.10.4" } : candidate
+    )
+  };
+  const reopened = filterUpdateReport(newer, ignored);
+  assert.ok(reopened.items.some((item) => item.tool === "pnpm"));
+  assert.ok(reopened.lineCandidates.some((candidate) => candidate.tool === "maven"));
+  assert.equal(ignoredMatchesForReport(newer, ignored).length, 0);
+
+  const ready: UpdateState = {
+    status: "ready",
+    report: updateReport,
+    checkedAt: "2026-12-25T00:00:00Z",
+    trigger: "manual"
+  };
+  const applied = applyIgnoredUpdates(ready, ignored);
+  assert.equal(applied.status, "ready");
+  if (applied.status === "ready") {
+    assert.equal(applied.checkedAt, ready.checkedAt);
+    assert.deepEqual(applied.report.items.map((item) => item.tool), ["node"]);
+  } else {
+    assert.fail("expected ready state");
+  }
+
+  const manualError: UpdateState = {
+    status: "error",
+    message: "offline",
+    previous: updateReport,
+    checkedAt: "2026-12-25T00:00:00Z",
+    trigger: "manual"
+  };
+  const appliedError = applyIgnoredUpdates(manualError, ignored);
+  assert.equal(appliedError.status, "error");
+  if (appliedError.status === "error") {
+    assert.equal(appliedError.message, "offline");
+    assert.equal(appliedError.previous?.items.length, 1);
+  } else {
+    assert.fail("expected error state");
+  }
+  assert.equal(currentUpdateReport(manualError)?.items.length, 2);
+  assert.equal(ignoredUpdateLabel(itemIgnore), "pnpm 12.29.0");
+  assert.equal(ignoredUpdateLabel(lineIgnore), "maven 3.10.3（3.10 线）");
+});
+
+test("scopeUpdateReport returns only the focused tool guidance", () => {
+  const pnpm = scopeUpdateReport(updateReport, { tool: "pnpm" });
+  assert.deepEqual(pnpm.items.map((item) => item.tool), ["pnpm"]);
+  assert.equal(pnpm.lineCandidates.length, 0);
+
+  // 点击同线升级入口时，不把该工具的大版本候选混进来。
+  const node = scopeUpdateReport(updateReport, { tool: "node" });
+  assert.deepEqual(node.items.map((item) => item.tool), ["node"]);
+  assert.equal(node.lineCandidates.length, 0);
+
+  const mavenLine = scopeUpdateReport(updateReport, { tool: "maven", candidateLine: "3.10" });
+  assert.equal(mavenLine.items.length, 0);
+  assert.deepEqual(mavenLine.lineCandidates.map((candidate) => candidate.targetLine), ["3.10"]);
+
+  const nodeLine = scopeUpdateReport(updateReport, { tool: "node", candidateLine: "26" });
+  assert.equal(nodeLine.items.length, 0);
+  assert.deepEqual(nodeLine.lineCandidates.map((candidate) => candidate.targetLine), ["26"]);
+
+  // 没有同线更新时，卡片入口回退到该工具的新版本线候选。
+  const fallback = scopeUpdateReport(updateReport, { tool: "maven" });
+  assert.equal(fallback.items.length, 0);
+  assert.deepEqual(fallback.lineCandidates.map((candidate) => candidate.tool), ["maven"]);
+
+  const unknown = scopeUpdateReport(updateReport, { tool: "node", candidateLine: "28" });
+  assert.equal(unknown.items.length + unknown.lineCandidates.length, 0);
 });
 
 test("defaultUpgradeKeys selects in-range items and never cross-line candidates", () => {

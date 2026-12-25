@@ -47,9 +47,10 @@ import type {
   UpgradePlanItem,
   UpgradeSelection,
   ToolUpdate,
-  ConfigChangeReport
+  ConfigChangeReport,
+  IgnoredUpdate
 } from "./api";
-import type { UpdateState } from "./appTypes";
+import type { UpdateState, UpgradeFocus } from "./appTypes";
 
 /**
  * 术语表（M7-01）：界面文案的唯一事实源。
@@ -2425,39 +2426,201 @@ export function updateTargetLabel(item: Pick<ToolUpdate | LineCandidate, "curren
   return `${item.current} → ${item.target}`;
 }
 
+/** 当前状态的更新报告（检查中的旧结果 / 失败前的旧结果都算可用）。 */
+export function currentUpdateReport(updates: UpdateState): UpdateReport | null {
+  if (updates.status === "ready") return updates.report;
+  if (updates.status === "checking" || updates.status === "error") {
+    return updates.previous ?? null;
+  }
+  return null;
+}
+
 /** 只有手动检查失败才在页面展示更新检查错误；启动失败静默降级（ADR-0052）。 */
 export function updateErrorVisible(updates: UpdateState): boolean {
   return updates.status === "error" && updates.trigger === "manual";
 }
 
+/**
+ * 主次分离（ADR-0056）：主提示只数当前范围的升级项；
+ * 新版本线属于可选升级，单独用次要提示呈现，不与补丁升级混成一个数字。
+ */
 export function updateSummaryText(report: UpdateReport): string {
   const items = report.items.length;
   const lines = report.lineCandidates.length;
-  if (items === 0 && lines === 0) return "所有工具都是最新版本";
-  const parts: string[] = [];
-  if (items > 0) parts.push(`${items} 项可升级`);
-  if (lines > 0) parts.push(`${lines} 个新版本线可用`);
-  return parts.join(" · ");
+  if (items > 0) return `${items} 项可升级`;
+  if (lines > 0) return `${lines} 个新版本线可选`;
+  return "所有工具都是最新版本";
 }
 
-/** 概览待办里的一行摘要：目标版本必须直接可见，不能只说“有更新”。 */
+/** 主提示的摘要：只列当前范围升级项，目标版本必须直接可见。 */
 export function updateTodoNote(report: UpdateReport, limit = 2): string {
-  const parts: string[] = [];
-  const shownItems = report.items.slice(0, limit);
-  for (const item of shownItems) {
-    parts.push(`${item.tool} ${item.current} → ${item.target}`);
+  if (report.items.length === 0) {
+    return report.lineCandidates.length > 0
+      ? "当前范围没有补丁升级；新版本线属于可选升级。"
+      : "所有工具都是最新版本。";
   }
-  if (report.items.length > limit) parts.push(`等 ${report.items.length} 项可升级`);
-  const candidateSlots = Math.max(report.items.length === 0 ? limit : 1, limit - shownItems.length);
-  const shownCandidates = report.lineCandidates.slice(0, candidateSlots);
-  for (const candidate of shownCandidates) {
-    parts.push(`${candidate.tool} 有新版本线 ${candidate.targetLine}（${candidate.target}）`);
+  const parts = report.items
+    .slice(0, limit)
+    .map((item) => `${item.tool} ${item.current} → ${item.target}`);
+  if (report.items.length > limit) parts.push(`另有 ${report.items.length - limit} 项`);
+  return `${parts.join(" · ")}。默认只升当前范围。`;
+}
+
+/** 次要提示的摘要：只列跨版本线候选，不进入主提醒计数。 */
+export function updateLineSummary(report: UpdateReport, limit = 2): string | null {
+  if (report.lineCandidates.length === 0) return null;
+  const parts = report.lineCandidates
+    .slice(0, limit)
+    .map((candidate) => `${candidate.tool} ${candidate.targetLine} 线（${candidate.target}）`);
+  if (report.lineCandidates.length > limit) {
+    parts.push(`另有 ${report.lineCandidates.length - limit} 个新版本线`);
   }
-  if (report.lineCandidates.length > shownCandidates.length) {
-    parts.push(`等 ${report.lineCandidates.length} 个新版本线`);
+  return parts.join("、");
+}
+
+/** 概览次要提示的完整句子；没有候选时返回空串。 */
+export function updateLineNote(report: UpdateReport, limit = 2): string {
+  const summary = updateLineSummary(report, limit);
+  return summary ? `另有 ${report.lineCandidates.length} 个新版本线可选：${summary}。` : "";
+}
+
+const sameToolName = (left: string, right: string): boolean =>
+  left.trim().toLowerCase() === right.trim().toLowerCase();
+
+/** 把升级项 / 跨线候选转成可持久化的忽略记录（只记录当前目标）。 */
+export function ignoredEntryForUpdate(item: Pick<ToolUpdate, "tool" | "target">): IgnoredUpdate {
+  return { tool: item.tool, kind: "item", target: item.target, targetLine: null };
+}
+
+export function ignoredEntryForCandidate(
+  candidate: Pick<LineCandidate, "tool" | "target" | "targetLine">
+): IgnoredUpdate {
+  return {
+    tool: candidate.tool,
+    kind: "line",
+    target: candidate.target,
+    targetLine: candidate.targetLine
+  };
+}
+
+export function ignoredUpdateMatchesItem(
+  entry: IgnoredUpdate,
+  item: Pick<ToolUpdate, "tool" | "target">
+): boolean {
+  return (
+    entry.kind === "item" &&
+    sameToolName(entry.tool, item.tool) &&
+    entry.target.trim() === item.target.trim()
+  );
+}
+
+export function ignoredUpdateMatchesCandidate(
+  entry: IgnoredUpdate,
+  candidate: Pick<LineCandidate, "tool" | "target" | "targetLine">
+): boolean {
+  return (
+    entry.kind === "line" &&
+    sameToolName(entry.tool, candidate.tool) &&
+    entry.target.trim() === candidate.target.trim() &&
+    (entry.targetLine ?? "").trim().toLowerCase() === candidate.targetLine.trim().toLowerCase()
+  );
+}
+
+/** 从检查结果里去掉已忽略的提示：目标版本变化后匹配失效，提示重新出现。 */
+export function filterUpdateReport(
+  report: UpdateReport,
+  ignored: readonly IgnoredUpdate[]
+): UpdateReport {
+  if (ignored.length === 0) return report;
+  const items = report.items.filter(
+    (item) => !ignored.some((entry) => ignoredUpdateMatchesItem(entry, item))
+  );
+  const lineCandidates = report.lineCandidates.filter(
+    (candidate) => !ignored.some((entry) => ignoredUpdateMatchesCandidate(entry, candidate))
+  );
+  if (items.length === report.items.length && lineCandidates.length === report.lineCandidates.length) {
+    return report;
   }
-  if (parts.length === 0) return "打开升级面板查看目标版本。";
-  return `${parts.join(" · ")}。默认只升当前范围；新版本线需手动选择。`;
+  return { ...report, items, lineCandidates };
+}
+
+/** 当前报告里确实被忽略的条目数（用于「已忽略 N 项」提示，不虚报陈旧记录）。 */
+export function ignoredMatchesForReport(
+  report: UpdateReport,
+  ignored: readonly IgnoredUpdate[]
+): IgnoredUpdate[] {
+  return ignored.filter(
+    (entry) =>
+      (entry.kind === "item" &&
+        report.items.some((item) => ignoredUpdateMatchesItem(entry, item))) ||
+      (entry.kind === "line" &&
+        report.lineCandidates.some((candidate) =>
+          ignoredUpdateMatchesCandidate(entry, candidate)
+        ))
+  );
+}
+
+/** 把忽略记录应用到检查状态：保留错误、检查中与上次结果语义。 */
+export function applyIgnoredUpdates(
+  updates: UpdateState,
+  ignored: readonly IgnoredUpdate[]
+): UpdateState {
+  if (ignored.length === 0) return updates;
+  if (updates.status === "ready") {
+    const report = filterUpdateReport(updates.report, ignored);
+    return report === updates.report ? updates : { ...updates, report };
+  }
+  if (updates.status === "checking" || updates.status === "error") {
+    if (!updates.previous) return updates;
+    const previous = filterUpdateReport(updates.previous, ignored);
+    return previous === updates.previous ? updates : { ...updates, previous };
+  }
+  return updates;
+}
+
+/** 设置页里展示一条忽略记录：`node 24.24.0` / `maven 3.10.3（3.10 线）`。 */
+export function ignoredUpdateLabel(entry: IgnoredUpdate): string {
+  const line = entry.kind === "line" && entry.targetLine ? `（${entry.targetLine} 线）` : "";
+  return `${entry.tool} ${entry.target}${line}`;
+}
+
+/**
+ * 单工具入口只返回该工具对应的升级指引（ADR-0056）：
+ * - 指定 `candidateLine`：只留那条跨版本线候选；
+ * - 未指定：有当前范围升级项就只留该项；没有时才回退到该工具的新版本线候选。
+ */
+export function scopeUpdateReport(
+  report: UpdateReport,
+  focus: UpgradeFocus | null | undefined
+): UpdateReport {
+  if (!focus) return report;
+  const tool = focus.tool;
+  const warnings = report.warnings.filter((warning) =>
+    warning.toLowerCase().includes(tool.trim().toLowerCase())
+  );
+  if (focus.candidateLine) {
+    const line = focus.candidateLine.trim().toLowerCase();
+    return {
+      items: [],
+      lineCandidates: report.lineCandidates.filter(
+        (candidate) =>
+          sameToolName(candidate.tool, tool) &&
+          candidate.targetLine.trim().toLowerCase() === line
+      ),
+      warnings
+    };
+  }
+  const items = report.items.filter((item) => sameToolName(item.tool, tool));
+  if (items.length > 0) {
+    return { items, lineCandidates: [], warnings };
+  }
+  return {
+    items: [],
+    lineCandidates: report.lineCandidates.filter((candidate) =>
+      sameToolName(candidate.tool, tool)
+    ),
+    warnings
+  };
 }
 
 export function updateForTool(

@@ -162,10 +162,25 @@ export type UpgradeEvent =
     }
   | { kind: "failed"; message: string };
 
+/** 被忽略的升级提示类型：同线补丁（`item`）或跨版本线候选（`line`）。 */
+export type IgnoredUpdateKind = "item" | "line";
+
+/**
+ * 一条已忽略的升级提示。隐藏只在目标仍一致时成立（版本线候选还要求版本线一致）：
+ * 出现新版本或新版本线后自动恢复提醒。
+ */
+export interface IgnoredUpdate {
+  tool: string;
+  kind: IgnoredUpdateKind;
+  target: string;
+  targetLine: string | null;
+}
+
 /** 工具更新设置（`config/updates.json`），默认开启启动检查。 */
 export interface UpdateSettings {
   schemaVersion: number;
   checkOnStartup: boolean;
+  ignoredUpdates: IgnoredUpdate[];
 }
 
 export interface UpdateSettingsView {
@@ -175,8 +190,9 @@ export interface UpdateSettingsView {
 }
 
 export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = {
-  schemaVersion: 1,
-  checkOnStartup: true
+  schemaVersion: 2,
+  checkOnStartup: true,
+  ignoredUpdates: []
 };
 
 /**
@@ -724,6 +740,16 @@ export function getUpdateSettings(): Promise<UpdateSettingsView> {
 
 export function saveUpdateSettings(settings: UpdateSettings): Promise<UpdateSettingsView> {
   return invoke<UpdateSettingsView>("save_update_settings", { settings });
+}
+
+/** 忽略一组当前目标的升级提示；目标变化后会再次提醒。 */
+export function ignoreToolUpdates(entries: IgnoredUpdate[]): Promise<UpdateSettingsView> {
+  return invoke<UpdateSettingsView>("ignore_tool_updates", { entries });
+}
+
+/** 恢复所有已忽略的升级提示。 */
+export function clearIgnoredToolUpdates(): Promise<UpdateSettingsView> {
+  return invoke<UpdateSettingsView>("clear_ignored_tool_updates");
 }
 
 /** 生成升级计划（只读）：核心层重新读快照并解析目标。 */

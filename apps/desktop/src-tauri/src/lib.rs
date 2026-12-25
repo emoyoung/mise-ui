@@ -196,12 +196,44 @@ fn save_update_settings(
     settings: mise_core::UpdateSettings,
 ) -> Result<UpdateSettingsView, String> {
     let path = update_settings_path(&app)?;
-    mise_core::save_update_settings(&path, &settings).map_err(|error| error.to_string())?;
+    // 忽略列表由专用命令维护：保存启动检查开关时以磁盘为准，避免旧前端状态覆盖刚忽略的提示。
+    let existing = mise_core::get_update_settings(&path).map_err(|error| error.to_string())?;
+    let mut next = settings;
+    next.ignored_updates = existing.settings.ignored_updates;
+    mise_core::save_update_settings(&path, &next).map_err(|error| error.to_string())?;
     let loaded = mise_core::get_update_settings(&path).map_err(|error| error.to_string())?;
     Ok(UpdateSettingsView {
         path: path.display().to_string(),
         settings: loaded.settings,
         recovered: false,
+    })
+}
+
+/// 忽略一组升级提示（记录当前目标版本；目标变化后会再次提醒）。
+#[tauri::command]
+fn ignore_tool_updates(
+    app: AppHandle,
+    entries: Vec<mise_core::IgnoredUpdate>,
+) -> Result<UpdateSettingsView, String> {
+    let path = update_settings_path(&app)?;
+    let loaded =
+        mise_core::ignore_tool_updates(&path, &entries).map_err(|error| error.to_string())?;
+    Ok(UpdateSettingsView {
+        path: path.display().to_string(),
+        settings: loaded.settings,
+        recovered: loaded.recovered,
+    })
+}
+
+/// 恢复所有已忽略的升级提示。
+#[tauri::command]
+fn clear_ignored_tool_updates(app: AppHandle) -> Result<UpdateSettingsView, String> {
+    let path = update_settings_path(&app)?;
+    let loaded = mise_core::clear_ignored_tool_updates(&path).map_err(|error| error.to_string())?;
+    Ok(UpdateSettingsView {
+        path: path.display().to_string(),
+        settings: loaded.settings,
+        recovered: loaded.recovered,
     })
 }
 
@@ -1363,6 +1395,8 @@ pub fn run() {
             check_tool_updates,
             get_update_settings,
             save_update_settings,
+            ignore_tool_updates,
+            clear_ignored_tool_updates,
             plan_upgrade,
             start_upgrade,
             cancel_upgrade,

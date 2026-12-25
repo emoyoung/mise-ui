@@ -70,8 +70,8 @@
 | [preview-settings.png](./preview-settings.png) | 设置 |
 | [preview-project.png](./preview-project.png) | 只读项目页 |
 | [preview-tool-node.png](./preview-tool-node.png) | 工具详情（Node） |
-| [preview-installed.png](./preview-installed.png) | 已安装工具（M11 目标版本与更新入口） |
-| [preview-upgrade.png](./preview-upgrade.png) | 升级弹层（M11 目标版本与版本线选择） |
+| [preview-installed.png](./preview-installed.png) | 已安装工具（M11 主升级块、次要版本线提示与忽略入口） |
+| [preview-upgrade.png](./preview-upgrade.png) | 升级弹层（M11 当前范围主列表与折叠的新版本线分组） |
 
 截图由 Playwright/CDP 在 1440×1000 下生成（M11 的 `preview-installed.png` / `preview-upgrade.png` 含示例数据角标）；如果界面变化，必须重生成并更新本表。
 
@@ -85,14 +85,14 @@
 | 工具 | 版本、配置请求、安装路径、来源、激活状态，可按关键字过滤；点击工具名打开详情，每行可「加入清单」 | `mise ls --json` |
 | 工具详情抽屉 | 已安装版本（带发行版标签）；「加载可安装版本」按需请求；多发行版时出现发行版下拉并说明「该工具有 N 个发行版」，选定后才列出该发行版的版本（最多 40 条并标注总数）；失败给出原因与「重试」；M11 起具体版本行默认「锁定此版本」，有版本线规则时另给「跟随 X 线」（提示当前目标）；LTS 视图主操作「跟随 X 线」、次操作「锁定此版本」 | `mise ls-remote --json <tool>`（访问网络） |
 | 诊断 | 五段：需要处理 / 环境（三行事实 + 折叠证据）/ 更新（mise 本体与本应用两行）/ 工具版本 / 操作历史；问题行直接打开证据；PATH 顺序只作提示 | `mise doctor --json`、安装方式与 shell 探测（只读）、本机 SQLite |
-| 工具更新（M11） | 启动后台检查一次；已安装页工具栏与诊断页「工具版本」可手动检查；展示当前 / 目标版本 / 配置请求；概览待办与已安装卡片标出目标版本；升级弹层列出目标版本、精确 pin 策略、跨版本线候选（默认不选），生成计划后确认执行 | `mise ls --global --json`、`mise outdated --global [--bump] --json`、`mise latest <tool>@<line>`（访问网络）；`mise upgrade --global` / `mise use --global --pin`（确认后执行） |
-| 已安装（M11） | 卡片显示「可升级到 <目标版本>」与「升级」；只有新版本线时显示「有新版本线 <线>（<目标版本>）」与「查看」；工具栏「检查更新」 | `updateReport` 共享状态 + `mise ls --json` |
+| 工具更新（M11） | 启动后台检查一次；已安装页工具栏与诊断页「工具版本」可手动检查；主提醒只列当前范围升级项，跨版本线折叠为次要分组；单工具入口只显示该工具指引；可忽略当前目标并在目标更新时再提醒；展示当前 / 目标版本 / 配置请求；升级弹层列出目标版本、精确 pin 策略，生成计划后确认执行 | `mise ls --global --json`、`mise outdated --global [--bump] --json`、`mise latest <tool>@<line>`（访问网络）；`mise upgrade --global` / `mise use --global --pin`（确认后执行） |
+| 已安装（M11） | 卡片主块显示「可升级到 <目标版本>」与「升级 / 忽略」；新版本线用无底色次级行显示「有新版本线 <线>（<目标版本>）」与「查看 / 忽略」；工具栏「检查更新」 | `updateReport` 共享状态 + `mise ls --json` |
 | 安装清单抽屉 | 顶栏打开；逐项规格、来源、范围切换与移除；每项带预检徽标（复用 / 新装 / 升级 / 需确认）、原因与命令预览，顶部有汇总条；每项可「安装这一项」，先出计划再确认执行；底部「统一安装」进入批量：计划 → 串行执行（进度条 + 滚动日志 + 取消）→ 汇总；显示草稿路径；损坏时报错并停用写入 | 本机草稿 `config/basket.json` + `mise ls --json` 快照（预检，离线）+ `mise install` / `mise use --global`（确认后执行，事件推送进度） |
 | 推荐组合 | 按 全部/Web/Java/Python/Rust 过滤；详情默认全选可逐项取消，全取消时按钮禁用并说明；已在清单的项默认不选 | 内置 `crates/mise-core/src/presets.json`（不联网） |
 | 项目（只读） | 输入或选择目录向上找项目根，显示请求/激活四态差异与来源文件，可复制 `mise use …` | `mise.toml` / `.tool-versions` + `mise ls --json` 快照 |
 | 诊断（扩展） | 安装方式证据链、shell 四态与依据、修复命令文本、操作历史（默认 5 条 / 展开到最近 20 条 / 清空 / 导出 Markdown） | `mise doctor --json` + 本机 SQLite |
 | 首启浮层 | 已装：一行状态 + 「挑选工具」；未装：三选一（一键安装 / 复制命令 / 稍后）；挑工具来自 registry，列出前 24 条与总数 | `mise registry --json`、`mise-install://progress` 事件 |
-| 设置（位置 / 网络 / 更新） | 位置（应用数据目录；mise 本体与工具安装位置，可「浏览…」选目录）、工具更新（启动检查开关，默认开启，保存在 `config/updates.json`）、代理（跟随环境 / 不使用 / 自定义）、下载源（直连 / 国内镜像）、按工具覆盖（node / go / python / rust / github；java 仅代理）、连通性探测（当前配置 + 国内镜像两段） | 本机 `config/mise.json`、`config/updates.json`、`config/network.json`、`state/` 下的历史 + 探测请求（用户点击后） |
+| 设置（位置 / 网络 / 更新） | 位置（应用数据目录；mise 本体与工具安装位置，可「浏览…」选目录）、工具更新（启动检查开关，默认开启；已忽略的升级提示与「恢复提醒」，保存在 `config/updates.json`）、代理（跟随环境 / 不使用 / 自定义）、下载源（直连 / 国内镜像）、按工具覆盖（node / go / python / rust / github；java 仅代理）、连通性探测（当前配置 + 国内镜像两段） | 本机 `config/mise.json`、`config/updates.json`、`config/network.json`、`state/` 下的历史 + 探测请求（用户点击后） |
 
 清单相关约束：
 
@@ -108,9 +108,11 @@
 - 安装必须「计划 → 确认 → 执行」三段：计划面板写清命令与目标配置文件，取消计划不得产生任何写入。
 - 预检只吃已有 `mise ls` 快照，不调用 mise 命令；依据与「重新检测」的说明必须在抽屉里可见。
 
-工具更新相关约束（ADR-0052~0055）：
+工具更新相关约束（ADR-0052~0056）：
 
 - 启动检查只在 `updates.json` 的 `checkOnStartup` 为真时运行，失败静默降级（概览与已安装页不显示错误条，只保留「尚未检查/无结果」；手动失败才显示错误与重试，诊断页保留错误与上次结果）；只检查全局配置里的已安装工具，项目配置/环境变量/未安装项不参与。
+- 主次层级与单工具作用域（ADR-0056）：概览「需要处理」只数当前范围的 `items`；`lineCandidates` 用次要提示行/折叠分组展示。单工具入口通过 `scopeUpdateReport` 只显示该工具对应目标，不混入其他工具或另一类候选。
+- 忽略按目标生效：记录保存于 `config/updates.json` 的 `ignoredUpdates`；同一目标不再提示，目标版本变化后自动恢复；设置页可列出并「恢复提醒」；界面不得把「全部已忽略」写成「所有工具都是最新版本」。
 - 所有升级写入只走「升级弹层 → 生成只读计划 → 确认 → 执行」；规划阶段可取消并给出明确的取消按钮；默认一键升级不跨版本线（Maven 3.9 → 3.10、Node 24 → 26 默认不选）。
 - 目标版本必须可见：概览待办摘要、已安装卡片、诊断工具版本表、升级弹层确认计划都要写具体目标版本。
 - 精确锁定项默认保持锁定（`mise use --global --pin`）；只有显式选择「升级后跟随 X 线」才改写配置请求、执行 `mise upgrade --global <tool>@<line>`；`mise upgrade --bump` 不用于执行升级。
