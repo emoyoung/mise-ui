@@ -21,7 +21,19 @@ mise 的非官方桌面界面。本版在 v0.1.0 基础上新增「工具更新�
 - **macOS**：右键应用 →「打开」，或执行 `xattr -cr /Applications/mise-ui.app`。
 - **Linux**：AppImage 需要先 `chmod +x mise-ui_0.2.0_*.AppImage` 再运行。
 
-每个发布资产在 GitHub Release 页面附有 SHA256 摘要；Windows 可运行 `Get-FileHash .\mise-ui_0.2.0_x64-setup.exe -Algorithm SHA256` 核对。应用只读写用户级目录与用户环境变量，不默认提权、不执行远程脚本；所有写入动作先展示计划再执行。
+应用只读写用户级目录与用户环境变量，不默认提权、不执行远程脚本；所有写入动作先展示计划再执行。
+
+## 校验
+
+| 文件 | 大小（字节） | SHA256 |
+| --- | --- | --- |
+| `mise-ui_0.2.0_x64-setup.exe` | 4,898,785 | `b844a12e6446b76a4c597a54766c70ed691f019f82ad664094f753493f58dce4` |
+| `mise-ui_0.2.0_aarch64.dmg` | 6,208,739 | `d5c208886682a672470bd04a8dfb7c13ca0700498b52061d588568d961eaf770` |
+| `mise-ui_0.2.0_x64.dmg` | 6,391,055 | `4cb7196897101357c2f42a4e9b522bba14c25a1ec9effd52bb48b1c5ad167b53` |
+| `mise-ui_0.2.0_amd64.AppImage` | 84,785,656 | `3ba5c8d639da44a3d9c5c5dd107db83283baf0f2c9ec540a67495b08ac03ee5f` |
+| `mise-ui_0.2.0_amd64.deb` | 6,795,710 | `cf672add6eb0222faf17f2f7c3d86ff38d2ca8f8501b0373b5ec1f8b6c6d4c27` |
+
+Windows 可运行 `Get-FileHash .\mise-ui_0.2.0_x64-setup.exe -Algorithm SHA256` 与上表核对；三平台产物均未签名。
 
 ## 本版新增
 

@@ -45,7 +45,7 @@ DEV-01 · 本地检查与历史回放已通过。普通 PR 在描述里交接，
 - 环境同步（M7-30，ADR-0050）：**首启一键安装成功后自动**把 mise 本体加入用户 PATH；若设置了工具安装位置，同时写 `MISE_DATA_DIR`、把 `<data>\shims` 加入 PATH，并广播。此前只注入子进程，终端里的 mise 会看默认目录（`mise list` 显示 `(missing)`），cmd 也可能找不到 mise。设置页保留「同步到用户环境」用于事后修改。
 - 三目录模型（M7-31，ADR-0051）：自定义根 `R` → 本体 `R\mise`（bin `R\mise\bin`）、数据 `R\mise-data`、配置 `R\mise-config`。首启先显示三行默认值；打开自定义后根目录联动派生，工具/配置可单独改，手动改过的不随根重算。默认不接管 mise 原生位置；安装与同步写 `MISE_CONFIG_DIR`，新目录没有 `config.toml` 时从旧全局配置复制。首启主按钮下方加低调的网络/代理入口。
 - 导航命名与页脚（M7-32）：侧边栏「安装」→「浏览」、页面标题「浏览工具」、工具页卡片「选择工具」；底部「重新查看引导」改为轻量入口并推到底部。
-- 发布（v0.2.0，2026-12-25）：以 tag `v0.2.0` 发布 Windows / macOS / Linux 三平台未签名产物；Release 正文来自 `docs/RELEASE-NOTES-0.2.0.md`（工作流按 tag 读取同名文件，缺文件则 job 失败）。v0.1.0 为前一个公开版本。
+- 发布（v0.2.0，2026-12-25）：tag `v0.2.0` 的 GitHub Release 已发布（三平台未签名，5 个资产：Windows NSIS、macOS arm64/x64 dmg、Linux AppImage/deb）；Release 正文与 `docs/RELEASE-NOTES-0.2.0.md` 一致。发布工作流首次运行 macOS (Intel) 因 runner 排队被取消，重跑失败作业后 4 个作业全部成功。v0.1.0 为前一个公开版本。
 - 工具更新与一键升级（M11，ADR-0052~0056）：
   - **启动检查**：首屏就绪后后台检查一次（受 `config/updates.json` 控制，默认开启，可在设置页关闭）；启动失败静默降级。已安装页与诊断页可手动检查，共享同一状态。
   - **检查口径**：`mise outdated --global --json` 处理范围内更新；精确 pin 按工具版本线规则（Maven/Python/Rust/Bun/pnpm 为 `major.minor`，Node/Java/.NET 为 major，Java 带 edition）调用 `mise latest` 求同线目标；跨版本线候选由 `outdated --bump` 的最新总体版本给出、单独列出且默认不选。
@@ -170,7 +170,11 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 pnpm check:all → 通过（fmt / rules / docs / version 0.2.0 9 处 / design / prototype / build / test:ui 161 / test:core 274 + 7 ignored / check shell）
 预览（真实浏览器浅色 + 深色）→ 单工具升级弹层、单工具新版本线、概览主次提示、折叠分组、忽略后隐藏、设置页恢复提醒均实际打开核对
 Tauri dev（真实 mise 2026.12.4）→ 应用启动成功；未执行升级写入
-PR #35：docs / prototype、web build、rust core、desktop shell (windows)、desktop shell (ubuntu-latest) 通过；macOS 作业因 runner 排队未在本 PR 完成
+PR #35 / #36 必需检查通过（docs / prototype、web build、rust core、desktop shell (windows)）
+发布 run 51771541600 → 首次 macOS (Intel) 排队被取消；`gh run rerun --failed` 后 attempt 2：Linux / Windows / macOS (Apple Silicon) / macOS (Intel) 全部 success
+GitHub Release v0.2.0 → published（2026-12-25T10:40:44Z），5 个资产；正文与 `docs/RELEASE-NOTES-0.2.0.md` diff 为空
+Windows 安装包本地复核 → 4,898,785 B；sha256 b844a12e6446b76a4c597a54766c70ed691f019f82ad664094f753493f58dce4 与 Release digest 一致；Authenticode Status=NotSigned
+未执行：干净 Windows VM 安装 smoke test、macOS/Linux 真机运行、M11-06 真实升级写入、updater 真实端点（latest.json 未发布）
 ```
 
 2026-12-21 M11 评审阻塞 + P1 修复（分支 `fix/updates-blockers`，ADR-0055）：
@@ -631,7 +635,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
-- **2026-12-25（升级提示修正与 v0.2.0 发布）** — 按反馈让单工具入口只显示对应升级指引，主提醒只统计当前范围、新版本线降为次要/折叠；新增按目标忽略与设置页恢复（`config/updates.json` schema 2，ADR-0056）。PR #35 并入 `main`；`release/0.2.0` 完成版本号 0.2.0、CHANGELOG 汇总（删除已收录片段）、`RELEASE-NOTES-0.2.0.md` 与发布说明，随后打 tag 发布三平台未签名产物。验证见本节 `Verification`。
+- **2026-12-25（升级提示修正与 v0.2.0 发布）** — 按反馈让单工具入口只显示对应升级指引，主提醒只统计当前范围、新版本线降为次要/折叠；新增按目标忽略与设置页恢复（`config/updates.json` schema 2，ADR-0056）。PR #35 并入 `main`；`release/0.2.0` 经 PR #36 合并（`f0328b8`），推送 `v0.2.0` tag 后 GitHub Release 发布 5 个资产（macOS Intel 首跑被取消，重跑失败作业成功）；Windows 安装包已下载核对 SHA256 与未签名状态。验证见本节 `Verification`。
 - **2026-12-21（M11 评审修复）** — 修 3 个阻塞 + 7 条 P1：升级写配置前备份到 `state/upgrade-backups/`，失败/取消恢复并在结果逐项报告（不再虚假承诺原配置未改）；版本线请求也进入 `--bump` 跨线候选；Python cpython 去前缀、pypy 用 edition 作版本线；Exact 校验版本线且升级只接受数值更新；`mise ls --global` 20s 超时 + 取消透传 + 升级槽位 RAII 复位 + 规划可取消；`run_collect` 并行排空 stdout/stderr 并回收看门狗；latest 共享 60s 预算；启动检查失败仅在 manual 时展示；补可注入后端与 JSON 夹具离线测试。新增 ADR-0055、变更片段与 CHANGELOG/ARCHITECTURE/PRODUCT/设计 README 更新。补修取消与 spawn 登记竞态：`Runner::spawn` 持 pid 锁与取消 flag 握手，`run_collect` 看门狗与 `run_streaming` 等待循环每 20ms 检查取消并终止进程树，取消统一返回 `Error::Cancelled`；新增确定性取消测试。补修复审 A/C：浅于线粒度的请求不再产生假版本线候选（含候选防御），超时只终止进程不置位共享取消 flag、`Timeout` 不再被改写为「已取消」。
 - **2026-12-17（DEV-01）** — 改用 PR 交接与独立变更片段，按范围选择本地与 CI 检查。
 
@@ -684,10 +688,10 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ```text
 Handoff:
-- Last verified: 2026-12-25 升级提示修正（PR #35）与 v0.2.0 发布准备：pnpm check:all、test:ui 161、cargo test -p mise-core 274 + 7 ignored、check shell 全过；预览浅色/深色与 Tauri dev 实际打开
-- Next: 推送 v0.2.0 tag 并确认三平台 Release；M11-06 隔离环境升级写入；M5-03 真实端点更新/回滚；干净 Windows smoke test；M7-10
+- Last verified: 2026-12-25 升级提示修正（PR #35）+ v0.2.0 发布：pnpm check:all、test:ui 161、cargo test -p mise-core 274 + 7 ignored、check shell 全过；Release run 51771541600 attempt 2 四个作业全绿；5 个资产 published，Windows 安装包 SHA256 与未签名状态已核
+- Next: M11-06 隔离环境升级写入；M5-03 真实端点更新/回滚；干净 Windows smoke test；M7-10
 - Blocked by: M11-06 需要隔离配置；干净 Windows smoke test 需要干净环境
-- Files to read: docs/STATUS.md、docs/ROADMAP.md、docs/RELEASING.md、docs/RELEASE-NOTES-0.2.0.md、docs/decisions/updates-hierarchy.md
+- Files to read: docs/STATUS.md、docs/ROADMAP.md、docs/RELEASING.md、docs/RELEASE-NOTES-0.2.0.md、docs/notes/release-checklist-0.2.0.md
 ```
 
 ### 新窗口接手清单（按顺序做，10 分钟能进入状态）
@@ -714,12 +718,12 @@ Handoff:
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-25 — 升级提示修正（PR #35，ADR-0056）+ v0.2.0 发布准备：pnpm check:all 通过（test:ui 161；cargo test -p mise-core 274 + 7 ignored；version 0.2.0 9 处；fmt / check shell）；
+Last verified: 2026-12-25 — 升级提示修正（PR #35，ADR-0056）+ v0.2.0 发布：pnpm check:all 通过（test:ui 161；cargo test -p mise-core 274 + 7 ignored；version 0.2.0 9 处；fmt / check shell）；
+              Release run 51771541600 attempt 2 四个作业全绿，GitHub Release v0.2.0 已发布 5 个资产；Windows 安装包 SHA256 核对一致、NotSigned；
               预览浅色/深色与 Tauri dev 实际打开验证；未执行真实升级写入（M11-06 待隔离环境）
-Next: 推送 v0.2.0 tag 并确认三平台 Release；M11-06 隔离环境升级写入；M5-03 真实端点更新/回滚；
-      干净 Windows smoke test；M7-10 更新 `check-desktop` 断言
+Next: M11-06 隔离环境升级写入；M5-03 真实端点更新/回滚；干净 Windows smoke test；M7-10 更新 `check-desktop` 断言
 Blocked by: M11-06 需要隔离配置或可安全升级的工具；干净 Windows smoke test 需要干净环境
-Read first: docs/STATUS.md（本节 + Verification）, docs/ROADMAP.md（M11）, docs/RELEASING.md, docs/DECISIONS.md（ADR-0052~0056）
+Read first: docs/STATUS.md（本节 + Verification）, docs/ROADMAP.md（M11）, docs/RELEASING.md, docs/RELEASE-NOTES-0.2.0.md, docs/DECISIONS.md（ADR-0052~0056）
 ```
 
 ### 结构与边界速查
