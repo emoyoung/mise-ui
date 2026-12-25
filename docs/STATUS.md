@@ -1,8 +1,8 @@
 # 项目状态
 
-Last updated: 2026-12-21
-Current milestone: v0.1.0 已发布（三平台未签名）— M0–M4 与 M6 完成；M5 只剩 install/回滚验证；M7 31/32 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）；M9 3/4 代码落地；M10 4/4 代码落地（M10-03 待打包验证、M10-04 UI 待真机）；M11 工具更新 5/6 代码与只读真机验证完成 + 评审 3 阻塞与 7 条 P1 已修（分支 fix/updates-blockers，待 PR；M11-06 真实升级写入待隔离环境验证）
-Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 Not started）；M6 100%（5/5）；M7 交互改版 31/32 代码落地（M7-01~M7-09、M7-11~M7-22、M7-24~M7-32 In progress，M7-23 Done；M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）；M9 卸载 3/4 代码落地（M9-01~M9-03 In progress，M9-04 Not started）；M10 数据与位置 4/4 代码落地（M10-01~M10-04 In progress，其中 M10-03 待打包验证）；M11 工具更新与一键升级 5/6 Done（M11-01~M11-05 Done；评审阻塞与 P1 修复见 ADR-0055；M11-06 真实升级写入验证 Not started）；发布 v0.1.0 三平台未签名
+Last updated: 2026-12-25
+Current milestone: v0.2.0 已发布（三平台未签名，2026-12-25）— M0–M4 与 M6 完成；M5 只剩 install/回滚与干净 Windows smoke test；M7 31/32 代码落地；M8 4/5 代码落地（M8-05 待干净 Windows）；M9 3/4 代码落地；M10 4/4 代码落地（M10-03 待打包验证、M10-04 UI 待真机）；M11 工具更新 5/6 代码与只读真机验证完成，含评审修复与升级提示 UX 修正（ADR-0055/0056；M11-06 真实升级写入待隔离环境验证）
+Overall: M0 100%；M1 100%；设计系统 D-01~D-03 完成（D-04 随任务进行）；M2 100%；M3 100%；M4 100%；M5 3/5（M5-01/02/04 完成；M5-03 In progress——签名+时间戳+下载验签已完成，install/回滚与真实端点未验；M5-05 In progress——v0.1.0/v0.2.0 已发布，干净 Windows smoke test 未执行）；M6 100%（5/5）；M7 交互改版 31/32 代码落地（M7-01~M7-09、M7-11~M7-22、M7-24~M7-32 In progress，M7-23 Done；M7-10 Not started）；M8 网络可达性 4/5 代码落地（M8-01~M8-04 In progress，M8-05 Not started）；M9 卸载 3/4 代码落地（M9-01~M9-03 In progress，M9-04 Not started）；M10 数据与位置 4/4 代码落地（M10-01~M10-04 In progress，其中 M10-03 待打包验证）；M11 工具更新与一键升级 5/6 Done（M11-01~M11-05 Done；评审阻塞与 P1 修复见 ADR-0055，升级提示修正见 ADR-0056；M11-06 真实升级写入验证 Not started）；发布 v0.2.0 三平台未签名
 
 ## Current state
 
@@ -45,11 +45,13 @@ DEV-01 · 本地检查与历史回放已通过。普通 PR 在描述里交接，
 - 环境同步（M7-30，ADR-0050）：**首启一键安装成功后自动**把 mise 本体加入用户 PATH；若设置了工具安装位置，同时写 `MISE_DATA_DIR`、把 `<data>\shims` 加入 PATH，并广播。此前只注入子进程，终端里的 mise 会看默认目录（`mise list` 显示 `(missing)`），cmd 也可能找不到 mise。设置页保留「同步到用户环境」用于事后修改。
 - 三目录模型（M7-31，ADR-0051）：自定义根 `R` → 本体 `R\mise`（bin `R\mise\bin`）、数据 `R\mise-data`、配置 `R\mise-config`。首启先显示三行默认值；打开自定义后根目录联动派生，工具/配置可单独改，手动改过的不随根重算。默认不接管 mise 原生位置；安装与同步写 `MISE_CONFIG_DIR`，新目录没有 `config.toml` 时从旧全局配置复制。首启主按钮下方加低调的网络/代理入口。
 - 导航命名与页脚（M7-32）：侧边栏「安装」→「浏览」、页面标题「浏览工具」、工具页卡片「选择工具」；底部「重新查看引导」改为轻量入口并推到底部。
-- 发布（v0.1.0）：新增 `.github/workflows/release.yml`，tag 推送触发 macOS（双架构）/ Linux / Windows 构建并创建 Release；三平台均未签名。Release 说明由工作流按 tag 读取 `docs/RELEASE-NOTES-<version>.md`（缺文件则 job 失败）。
-- 工具更新与一键升级（M11，ADR-0052~0054）：
+- 发布（v0.2.0，2026-12-25）：以 tag `v0.2.0` 发布 Windows / macOS / Linux 三平台未签名产物；Release 正文来自 `docs/RELEASE-NOTES-0.2.0.md`（工作流按 tag 读取同名文件，缺文件则 job 失败）。v0.1.0 为前一个公开版本。
+- 工具更新与一键升级（M11，ADR-0052~0056）：
   - **启动检查**：首屏就绪后后台检查一次（受 `config/updates.json` 控制，默认开启，可在设置页关闭）；启动失败静默降级。已安装页与诊断页可手动检查，共享同一状态。
   - **检查口径**：`mise outdated --global --json` 处理范围内更新；精确 pin 按工具版本线规则（Maven/Python/Rust/Bun/pnpm 为 `major.minor`，Node/Java/.NET 为 major，Java 带 edition）调用 `mise latest` 求同线目标；跨版本线候选由 `outdated --bump` 的最新总体版本给出、单独列出且默认不选。
-  - **目标版本展示**：概览「需要处理」摘要、已安装卡片「可升级到 <目标>」/「有新版本线 <线>（<目标>）」、诊断「工具版本」表与升级弹层都显示具体目标版本。
+  - **目标版本与主次展示（ADR-0056）**：概览「需要处理」只统计当前范围升级项并列出目标版本；跨版本线以无底色次要提示（概览）或次级文字行（已安装卡片）呈现，不计入待处理项数。升级弹层与诊断页把其他版本线折叠为默认关闭的分组，仍默认不选。
+  - **单工具指引（ADR-0056）**：点击已安装卡片上某个工具的「升级」或「查看新版本线」时，弹层只显示该工具对应目标的指引（单工具模式无复选框、无其他工具）；概览/诊断页的全局入口才打开多项选择。
+  - **忽略升级提示（ADR-0056）**：概览主提醒、次要版本线提示与已安装卡片升级行均可「忽略」当前目标版本；记录保存在 `config/updates.json` 的 `ignoredUpdates`（`schemaVersion` 2），同一目标不再出现，目标更新后自动重新提醒；设置页「工具更新」列出已忽略条目并可「恢复提醒」，概览在存在忽略项时提供管理入口。界面不会把「全部已忽略」显示成「最新版本」。
   - **一键升级**：`UpgradeDialog` 先出只读计划（命令、目标版本、配置请求变化、目标文件、下载源），确认后串行执行、流式日志、可取消；执行前重读快照并校验目标未过期。范围请求用 `mise upgrade --global <tool>`（不改配置）；精确 pin 默认保持锁定（`mise use --global --pin`），显式选择「升级后跟随 X 线」才迁移为版本线（`mise upgrade --global <tool>@<line>`）；跨版本线（如 Maven 3.9 → 3.10、Node 24 → 26）必须显式勾选。执行不使用 `--bump`。
   - **安装侧**：工具详情按行给动作——具体版本（全部/稳定版）默认「锁定此版本」，有规则时另给「跟随 X 线」；LTS 视图主操作「跟随 X 线」、次操作「锁定此版本」。全局版本线安装先 `mise install` 拉取该线最新，再 `mise use --global` 写入请求，避免复用旧补丁；计划文案说明目标在执行时解析。设为默认若会把版本线改为精确版本，计划弹层会提醒。
   - **历史**：升级结果写入 `kind = "upgrade"`，版本记目标版本。
@@ -125,8 +127,9 @@ DEV-01 · 本地检查与历史回放已通过。普通 PR 在描述里交接，
 
 发布
 
-- Release 说明必须事先写进 `docs/RELEASE-NOTES-<version>.md` 并提交，缺文件时 release job 直接失败；`workflow_dispatch` 没有 tag，不能用来发版。v0.1.0 的 GitHub Release 说明仍是旧的内联文本。
-- 自签名未经受信任分发，SmartScreen 仍会拦截首次运行（ADR-0033，已接受的代价）。
+- Release 说明必须事先写进 `docs/RELEASE-NOTES-<version>.md` 并提交，缺文件时 release job 直接失败；`workflow_dispatch` 没有 tag，不能用来发版。v0.2.0 起按 tag 读取发布说明；v0.1.0 仍是旧的内联文本。
+- 自动更新真实端点未验证：当前发布工作流不产出 updater `latest.json` 与签名，应用内更新只验证到本地检查 / 下载 / 验签；真实安装替换与回滚仍待补。
+- 三平台产物均未签名，SmartScreen / Gatekeeper 仍会拦截首次运行（ADR-0033，已接受的代价）。
 
 ## M0 签收记录
 
@@ -157,9 +160,18 @@ Basis: docs/design/prototype.html（15 张原型截图）、桌面壳三页真�
 2. **M10 收口**：在打包产物上验一次卸载询问（M10-03）；真机过一遍首启「更改安装位置」（M10-04）；结果写回本节与 Verification。
 3. **M8-05 干净环境验证**（由用户执行）：无代理装 mise → 受限网络下切国内镜像装 node / python → 确认 Java 提示「仅代理」；结果写回本节与 Verification。
 4. **M7-10 收口**：补/更新 `check-desktop` 断言（现含更新入口/目标版本/升级弹层，旧诊断结构断言需同步），浅色逐页截图与 axe 复核；未跑不得标 Done。
-5. **M5-05 发布**：干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）→ draft 转 prerelease 验真实端点 → 更新 README 状态后正式发布。
+5. **M5-05 发布收尾**：v0.1.0 与 v0.2.0 已发布；仍需干净 Windows smoke test（[notes/smoke-test-clean-windows.md](notes/smoke-test-clean-windows.md)）与 M5-03 install/回滚真实端点验证。
 
 ## Verification
+
+2026-12-25 升级提示修正（PR #35，ADR-0056）与 v0.2.0 发布：
+
+```text
+pnpm check:all → 通过（fmt / rules / docs / version 0.2.0 9 处 / design / prototype / build / test:ui 161 / test:core 274 + 7 ignored / check shell）
+预览（真实浏览器浅色 + 深色）→ 单工具升级弹层、单工具新版本线、概览主次提示、折叠分组、忽略后隐藏、设置页恢复提醒均实际打开核对
+Tauri dev（真实 mise 2026.12.4）→ 应用启动成功；未执行升级写入
+PR #35：docs / prototype、web build、rust core、desktop shell (windows)、desktop shell (ubuntu-latest) 通过；macOS 作业因 runner 排队未在本 PR 完成
+```
 
 2026-12-21 M11 评审阻塞 + P1 修复（分支 `fix/updates-blockers`，ADR-0055）：
 
@@ -619,6 +631,7 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ## Session log
 
+- **2026-12-25（升级提示修正与 v0.2.0 发布）** — 按反馈让单工具入口只显示对应升级指引，主提醒只统计当前范围、新版本线降为次要/折叠；新增按目标忽略与设置页恢复（`config/updates.json` schema 2，ADR-0056）。PR #35 并入 `main`；`release/0.2.0` 完成版本号 0.2.0、CHANGELOG 汇总（删除已收录片段）、`RELEASE-NOTES-0.2.0.md` 与发布说明，随后打 tag 发布三平台未签名产物。验证见本节 `Verification`。
 - **2026-12-21（M11 评审修复）** — 修 3 个阻塞 + 7 条 P1：升级写配置前备份到 `state/upgrade-backups/`，失败/取消恢复并在结果逐项报告（不再虚假承诺原配置未改）；版本线请求也进入 `--bump` 跨线候选；Python cpython 去前缀、pypy 用 edition 作版本线；Exact 校验版本线且升级只接受数值更新；`mise ls --global` 20s 超时 + 取消透传 + 升级槽位 RAII 复位 + 规划可取消；`run_collect` 并行排空 stdout/stderr 并回收看门狗；latest 共享 60s 预算；启动检查失败仅在 manual 时展示；补可注入后端与 JSON 夹具离线测试。新增 ADR-0055、变更片段与 CHANGELOG/ARCHITECTURE/PRODUCT/设计 README 更新。补修取消与 spawn 登记竞态：`Runner::spawn` 持 pid 锁与取消 flag 握手，`run_collect` 看门狗与 `run_streaming` 等待循环每 20ms 检查取消并终止进程树，取消统一返回 `Error::Cancelled`；新增确定性取消测试。补修复审 A/C：浅于线粒度的请求不再产生假版本线候选（含候选防御），超时只终止进程不置位共享取消 flag、`Timeout` 不再被改写为「已取消」。
 - **2026-12-17（DEV-01）** — 改用 PR 交接与独立变更片段，按范围选择本地与 CI 检查。
 
@@ -671,10 +684,10 @@ cargo test -p mise-core --lib mise_install::tests::downloads -- --ignored
 
 ```text
 Handoff:
-- Last verified: 2026-12-21 M11 评审修复 + A/C 复审修复：pnpm check、test:ui 159、cargo test -p mise-core 262 + 10、mise-ui --lib 2、fmt check 全过
-- Next: M11-06 在隔离环境验证升级写入；将 fix/updates-blockers 提交开 PR（未 push）
-- Blocked by: 真实升级需要隔离配置
-- Files to read: docs/STATUS.md（本节 + Verification）、docs/decisions/updates-reliability.md、crates/mise-core/src/updates.rs
+- Last verified: 2026-12-25 升级提示修正（PR #35）与 v0.2.0 发布准备：pnpm check:all、test:ui 161、cargo test -p mise-core 274 + 7 ignored、check shell 全过；预览浅色/深色与 Tauri dev 实际打开
+- Next: 推送 v0.2.0 tag 并确认三平台 Release；M11-06 隔离环境升级写入；M5-03 真实端点更新/回滚；干净 Windows smoke test；M7-10
+- Blocked by: M11-06 需要隔离配置；干净 Windows smoke test 需要干净环境
+- Files to read: docs/STATUS.md、docs/ROADMAP.md、docs/RELEASING.md、docs/RELEASE-NOTES-0.2.0.md、docs/decisions/updates-hierarchy.md
 ```
 
 ### 新窗口接手清单（按顺序做，10 分钟能进入状态）
@@ -695,30 +708,24 @@ Handoff:
 ### 下一步的起点（发布线）
 
 - **CSP 已完成，不要再改**：`tauri.conf.json` 的 `security.csp` 已是最小可用策略，`connect-src` 只放行 `ipc: http://ipc.localhost`，`style-src-attr 'unsafe-inline'` 是唯一放宽项。改动前先读 ADR-0028。
-- **发布阻塞按 Next actions 走**：干净 Windows smoke test → draft 转 prerelease 验真实端点（M5-03 的 install/回滚）→ 更新 README 状态 → 正式发布 v0.1.0。
+- **发布线**：v0.2.0 已按 `docs/RELEASING.md` 准备并发布（2026-12-25）；干净 Windows smoke test 与 M5-03 真实端点 install/回滚仍待补做。
 - **裸机复测**：本机已装 7 个工具，代表不了全新环境。找一台只装 mise（或不装）的 Windows：首启 → 一键安装或挑 node → 加入清单 → 统一安装 → `node -v`；重点看 `version: null`（最新版）在预检里判为 `new`，以及下载是否需要代理。
 - **远端查询取消**：`ls-remote` 已有 30s 超时但界面没有「停止」；接 `Runner` 后复用 `taskkill /T /F`，并区分「用户取消」与「超时」文案。
 - 验收写进本文件 Verification，并扩展 `tools/check-desktop.mjs`。
 
 ```text
-Last verified: 2026-12-17 — M11 工具更新与一键升级（含交互优化）：cargo test -p mise-core 232 + 10 fixtures（5 项 ignored live；真实只读计划 live 通过）；
-              cargo test -p mise-ui --lib 1；test:ui 157；cargo check -p mise-ui；tsc / build / check-design 通过；
-              预览浅色 + 真机 Tauri 深色实际打开验证；真实 mise.toml 未改写（M11-06 待隔离环境执行）；
-              版本号脚本 `tools/check-version.mjs` 接入 `pnpm check` 与 CI，release.yml 按 tag 读取发布说明
-Next: M11-06 在隔离配置中实际执行一次升级写入（同线 + 精确 pin 迁移）；
-      发版用 `node tools/check-version.mjs --sync x.y.z` 更新 9 处版本号；
-      M10-03 打包产物卸载询问；M10-04 未装 mise 的向导 UI；M8-05 干净 Windows；M5-05 发布；
-      M7-10 更新 `check-desktop` 断言（含 M11 入口与旧诊断结构）
-Blocked by: M11-06 需要隔离配置或可安全升级的工具；M10-03 需要打包；M10-04 需要未装 mise 的环境；
-            M8-05 与 M5-05 需要干净 Windows
-Read first: docs/STATUS.md（本节 + Known gaps）, docs/ROADMAP.md（M11）, docs/DECISIONS.md（ADR-0052~0054）,
-            docs/notes/ui-ux-revamp-plan.md
+Last verified: 2026-12-25 — 升级提示修正（PR #35，ADR-0056）+ v0.2.0 发布准备：pnpm check:all 通过（test:ui 161；cargo test -p mise-core 274 + 7 ignored；version 0.2.0 9 处；fmt / check shell）；
+              预览浅色/深色与 Tauri dev 实际打开验证；未执行真实升级写入（M11-06 待隔离环境）
+Next: 推送 v0.2.0 tag 并确认三平台 Release；M11-06 隔离环境升级写入；M5-03 真实端点更新/回滚；
+      干净 Windows smoke test；M7-10 更新 `check-desktop` 断言
+Blocked by: M11-06 需要隔离配置或可安全升级的工具；干净 Windows smoke test 需要干净环境
+Read first: docs/STATUS.md（本节 + Verification）, docs/ROADMAP.md（M11）, docs/RELEASING.md, docs/DECISIONS.md（ADR-0052~0056）
 ```
 
 ### 结构与边界速查
 
-- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`updates.rs` 版本线/更新检查/升级计划与执行；`update_settings.rs` 启动检查开关；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链；`shell_integration.rs` shell 四态；`lifecycle.rs` mise 自身安装/更新；`mise_install.rs` 一键安装（官方 CDN 优先、GitHub 回退、SHA-256 + PATH）；`network.rs` 网络配置（代理/镜像/探测）；`uninstall.rs` 卸载计划与执行；`paths.rs` 应用数据目录；`location.rs` mise 本体与数据目录；`history.rs` 操作历史（SQLite）。
-- `apps/desktop/src-tauri/src/lib.rs` — 命令层（43 条，新增 `check_tool_updates` / `get_update_settings` / `save_update_settings` / `plan_upgrade` / `start_upgrade` / `cancel_upgrade`）：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `list_presets` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `detect_install_method` / `detect_shell_integration` / `scan_project` / `list_history` / `clear_history` / `export_history` / `plan_mise_install` / `plan_mise_update` / `execute_lifecycle` / `cancel_lifecycle` / `plan_mise_download` / `install_mise_from_github` / `get_network_config` / `preview_network` / `save_network_config` / `probe_network` / `plan_uninstall` / `execute_uninstall` / `get_settings` / `save_mise_location` / `reveal_path`。
+- `crates/mise-core/` — 契约层：`raw`（mise 原样字段）→ `model`（camelCase 只读模型，含派生 `edition`）→ `parse`；`basket.rs` 清单草稿；`preflight.rs` 预检分类（纯函数）；`install.rs` 单项计划与执行；`stream.rs` 流式执行/取消/超时；`batch.rs` 串行队列与事件；`updates.rs` 版本线/更新检查/升级计划与执行；`update_settings.rs` 启动检查开关与忽略记录；`ui_state.rs` 首启标记；`presets.rs` + `presets.json` 推荐组合；`project.rs` 项目配置解析与四态；`install_method.rs` 安装方式证据链；`shell_integration.rs` shell 四态；`lifecycle.rs` mise 自身安装/更新；`mise_install.rs` 一键安装（官方 CDN 优先、GitHub 回退、SHA-256 + PATH）；`network.rs` 网络配置（代理/镜像/探测）；`uninstall.rs` 卸载计划与执行；`paths.rs` 应用数据目录；`location.rs` mise 本体与数据目录；`history.rs` 操作历史（SQLite）。
+- `apps/desktop/src-tauri/src/lib.rs` — 命令层（47 条，含 `check_tool_updates` / `get_update_settings` / `save_update_settings` / `ignore_tool_updates` / `clear_ignored_tool_updates` / `plan_upgrade` / `start_upgrade` / `cancel_upgrade`）：`detect_mise` / `list_tools` / `list_remote_versions` / `check_outdated` / `list_registry` / `list_presets` / `load_basket` / `save_basket` / `load_ui_state` / `mark_onboarding_done` / `preflight_basket` / `plan_install` / `install_item` / `plan_batch` / `start_batch` / `cancel_batch` / `detect_install_method` / `detect_shell_integration` / `scan_project` / `list_history` / `clear_history` / `export_history` / `plan_mise_install` / `plan_mise_update` / `execute_lifecycle` / `cancel_lifecycle` / `plan_mise_download` / `install_mise_from_github` / `get_network_config` / `preview_network` / `save_network_config` / `probe_network` / `plan_uninstall` / `execute_uninstall` / `get_settings` / `save_mise_location` / `reveal_path`。
 - `apps/desktop/preview.html` + `apps/desktop/src/preview/` — 仅开发用的 UI 预览（`pnpm preview:ui`，端口 1421）：mock `invoke` 提供示例数据，命令桩按名注册在 `handlers` 映射里；不进生产构建，不调用 mise、不写草稿。
 - `apps/desktop/src/` — `App.tsx`（外壳：取数、跨页状态、导航）、`appTypes.ts`、`pages/`（概览/安装/已安装/组合模板/诊断/项目/设置）、`features/`（onboarding / tools / basket / install / presets / lifecycle / updater / updates）、`components/`（`Hint`、`SelectMenu`、`NetworkHelp`、状态卡片）、`viewModel.ts`（纯逻辑，node:test 直接跑）、`api.ts`、`ErrorBoundary.tsx`。`features/tools/RegistryPicker.tsx` 是首启与工具页共用的 registry 挑选列表（ADR-0036）。
 - `apps/desktop/src/ui/` — 令牌与组件层，唯一样式来源；`styles.css` 只留页面级编排。

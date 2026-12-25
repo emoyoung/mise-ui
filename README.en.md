@@ -33,8 +33,9 @@ mise-ui does not replace mise. It turns "find mise, review the tools it manages,
 | Recommended presets | Data-driven catalog, category browsing, per-item selection (M3-01/02/03) |
 | Project page | Read-only scan of `mise.toml` / `.tool-versions` with a four-state diff |
 | Install-method evidence | Diagnostics explains how mise was installed instead of only asserting it |
-| Packaging | NSIS per-user installer; self-signed with a DigiCert timestamp. No trusted certificate is planned for v0.1 (ADR-0033) |
-| App updates | Check / download / install separated; download and signature verification verified locally, release not published yet |
+| Tool updates | Startup/manual check, visible target versions, plan-first one-click upgrade, primary/secondary hierarchy, per-target ignore |
+| Packaging | NSIS per-user installer; release artifacts are unsigned. No trusted certificate is planned for v0.1 (ADR-0033) |
+| App updates | Check / download / install separated; download and signature verification verified locally; latest.json not published yet |
 | CI | docs / web / rust core / Windows shell, plus macOS and Linux shell checks |
 
 See [STATUS](docs/STATUS.md) (Chinese) and [ROADMAP](docs/ROADMAP.md) for details.

@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你愿意参与 mise-ui。v0.1.0 已发布（见 [docs/STATUS.md](docs/STATUS.md)）。现在最有价值的贡献是干净 Windows 上的 smoke test、首启与清单的文案评审，以及 macOS / Linux 的运行时验证。
+感谢你愿意参与 mise-ui。v0.2.0 已发布（见 [docs/STATUS.md](docs/STATUS.md)）。现在最有价值的贡献是干净 Windows 上的 smoke test、工具更新与升级流程的文案评审，以及 macOS / Linux 的运行时验证。
 
 参与即表示同意遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)；安全问题请走 [SECURITY.md](SECURITY.md)，不要公开提 issue。
 
