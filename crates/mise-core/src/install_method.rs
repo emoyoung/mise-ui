@@ -18,6 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::path::Path;
 
 use crate::model::InstallMethod;
 use crate::Error;
@@ -237,13 +238,25 @@ pub fn detect_current() -> Result<InstallMethodReport, Error> {
     })?;
 
     Ok(detect(
-        &binary.display().to_string(),
+        &resolved_binary_path(&binary),
         doctor_install_method(&doctor),
         doctor
             .pointer("/self_update_available")
             .and_then(Value::as_bool)
             .unwrap_or(false),
     ))
+}
+
+/// 解析符号链接后的真实可执行文件路径，用于安装方式判定。
+///
+/// Intel 版 Homebrew 把 mise 链接到 `/usr/local/bin/mise`，该路径本身不含任何
+/// Homebrew 标记；链到 Cellar 的实际路径（`/usr/local/Cellar/mise/…/bin/mise`）
+/// 才能命中。解析失败（路径不存在、无权限）时保留原路径，不改变纯函数结论。
+pub(crate) fn resolved_binary_path(binary: &Path) -> String {
+    std::fs::canonicalize(binary)
+        .unwrap_or_else(|_| binary.to_path_buf())
+        .display()
+        .to_string()
 }
 
 /// doctor 里的安装方式字段。mise 2026.12.4 实测没有该字段（`doctor --json` 的顶层键
@@ -338,6 +351,48 @@ mod tests {
             let report = detect(path, None, false);
             assert_eq!(report.kind, InstallMethodKind::Homebrew, "path: {path}");
         }
+    }
+
+    /// Intel 版 Homebrew：`/usr/local/bin/mise` 是符号链接，判定前要先解析到 Cellar。
+    #[cfg(unix)]
+    #[test]
+    fn resolves_homebrew_bin_symlink_before_classifying() {
+        use std::os::unix::fs::symlink;
+
+        let root =
+            std::env::temp_dir().join(format!("mise-ui-homebrew-symlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let cellar_bin = root
+            .join("Cellar")
+            .join("mise")
+            .join("2026.12.4")
+            .join("bin");
+        std::fs::create_dir_all(&cellar_bin).unwrap();
+        let real = cellar_bin.join("mise");
+        std::fs::write(&real, b"stub").unwrap();
+        let link_dir = root.join("bin");
+        std::fs::create_dir_all(&link_dir).unwrap();
+        let link = link_dir.join("mise");
+        symlink(&real, &link).unwrap();
+
+        // 只看链接路径认不出 Homebrew；解析后命中 /Cellar/。
+        assert_eq!(
+            detect(&link.display().to_string(), None, false).kind,
+            InstallMethodKind::Unknown
+        );
+        let resolved = resolved_binary_path(&link);
+        assert_eq!(
+            detect(&resolved, None, false).kind,
+            InstallMethodKind::Homebrew
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unresolved_binary_path_keeps_original_text() {
+        let missing = "/definitely/missing/mise";
+        assert_eq!(resolved_binary_path(Path::new(missing)), missing);
     }
 
     #[test]

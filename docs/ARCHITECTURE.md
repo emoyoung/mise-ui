@@ -89,7 +89,7 @@ Electron 迭代快、JS 贡献者多，但空包体大、内存高，且对本�
 - 0.1.x 的文件在启动时 `migrate_legacy()`：不覆盖、不删除、幂等；SQLite 的 `-wal` / `-shm` 一起搬。
 - **不在这里的东西**：mise 本体与工具。它们的位置在 `config/mise.json`，只用于注入子进程环境变量，卸载本应用不碰。
 
-mise 位置解析优先级：`MISE_UI_MISE_BIN`（仅调试）→ `installRoot/mise/bin/mise`（文件存在才命中）→ `PATH`。这样「设置里指定了位置」与「实际用的那个」不会各说各话。
+mise 位置解析优先级：`MISE_UI_MISE_BIN`（仅调试）→ `installRoot/mise/bin/mise`（文件存在才命中）→ 当前进程 `PATH` → 非 Windows 平台常规安装目录兜底（macOS `/opt/homebrew/bin`、`/usr/local/bin`、`/opt/local/bin`、`~/.local/bin`；Linux `/home/linuxbrew/.linuxbrew/bin`、`/usr/local/bin`、`~/.local/bin`）。兜底用于 Finder/Dock 启动的 macOS 应用只拿到 launchd 最小 PATH、看不到 Homebrew 的情况；`find_program`（`brew` 等包管理器探测）共用同一套目录。这样「设置里指定了位置」与「实际用的那个」不会各说各话。
 
 ### 网络边界（M8 / ADR-0041）
 
@@ -191,8 +191,11 @@ struct MiseCapabilities {
 
 1. 开发/测试环境变量 `MISE_UI_MISE_BIN`（仅调试用，不写入用户配置）。指向不存在的文件时**报错而不回退**，避免掩盖配置错误；
 2. 当前进程 `PATH` 线性扫描：Windows 按 `PATHEXT` 依次尝试（缺省 `.EXE/.CMD/.BAT/.COM`），再尝试无扩展名；
-3. 未实现：包管理器链接目录兜底（如 `%LOCALAPPDATA%\Microsoft\WinGet\Links`）；这类 shim 不在 PATH 时找不到 mise，需要后续补探测；
-4. 未找到 → `Error::MiseNotFound`，UI 进入「安装 mise」引导。
+3. 非 Windows 平台在 `PATH` 未命中后补查常规安装目录（macOS 的 Homebrew / MacPorts / `~/.local/bin`，Linux 的 Linuxbrew / `~/.local/bin`）——Finder/Dock 启动的 GUI 应用拿不到终端里的 Homebrew `PATH`，这是兜底而非覆盖用户自己的优先级；`find_program`（`brew` 等探测）同样适用；
+4. 未实现：包管理器链接目录兜底（如 `%LOCALAPPDATA%\Microsoft\WinGet\Links`）；这类 shim 不在 PATH 时找不到 mise，需要后续补探测；
+5. 未找到 → `Error::MiseNotFound`，UI 进入「安装 mise」引导。
+
+安装方式判定前先解析可执行文件的符号链接：Intel 版 Homebrew 的 `/usr/local/bin/mise` 本身不含 Homebrew 标记，解析到 `/usr/local/Cellar/...` 后按路径即可判定为 Homebrew。
 
 安装方式判定（目标优先级）：
 

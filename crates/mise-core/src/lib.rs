@@ -192,7 +192,10 @@ pub fn detect_mise() -> Result<MiseInfo, Error> {
     }
     let doctor_text = binary::run_json(&binary, &["doctor", "--json"])?;
     let doctor: Value = parse_json(&doctor_text, "mise doctor --json")?;
-    Ok(parse::info(&binary, version, &doctor))
+    // 安装方式按符号链接解析后的真实路径判定：Intel 版 Homebrew 的
+    // `/usr/local/bin/mise` 本身不含 Homebrew 标记，链到 Cellar 后才认得出。
+    let resolved = std::path::PathBuf::from(install_method::resolved_binary_path(&binary));
+    Ok(parse::info(&resolved, version, &doctor))
 }
 
 /// 检测 mise 的安装方式，并给出证据链（M4-01）。
